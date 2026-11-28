@@ -37,6 +37,10 @@ if [[ "$ready" != true ]]; then
 fi
 port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$pg")"
 url="postgresql://127.0.0.1:$port/provider_fixture"
+for service in user tweet interaction; do
+  docker exec -i "$pg" psql -q -v ON_ERROR_STOP=1 -U postgres -d provider_fixture \
+    < "$root/backend/reactive/$service-service/src/main/resources/db/migration/V1__baseline.sql"
+done
 export TWEEBYTE_QUARKUS_IT_URL="$url" TWEEBYTE_QUARKUS_IT_USERNAME=postgres
 export TWEEBYTE_QUARKUS_IT_PASSWORD=provider-fixture TWEEBYTE_QUARKUS_IT_SSL_MODE=VERIFY_CA
 export TWEEBYTE_QUARKUS_IT_SSL_ROOT_CERT="$work/server.crt"

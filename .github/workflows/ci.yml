@@ -140,6 +140,14 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
+      - name: Generate the isolated functional-equivalence TLS fixture
+        run: |
+          cp .env.example .env
+          set -a
+          source .env
+          set +a
+          ./deployment/docker-compose/tls/gen-certs.sh
+
       - name: Run shared Cucumber contract against ${{ matrix.profile }}
         run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml verify -P${{ matrix.profile }}
 
