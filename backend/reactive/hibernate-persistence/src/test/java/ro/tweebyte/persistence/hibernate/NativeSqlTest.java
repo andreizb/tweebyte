@@ -50,5 +50,11 @@ class NativeSqlTest {
 		assertEquals(List.of("id", "user_id", "version", "content", "created_at", "media_ids"),
 			NativeSql.columns("SELECT * FROM tweets WHERE user_id = $1"));
 		assertEquals(List.of("total"), NativeSql.columns("SELECT count(*) AS total FROM likes"));
+		assertEquals(List.of("user_name", "displayName"), NativeSql.columns(
+			"SELECT \"users\".\"user_name\", \"users\".\"user_name\" AS \"displayName\" FROM \"users\""));
+		assertEquals(List.of("id", "user_name", "email", "biography", "password", "is_private", "birth_date", "created_at", "profile_picture_id"),
+			NativeSql.columns("SELECT \"users\".* FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT 2"));
+		assertEquals(List.of("id", "user_name", "email", "biography", "password", "is_private", "birth_date", "created_at", "profile_picture_id"),
+			NativeSql.columns("SELECT \"u\".* FROM \"users\" AS \"u\" WHERE \"u\".\"id\" = $1 LIMIT 2"));
 	}
 }

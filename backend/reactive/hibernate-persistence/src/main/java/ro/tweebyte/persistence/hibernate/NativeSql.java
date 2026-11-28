@@ -206,41 +206,45 @@ final class NativeSql {
 	private static String wildcardTable(String expression) {
 		String trimmed = expression.trim();
 		if (trimmed.equals("*")) return "";
-		Matcher matcher = Pattern.compile("(?i)^([a-z_][a-z0-9_]*)\\.\\*$").matcher(trimmed);
-		return matcher.matches() ? matcher.group(1) : null;
+		Matcher matcher = Pattern.compile("(?i)^(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*))\\.\\*$").matcher(trimmed);
+		if (!matcher.matches()) return null;
+		return normalizeIdentifier(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
 	}
 
 	private static String firstTable(String sql) {
-		Matcher matcher = Pattern.compile("(?i)\\bFROM\\s+([a-z_][a-z0-9_]*)").matcher(sql);
+		Matcher matcher = Pattern.compile("(?i)\\bFROM\\s+(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*))").matcher(sql);
 		if (!matcher.find()) throw new IllegalArgumentException("Cannot resolve wildcard projection's FROM table");
-		return matcher.group(1).toLowerCase(Locale.ROOT);
+		return normalizeIdentifier(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
 	}
 
 	private static Map<String, String> tableAliases(String sql) {
 		Map<String, String> result = new java.util.HashMap<>();
-		Matcher matcher = Pattern.compile("(?i)\\b(?:FROM|JOIN)\\s+([a-z_][a-z0-9_]*)(?:\\s+(?:AS\\s+)?([a-z_][a-z0-9_]*))?").matcher(sql);
+		Matcher matcher = Pattern.compile("(?i)\\b(?:FROM|JOIN)\\s+(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*))(?:\\s+(?:AS\\s+)?(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*)))?").matcher(sql);
 		while (matcher.find()) {
-			String table = matcher.group(1).toLowerCase(Locale.ROOT);
+			String table = normalizeIdentifier(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
 			result.put(table, table);
-			String alias = matcher.group(2);
+			String alias = matcher.group(3) != null ? matcher.group(3) : matcher.group(4);
 			if (alias != null && !List.of("WHERE", "JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "ORDER", "LIMIT", "OFFSET", "ON", "GROUP", "CROSS").contains(alias.toUpperCase(Locale.ROOT))) {
-				result.put(alias.toLowerCase(Locale.ROOT), table);
+				result.put(normalizeIdentifier(alias), table);
 			}
 		}
 		return result;
 	}
 
-	private static String label(String expression) {
-		Matcher as = Pattern.compile("(?is)^.*?\\s+AS\\s+([\\\"a-z_][\\\"a-z0-9_]*)\\s*$").matcher(expression);
-		if (as.matches()) return unquote(as.group(1));
-		String trimmed = expression.trim();
-		Matcher simple = Pattern.compile("(?i)^(?:[a-z_][a-z0-9_]*\\.)?([a-z_][a-z0-9_]*)$").matcher(trimmed);
-		if (simple.matches()) return simple.group(1).toLowerCase(Locale.ROOT);
-		throw new IllegalArgumentException("Native SQL projection requires an explicit AS alias: " + trimmed);
+	private static String normalizeIdentifier(String identifier) {
+		return identifier.replace("\"\"", "\"").toLowerCase(Locale.ROOT);
 	}
 
-	private static String unquote(String identifier) {
-		return identifier.startsWith("\"") ? identifier.substring(1, identifier.length() - 1).replace("\"\"", "\"") : identifier.toLowerCase(Locale.ROOT);
+	private static String label(String expression) {
+		Matcher as = Pattern.compile("(?is)^.*?\\s+AS\\s+(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*))\\s*$").matcher(expression);
+		if (as.matches()) return as.group(1) != null ? as.group(1).replace("\"\"", "\"") : as.group(2).toLowerCase(Locale.ROOT);
+		String trimmed = expression.trim();
+		Matcher simple = Pattern.compile("(?i)^(?:(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*))\\.)?(?:\"((?:\"\"|[^\"])*)\"|([a-z_][a-z0-9_]*))$").matcher(trimmed);
+		if (simple.matches()) {
+			String column = simple.group(3) != null ? simple.group(3).replace("\"\"", "\"") : simple.group(4);
+			return simple.group(3) != null ? column : column.toLowerCase(Locale.ROOT);
+		}
+		throw new IllegalArgumentException("Native SQL projection requires an explicit AS alias: " + trimmed);
 	}
 
 	record BoundSql(String sql, List<Parameter> parameters) {}

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -27,7 +28,32 @@ class HibernateProviderPostgresTest {
 			required("HIBERNATE_PROVIDER_TEST_PASSWORD"), 4,
 			System.getenv().getOrDefault("HIBERNATE_PROVIDER_TEST_SSL_MODE", "disable"),
 			System.getenv("HIBERNATE_PROVIDER_TEST_SSL_ROOT_CERT"));
-		for (boolean stage : List.of(true, false)) qualify(settings, stage);
+		for (boolean stage : List.of(true, false)) {
+			qualify(settings, stage);
+			qualifyFlywayUsers(settings, stage);
+		}
+	}
+
+	private static void qualifyFlywayUsers(SqlSettings settings, boolean stage) throws Exception {
+		try (HibernateProvider provider = (HibernateProvider) HibernateProvider.open(settings, stage);
+			SessionGuard guard = openSession(provider)) {
+			AsyncSqlProvider.Session session = guard.session;
+			UUID id = UUID.randomUUID();
+			await(session.begin());
+			await(session.execute("INSERT INTO users (id, user_name, email, biography, password, is_private, birth_date, created_at)"
+				+ " VALUES ($1, $2, $3, '', 'fixture', false, DATE '2000-01-01', CURRENT_TIMESTAMP)", List.of(
+					new AsyncSqlProvider.Parameter(id, UUID.class),
+					new AsyncSqlProvider.Parameter("hr-" + id, String.class),
+					new AsyncSqlProvider.Parameter("hr-" + id + "@example.test", String.class))));
+			AsyncSqlProvider.QueryResult fetched = await(session.execute(
+				"SELECT \"users\".* FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT 2",
+				List.of(new AsyncSqlProvider.Parameter(id, UUID.class))));
+			assertEquals(List.of("id", "user_name", "email", "biography", "password", "is_private", "birth_date", "created_at", "profile_picture_id"),
+				fetched.columns());
+			assertEquals(1, fetched.rows().size());
+			assertEquals(id, fetched.rows().getFirst().getFirst());
+			await(session.rollback());
+		}
 	}
 
 	private static void qualify(SqlSettings settings, boolean stage) throws Exception {
