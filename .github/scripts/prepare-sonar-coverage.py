@@ -94,6 +94,7 @@ def main():
         "sonar.java.test.libraries": ",".join(sorted(libraries)),
         "sonar.coverageReportPaths": str(output / "java.xml"),
         "sonar.javascript.lcov.reportPaths": str(output / "frontend.lcov"),
+        "sonar.python.coverage.reportPaths": str(output / "python.xml"),
     }
     (output / "scan.properties").write_text(
         "".join(f"{key}={value}\n" for key, value in props.items()), encoding="utf-8"

@@ -87,8 +87,6 @@ class JooqPostgresTest {
 			Connection connection = Mono.from(factory.create()).block(TIMEOUT);
 			assertThat(connection).isNotNull();
 			try {
-				assertThat(connection).isEqualTo(connection);
-				assertThat(connection.hashCode()).isEqualTo(connection.hashCode());
 				var statement = connection.createStatement("SELECT $1 + $1 AS doubled, CAST($2 AS text) AS optional")
 					.bind("$1", Parameters.in(R2dbcType.INTEGER, 7)).bindNull("$2", String.class);
 				var rows = Flux.from(statement.execute()).concatMap(result -> result.map((row, metadata) -> {
