@@ -2,6 +2,7 @@
 package ro.tweebyte.persistence.micronaut;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -59,7 +60,7 @@ class MicronautDataPostgresIntegrationTest {
 						List.of(new Parameter(userId, UUID.class), new Parameter("mn-" + userId, String.class),
 							new Parameter("mn-" + userId + "@example.test", String.class), new Parameter(now, LocalDateTime.class))));
 				await(session.execute("INSERT INTO tweets (id,user_id,version,content,created_at,media_ids) "
-						+ "VALUES ($1,$2,0,'micronaut fixture',$3,ARRAY[]::uuid[])",
+						+ "VALUES ($1,$2,NULL,'micronaut fixture',$3,NULL)",
 						List.of(new Parameter(tweetId, UUID.class), new Parameter(userId, UUID.class),
 							new Parameter(now, LocalDateTime.class))));
 				await(session.execute("INSERT INTO likes (id,user_id,likeable_id,likeable_type,created_at) "
@@ -98,6 +99,8 @@ class MicronautDataPostgresIntegrationTest {
 						List.of(new Parameter(likeId, UUID.class))));
 				assertEquals(userId, user.rows().getFirst().getFirst());
 				assertEquals(tweetId, tweet.rows().getFirst().getFirst());
+				assertNull(tweet.rows().getFirst().get(2), "Flyway permits null tweet.version");
+				assertNull(tweet.rows().getFirst().get(5), "Flyway permits null tweet.media_ids");
 				assertEquals(likeId, like.rows().getFirst().getFirst());
 				assertEquals(3, provider.repositories().dispatchedReads(),
 						"the exact standard lookups must execute through generated Micronaut Data repositories");
