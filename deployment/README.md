@@ -35,6 +35,10 @@ Runtime stacks are `infra`, `async`, `reactive`, `jooq`, `quarkus`, `micronaut`,
 `hibernate-stage`, and `hibernate-mutiny`. The four provider overlays build
 dedicated user, tweet, and interaction images and reuse the reactive gateway,
 database schemas, and infrastructure. See [the backend runtime table](../backend/README.md#configuration).
+For TLS on the provider overlays, run the certificate generator and the runtime
+dispatcher as the same non-root account. The dispatcher uses that account's
+numeric identity so the containers can read the owner-only PKCS12 bind mounts.
+`TWEEBYTE_SERVICE_USER` can select an existing non-root identity explicitly.
 
 Common commands:
 

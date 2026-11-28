@@ -193,6 +193,14 @@ build_env_prefix() {
       "STACK_PROFILE=functional-equivalence"
     )
   fi
+  if [[ "$profile" != "benchmark" && -z "${TWEEBYTE_SERVICE_USER:-}" && "$(id -u)" != 0 ]]; then
+    case "$target" in
+      quarkus|micronaut|hibernate-stage|hibernate-mutiny)
+        # The generated PKCS12 files are owner-readable on the host bind mount.
+        ENV_PREFIX+=("TWEEBYTE_SERVICE_USER=$(id -u):$(id -g)")
+        ;;
+    esac
+  fi
   [[ "$profile" == "benchmark" ]] || return 0
 
   # toxiproxy I/O-path mode — opt-in via BENCH_TOXIPROXY_LATENCY_MS>0. The
