@@ -47,6 +47,21 @@ class HibernateProviderPostgresTest {
 				assertEquals(1, result.rows().size(), table);
 				org.junit.jupiter.api.Assertions.assertTrue(result.rows().getFirst().getFirst() instanceof Number, table);
 			}
+			UUID follower = UUID.randomUUID();
+			UUID followed = UUID.randomUUID();
+			await(guard.session.begin());
+			await(guard.session.execute("INSERT INTO follows (id, follower_id, followed_id, status, created_at)"
+				+ " VALUES ($1, $2, $3, 'ACCEPTED', CURRENT_TIMESTAMP)",
+				List.of(new AsyncSqlProvider.Parameter(UUID.randomUUID(), UUID.class),
+					new AsyncSqlProvider.Parameter(follower, UUID.class),
+					new AsyncSqlProvider.Parameter(followed, UUID.class))));
+			AsyncSqlProvider.QueryResult distinct = await(guard.session.execute(
+				"SELECT DISTINCT f.followed_id FROM follows f WHERE f.follower_id = $1",
+				List.of(new AsyncSqlProvider.Parameter(follower, UUID.class))));
+			assertEquals(List.of("followed_id"), distinct.columns());
+			assertEquals(List.of(List.of(followed)), distinct.rows());
+			assertEquals(List.of(List.of(1)), await(guard.session.execute("SELECT 1", List.of())).rows());
+			await(guard.session.rollback());
 		}
 	}
 

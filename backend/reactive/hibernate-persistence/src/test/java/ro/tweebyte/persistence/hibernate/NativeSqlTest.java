@@ -39,13 +39,12 @@ class NativeSqlTest {
 	}
 
 	@Test
-	void bindsUuidCollectionsForUnnestAndInfersUnaliasedCountLabel() {
+	void bindsUuidCollectionsForUnnest() {
 		NativeSql.BoundSql bound = NativeSql.bind(
 			"SELECT t.id AS tweet_id FROM unnest(CAST($1 AS uuid[])) AS t(id)",
 			List.of(new Parameter(List.of(java.util.UUID.randomUUID()), List.class)));
 		assertEquals("SELECT t.id AS tweet_id FROM unnest(CAST(?1 AS uuid[])) AS t(id)", bound.sql());
 		assertTrue(bound.parameters().getFirst().value() instanceof java.util.UUID[]);
-		assertEquals(List.of("count"), NativeSql.columns("SELECT COUNT(\"follows\".\"id\") FROM \"follows\""));
 	}
 
 	@Test
@@ -55,16 +54,4 @@ class NativeSqlTest {
 		org.junit.jupiter.api.Assertions.assertFalse(NativeSql.returnsRows(statement));
 	}
 
-	@Test
-	void mapsKnownWildcardProjectionColumnsAndExplicitAliases() {
-		assertEquals(List.of("id", "user_id", "version", "content", "created_at", "media_ids"),
-			NativeSql.columns("SELECT * FROM tweets WHERE user_id = $1"));
-		assertEquals(List.of("total"), NativeSql.columns("SELECT count(*) AS total FROM likes"));
-		assertEquals(List.of("user_name", "displayName"), NativeSql.columns(
-			"SELECT \"users\".\"user_name\", \"users\".\"user_name\" AS \"displayName\" FROM \"users\""));
-		assertEquals(List.of("id", "user_name", "email", "biography", "password", "is_private", "birth_date", "created_at", "profile_picture_id"),
-			NativeSql.columns("SELECT \"users\".* FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT 2"));
-		assertEquals(List.of("id", "user_name", "email", "biography", "password", "is_private", "birth_date", "created_at", "profile_picture_id"),
-			NativeSql.columns("SELECT \"u\".* FROM \"users\" AS \"u\" WHERE \"u\".\"id\" = $1 LIMIT 2"));
-	}
 }

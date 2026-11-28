@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.TupleElement;
 import org.hibernate.JDBCException;
 import org.hibernate.reactive.mutiny.Mutiny;
 import org.hibernate.reactive.provider.ReactivePersistenceProvider;
@@ -325,9 +327,9 @@ public final class HibernateProvider implements AsyncSqlProvider {
 		List<AsyncSqlProvider.Parameter> parameters) {
 		NativeSql.BoundSql bound = NativeSql.bind(sql, parameters);
 		if (NativeSql.returnsRows(sql)) {
-			Stage.Query<?> query = session.createNativeQuery(bound.sql());
+			Stage.SelectionQuery<Tuple> query = session.createNativeQuery(bound.sql(), Tuple.class);
 			bind(query, bound.parameters());
-			return query.getResultList().thenApply(rows -> queryResult(NativeSql.columns(sql), rows));
+			return query.getResultList().thenApply(HibernateProvider::queryResult);
 		}
 		Stage.MutationQuery query = session.createNativeMutationQuery(bound.sql());
 		bind(query, bound.parameters());
@@ -338,10 +340,10 @@ public final class HibernateProvider implements AsyncSqlProvider {
 		List<AsyncSqlProvider.Parameter> parameters) {
 		NativeSql.BoundSql bound = NativeSql.bind(sql, parameters);
 		if (NativeSql.returnsRows(sql)) {
-			Mutiny.Query<?> query = session.createNativeQuery(bound.sql());
+			Mutiny.SelectionQuery<Tuple> query = session.createNativeQuery(bound.sql(), Tuple.class);
 			bind(query, bound.parameters());
 			return query.getResultList().subscribeAsCompletionStage()
-				.thenApply(rows -> queryResult(NativeSql.columns(sql), rows));
+				.thenApply(HibernateProvider::queryResult);
 		}
 		Mutiny.MutationQuery query = session.createNativeMutationQuery(bound.sql());
 		bind(query, bound.parameters());
@@ -349,13 +351,13 @@ public final class HibernateProvider implements AsyncSqlProvider {
 			.thenApply(count -> new AsyncSqlProvider.QueryResult(List.of(), List.of(), count));
 	}
 
-	private static void bind(Stage.Query<?> query, List<AsyncSqlProvider.Parameter> parameters) {
+	private static void bind(Stage.SelectionQuery<?> query, List<AsyncSqlProvider.Parameter> parameters) {
 		for (int index = 0; index < parameters.size(); index++) {
 			query.setParameter(index + 1, parameters.get(index).value());
 		}
 	}
 
-	private static void bind(Mutiny.Query<?> query, List<AsyncSqlProvider.Parameter> parameters) {
+	private static void bind(Mutiny.SelectionQuery<?> query, List<AsyncSqlProvider.Parameter> parameters) {
 		for (int index = 0; index < parameters.size(); index++) query.setParameter(index + 1, parameters.get(index).value());
 	}
 
@@ -367,9 +369,10 @@ public final class HibernateProvider implements AsyncSqlProvider {
 		for (int index = 0; index < parameters.size(); index++) query.setParameter(index + 1, parameters.get(index).value());
 	}
 
-	private static AsyncSqlProvider.QueryResult queryResult(List<String> columns, List<?> rows) {
-		List<List<Object>> values = rows.stream().map(row -> row instanceof Object[] tuple
-			? Arrays.asList(tuple) : java.util.Collections.singletonList(row)).toList();
+	private static AsyncSqlProvider.QueryResult queryResult(List<Tuple> rows) {
+		List<String> columns = rows.isEmpty() ? List.of()
+			: rows.getFirst().getElements().stream().map(TupleElement::getAlias).toList();
+		List<List<Object>> values = rows.stream().map(row -> Arrays.asList(row.toArray())).toList();
 		return new AsyncSqlProvider.QueryResult(columns, values, rows.size());
 	}
 
