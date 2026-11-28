@@ -321,7 +321,7 @@ jobs:
         with:
           args: >
             -Dproject.settings=testing-results/sonar/scan.properties
-            -Dsonar.scanner.metadataFilePath=testing-results/sonar/report-task.txt
+            -Dsonar.scanner.metadataFilePath=${{ github.workspace }}/testing-results/sonar/report-task.txt
             -Dsonar.qualitygate.wait=true
 
       - name: Report failed Sonar gate conditions
