@@ -14,8 +14,10 @@ trap 'exit 130' INT TERM
 openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=localhost \
   -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
   -keyout "$work/server.key" -out "$work/server.crt" >/dev/null 2>&1
+POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export POSTGRES_PASSWORD
 docker run --detach --rm --name "$pg" --publish '127.0.0.1::5432' \
-  --env POSTGRES_PASSWORD=provider-fixture --env POSTGRES_DB=provider_fixture \
+  --env POSTGRES_PASSWORD --env POSTGRES_DB=provider_fixture \
   --volume "$work:/fixture:ro" postgres:16.4-alpine sh -ec '
     cp /fixture/server.crt /fixture/server.key /var/lib/postgresql/
     chown postgres:postgres /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
@@ -42,13 +44,14 @@ for service in user tweet interaction; do
     < "$root/backend/reactive/$service-service/src/main/resources/db/migration/V1__baseline.sql"
 done
 export TWEEBYTE_QUARKUS_IT_URL="$url" TWEEBYTE_QUARKUS_IT_USERNAME=postgres
-export TWEEBYTE_QUARKUS_IT_PASSWORD=provider-fixture TWEEBYTE_QUARKUS_IT_SSL_MODE=VERIFY_CA
+export TWEEBYTE_QUARKUS_IT_PASSWORD="$POSTGRES_PASSWORD" TWEEBYTE_QUARKUS_IT_SSL_MODE=VERIFY_CA
 export TWEEBYTE_QUARKUS_IT_SSL_ROOT_CERT="$work/server.crt"
-export MICRONAUT_PG_URL="$url" MICRONAUT_PG_USERNAME=postgres MICRONAUT_PG_PASSWORD=provider-fixture
+export MICRONAUT_PG_URL="$url" MICRONAUT_PG_USERNAME=postgres MICRONAUT_PG_PASSWORD="$POSTGRES_PASSWORD"
 export MICRONAUT_PG_SSL_MODE=VERIFY_CA MICRONAUT_PG_SSL_ROOT_CERT="$work/server.crt"
 export HIBERNATE_PROVIDER_TEST=1 HIBERNATE_PROVIDER_TEST_URI="$url" HIBERNATE_PROVIDER_TEST_USER=postgres
-export HIBERNATE_PROVIDER_TEST_PASSWORD=provider-fixture HIBERNATE_PROVIDER_TEST_SSL_MODE=VERIFY_CA
+export HIBERNATE_PROVIDER_TEST_PASSWORD="$POSTGRES_PASSWORD" HIBERNATE_PROVIDER_TEST_SSL_MODE=VERIFY_CA
 export HIBERNATE_PROVIDER_TEST_SSL_ROOT_CERT="$work/server.crt"
+unset POSTGRES_PASSWORD
 
 wrapper="$root/backend/reactive/interaction-service/mvnw"
 for module in sql-provider-spi sql-provider-spring; do
