@@ -1,0 +1,164 @@
+package ro.tweebyte.persistence.spring;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
+import io.r2dbc.spi.IsolationLevel;
+import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
+import io.r2dbc.spi.ValidationDepth;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import ro.tweebyte.persistence.spi.AsyncSqlProvider;
+import ro.tweebyte.persistence.spi.AsyncSqlProvider.Parameter;
+import ro.tweebyte.persistence.spi.AsyncSqlProvider.QueryResult;
+import ro.tweebyte.persistence.spi.SqlFailure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ProviderConnectionTest {
+    @Test
+    void transfersGeneratedColumnsAndNullsWithResultMetadata() {
+        var session = new RecordingSession();
+        session.result = new QueryResult(List.of("Id", "optional"),
+                List.of(Arrays.asList(42L, null)), 1);
+        var statement = new ProviderConnection(session)
+                .createStatement("INSERT INTO fixture (optional) VALUES ($1);")
+                .bindNull("$1", String.class).returnGeneratedValues("\"Id\"", "optional");
+
+        var row = Flux.from(statement.execute()).concatMap(result -> result.map((data, metadata) -> {
+            assertThat(metadata.getColumnMetadata("id").getName()).isEqualTo("Id");
+            assertThat(metadata.getColumnMetadata("optional").getJavaType()).isEqualTo(Object.class);
+            assertThat(metadata.getColumnMetadatas()).hasSize(2);
+            assertThat(data.get("optional", String.class)).isNull();
+            return data.get("ID", Integer.class);
+        })).blockFirst();
+
+        assertThat(row).isEqualTo(42);
+        assertThat(session.operations).containsExactly("INSERT INTO fixture (optional) VALUES ($1) RETURNING \"Id\", \"optional\"");
+        assertThat(session.binds).hasSize(1).first().isEqualTo(List.of(new Parameter(null, String.class)));
+    }
+
+    @Test
+    void serializesTransactionOperationsAndPreservesUpdateCounts() {
+        var session = new RecordingSession();
+        session.result = new QueryResult(List.of(), List.of(), 2);
+        var connection = new ProviderConnection(session);
+        Mono.from(connection.setTransactionIsolationLevel(IsolationLevel.SERIALIZABLE)).block();
+        Mono.from(connection.beginTransaction()).block();
+        assertThat(connection.isAutoCommit()).isFalse();
+        Mono.from(connection.createSavepoint("a\"b")).block();
+        var stmt = connection.createStatement("UPDATE fixture SET id = $1")
+                .bind(0, 1).add().bind("$1", 2);
+        var updates = Flux.from(stmt.execute()).concatMap(result -> result.getRowsUpdated()).collectList().block();
+        Mono.from(connection.rollbackTransactionToSavepoint("a\"b")).block();
+        Mono.from(connection.releaseSavepoint("a\"b")).block();
+        Mono.from(connection.setStatementTimeout(Duration.ofSeconds(1))).block();
+        Mono.from(connection.commitTransaction()).block();
+        assertThat(connection.isAutoCommit()).isTrue();
+        assertThat(Mono.from(connection.validate(ValidationDepth.LOCAL)).block()).isTrue();
+        Mono.from(connection.close()).block();
+        assertThat(Mono.from(connection.validate(ValidationDepth.LOCAL)).block()).isFalse();
+        assertThat(updates).containsExactly(2L, 2L);
+        assertThat(session.operations).containsExactly("begin", "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE",
+                "SAVEPOINT \"a\"\"b\"", "UPDATE fixture SET id = $1", "UPDATE fixture SET id = $1",
+                "ROLLBACK TO SAVEPOINT \"a\"\"b\"", "RELEASE SAVEPOINT \"a\"\"b\"",
+                "SET LOCAL statement_timeout = 1000", "commit", "close");
+    }
+
+    @Test
+    void closeWaitsForCancelledInFlightStatement() {
+        var session = new RecordingSession();
+        var pending = new CompletableFuture<QueryResult>();
+        session.pending = pending;
+        var connection = new ProviderConnection(session);
+        var statement = Mono.from(connection.createStatement("SELECT 1").execute()).subscribe();
+        statement.dispose();
+        var closed = Mono.from(connection.close()).toFuture();
+
+        assertThat(closed).isNotDone();
+        assertThat(session.operations).containsExactly("SELECT 1");
+        assertThat(pending).isNotCancelled();
+        pending.complete(session.result);
+        assertThat(closed).isCompleted();
+        assertThat(session.operations).containsExactly("SELECT 1", "close");
+    }
+
+    @Test
+    void closesProviderSessionAcquiredAfterCancellation() {
+        var session = new RecordingSession();
+        var pending = new CompletableFuture<AsyncSqlProvider.Session>();
+        var factory = new ProviderConnectionFactory(new AsyncSqlProvider() {
+            @Override
+            public CompletionStage<Session> acquire() {
+                return pending;
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+        var subscriber = factory.create().subscribe();
+        subscriber.dispose();
+        pending.complete(session);
+        assertThat(session.operations).containsExactly("close");
+    }
+
+    @Test
+    void propagatesSqlstateAndAllowsRollbackAfterFailure() {
+        var session = new RecordingSession();
+        var connection = new ProviderConnection(session);
+        Mono.from(connection.setAutoCommit(false)).block();
+        session.pending = CompletableFuture.failedFuture(new SqlFailure("23505", "duplicate", null));
+        assertThatThrownBy(() -> Mono.from(connection.createStatement("INSERT INTO fixture DEFAULT VALUES")
+                .execute()).block()).isInstanceOfSatisfying(R2dbcDataIntegrityViolationException.class,
+                        error -> assertThat(error.getSqlState()).isEqualTo("23505"));
+        Mono.from(connection.rollbackTransaction()).block();
+        Mono.from(connection.close()).block();
+        assertThat(session.operations).containsExactly("begin", "INSERT INTO fixture DEFAULT VALUES", "rollback", "close");
+    }
+
+    private static final class RecordingSession implements AsyncSqlProvider.Session {
+        final List<String> operations = new ArrayList<>();
+        final List<List<Parameter>> binds = new ArrayList<>();
+        QueryResult result = new QueryResult(List.of("n"), List.of(List.of(1)), 0);
+        CompletableFuture<QueryResult> pending;
+
+        @Override
+        public CompletionStage<Void> begin() {
+            return add("begin");
+        }
+
+        @Override
+        public CompletionStage<Void> commit() {
+            return add("commit");
+        }
+
+        @Override
+        public CompletionStage<Void> rollback() {
+            return add("rollback");
+        }
+
+        @Override
+        public CompletionStage<Void> close() {
+            return add("close");
+        }
+
+        @Override
+        public CompletionStage<QueryResult> execute(String sql, List<Parameter> parameters) {
+            operations.add(sql);
+            binds.add(parameters);
+            return pending == null ? CompletableFuture.completedFuture(result) : pending;
+        }
+
+        private CompletionStage<Void> add(String event) {
+            operations.add(event);
+            return CompletableFuture.completedFuture(null);
+        }
+    }
+}
