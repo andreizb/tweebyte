@@ -328,6 +328,7 @@ jobs:
         if: "!cancelled() && steps.sonar-scan.outcome == 'failure'"
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: python3 .github/scripts/report-sonar-gate.py testing-results/sonar/report-task.txt
 
   security:
