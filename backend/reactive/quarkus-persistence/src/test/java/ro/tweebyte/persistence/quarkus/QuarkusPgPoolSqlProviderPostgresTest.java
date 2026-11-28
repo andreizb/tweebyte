@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
@@ -117,6 +118,79 @@ class QuarkusPgPoolSqlProviderPostgresTest {
         QueryResult count = execute("SELECT count(*) FROM " + this.table);
         assertEquals(1L, ((Number) count.rows().getFirst().getFirst()).longValue());
         assertTrue(count.rowsUpdated() >= 0);
+    }
+
+    @Test
+    void validatesSqlAndParameterDescriptorsBeforeSendingAQuery() {
+        assertThrows(CompletionException.class,
+                () -> this.session.execute(null, List.of()).toCompletableFuture().join());
+        assertThrows(CompletionException.class,
+                () -> this.session.execute("   ", List.of()).toCompletableFuture().join());
+        assertThrows(CompletionException.class,
+                () -> this.session.execute("SELECT 1", Arrays.asList((Parameter) null))
+                        .toCompletableFuture().join());
+        assertThrows(IllegalStateException.class, () -> this.session.commit());
+        assertThrows(IllegalStateException.class, () -> this.session.rollback());
+    }
+
+    @Test
+    void mapsMultiRowQueriesAndUpdateCounts() {
+        QueryResult generated = execute("SELECT value FROM generate_series(1, 3) AS value ORDER BY value");
+        assertEquals(List.of("value"), generated.columns());
+        assertEquals(List.of(List.of(1), List.of(2), List.of(3)), generated.rows());
+
+        QueryResult inserted = execute("INSERT INTO " + this.table + " (id, handle) "
+                + "SELECT gen_random_uuid(), 'batch-' || value FROM generate_series(1, 3) AS value");
+        assertEquals(3, inserted.rowsUpdated());
+        assertTrue(inserted.rows().isEmpty());
+    }
+
+    @Test
+    void closingAnActiveSessionRollsBackAndRejectsFurtherOperations() {
+        String durableTable = "twb_quarkus_close_" + UUID.randomUUID().toString().replace("-", "");
+        execute("CREATE TABLE " + durableTable + " (id INTEGER PRIMARY KEY)");
+        Session closing = this.session;
+        this.session = null;
+        try {
+            closing.begin().toCompletableFuture().join();
+            closing.execute("INSERT INTO " + durableTable + " (id) VALUES (1)", List.of())
+                    .toCompletableFuture().join();
+            closing.close().toCompletableFuture().join();
+            closing.close().toCompletableFuture().join();
+
+            this.session = this.provider.acquire().toCompletableFuture().join();
+            QueryResult count = execute("SELECT count(*) FROM " + durableTable);
+            assertEquals(0L, ((Number) count.rows().getFirst().getFirst()).longValue());
+        } finally {
+            if (this.session != null) {
+                execute("DROP TABLE IF EXISTS " + durableTable);
+            }
+            closing.close().toCompletableFuture().join();
+        }
+        assertThrows(IllegalStateException.class, () -> closing.begin());
+        assertThrows(IllegalStateException.class, () -> closing.commit());
+        assertThrows(IllegalStateException.class, () -> closing.rollback());
+        assertThrows(IllegalStateException.class,
+                () -> closing.execute("SELECT 1", List.of()));
+    }
+
+    @Test
+    void beginRejectsNestedTransactionsAndConstraintErrorsDoNotExposeSqlDetails() {
+        this.session.begin().toCompletableFuture().join();
+        assertThrows(CompletionException.class, () -> this.session.begin().toCompletableFuture().join());
+        this.session.rollback().toCompletableFuture().join();
+
+        execute("INSERT INTO " + this.table + " (id, handle) VALUES ($1, $2)",
+                List.of(new Parameter(UUID.randomUUID(), UUID.class), new Parameter("private-detail", String.class)));
+        CompletionException duplicate = assertThrows(CompletionException.class,
+                () -> execute("INSERT INTO " + this.table + " (id, handle) VALUES ($1, $2)",
+                        List.of(new Parameter(UUID.randomUUID(), UUID.class),
+                                new Parameter("private-detail", String.class))));
+        SqlFailure sqlFailure = findSqlFailure(duplicate);
+        assertNotNull(sqlFailure);
+        assertEquals("23505", sqlFailure.sqlState());
+        assertEquals("PostgreSQL operation failed", sqlFailure.getMessage());
+        assertTrue(!sqlFailure.getMessage().contains("private-detail"));
     }
 
     private QueryResult execute(String sql) {

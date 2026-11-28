@@ -27,6 +27,37 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProviderConnectionTest {
     @Test
+    void requestsAllGeneratedColumnsWhenNoColumnNamesAreProvided() {
+        var session = new RecordingSession();
+        session.result = new QueryResult(List.of("id"), List.of(List.of(42L)), 1);
+        var connection = new ProviderConnection(session);
+
+        var id = Flux.from(connection.createStatement("INSERT INTO fixture DEFAULT VALUES;")
+                .returnGeneratedValues().execute())
+                .concatMap(result -> result.map((row, metadata) -> row.get("id", Long.class)))
+                .blockFirst();
+
+        assertThat(id).isEqualTo(42L);
+        assertThat(session.operations).containsExactly("INSERT INTO fixture DEFAULT VALUES RETURNING *");
+    }
+
+    @Test
+    void snapshotsBoundArgumentsWhenReusingAStatementBatch() {
+        var session = new RecordingSession();
+        var connection = new ProviderConnection(session);
+        var statement = connection.createStatement("INSERT INTO fixture (id) VALUES ($1)");
+        statement.bind(0, 11).add();
+        statement.bind("$1", 22).add();
+        statement.bind(0, 33);
+
+        assertThat(Flux.from(statement.execute()).count().block()).isEqualTo(3L);
+        assertThat(session.operations).containsExactly("INSERT INTO fixture (id) VALUES ($1)",
+                "INSERT INTO fixture (id) VALUES ($1)", "INSERT INTO fixture (id) VALUES ($1)");
+        assertThat(session.binds).containsExactly(List.of(new Parameter(11, Integer.class)),
+                List.of(new Parameter(22, Integer.class)), List.of(new Parameter(33, Integer.class)));
+    }
+
+    @Test
     void transfersGeneratedColumnsAndNullsWithResultMetadata() {
         var session = new RecordingSession();
         session.result = new QueryResult(List.of("Id", "optional"),
@@ -135,6 +166,7 @@ class ProviderConnectionTest {
             @Override
             @SuppressWarnings("unchecked")
             public <T> T getAttribute(Option<T> option) {
+                if (option.equals(ISOLATION_LEVEL)) return (T) IsolationLevel.SERIALIZABLE;
                 if (option.equals(READ_ONLY)) return (T) Boolean.TRUE;
                 if (option.equals(LOCK_WAIT_TIMEOUT)) return (T) Duration.ofMillis(120);
                 return null;
@@ -142,9 +174,13 @@ class ProviderConnectionTest {
         };
 
         assertThat(connection.getMetadata().getDatabaseProductName()).isEqualTo("PostgreSQL");
+        Mono.from(connection.setAutoCommit(true)).block();
         assertThat(Mono.from(connection.validate(ValidationDepth.REMOTE)).block()).isTrue();
         Mono.from(connection.beginTransaction(options)).block();
+        Mono.from(connection.setAutoCommit(false)).block();
         Mono.from(connection.setLockWaitTimeout(Duration.ofMillis(300))).block();
+        assertThatThrownBy(() -> Mono.from(connection.setStatementTimeout(Duration.ofMillis(-1))).block())
+                .isInstanceOf(IllegalArgumentException.class);
         var result = Flux.from(connection.createBatch().add("SELECT 1").add("SELECT 2").execute())
                 .concatMap(query -> query.filter(Result.RowSegment.class::isInstance).flatMap(segment ->
                         Mono.just(((Result.RowSegment) segment).row().get(0, Integer.class))))
@@ -153,7 +189,7 @@ class ProviderConnectionTest {
 
         assertThat(result).containsExactly(1, 1);
         assertThat(session.operations).containsExactly("SELECT 1", "begin",
-                "SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY", "SET LOCAL lock_timeout = 120",
+                "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE READ ONLY", "SET LOCAL lock_timeout = 120",
                 "SET LOCAL lock_timeout = 300", "SELECT 1", "SELECT 2", "commit");
     }
 
