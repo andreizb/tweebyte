@@ -1,6 +1,7 @@
 package ro.tweebyte.persistence.spring;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.ServiceLoader;
@@ -40,7 +41,12 @@ public class SqlProviderConfiguration {
         if (url == null || !url.startsWith("r2dbc:postgresql://")) {
             throw new IllegalStateException("Expected the service's PostgreSQL R2DBC URL");
         }
-        URI uri = URI.create(url.substring("r2dbc:".length()));
+        URI uri;
+        try {
+            uri = new URI(url.substring("r2dbc:".length()));
+        } catch (URISyntaxException invalid) {
+            throw new IllegalStateException("Invalid PostgreSQL R2DBC URL at character " + invalid.getIndex());
+        }
         if (uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
             throw new IllegalStateException("Set PostgreSQL credentials and options as separate properties");
         }
