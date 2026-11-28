@@ -51,9 +51,10 @@ public class SqlProviderConfiguration {
             throw new IllegalStateException("Set PostgreSQL credentials and options as separate properties");
         }
         var driver = properties.getProperties();
+        String sslMode = driver.getOrDefault("sslMode", "VERIFY_CA");
         var settings = new SqlSettings(uri, properties.getUsername(), properties.getPassword(),
-                properties.getPool().getMaxSize(), driver.getOrDefault("sslMode", "VERIFY_CA"),
-                driver.get("sslRootCert"));
+                properties.getPool().getMaxSize(), sslMode,
+                "DISABLE".equalsIgnoreCase(sslMode) ? null : driver.get("sslRootCert"));
         return factories.getFirst().open(profile, settings);
     }
 

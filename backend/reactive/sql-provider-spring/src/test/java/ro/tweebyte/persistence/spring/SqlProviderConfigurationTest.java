@@ -31,6 +31,15 @@ public class SqlProviderConfigurationTest {
     }
 
     @Test
+    void omitsTheInheritedCaWhenTheBenchmarkDisablesPostgresTls() {
+        var properties = sample("r2dbc:postgresql://runtime-db:5432/tweebyte");
+        properties.getProperties().put("sslMode", "DISABLE");
+        var provider = (FixtureProvider) configuration.asyncSqlProvider(properties, profiles("micronaut", "benchmark"));
+        assertThat(provider.settings().sslMode()).isEqualTo("DISABLE");
+        assertThat(provider.settings().sslRootCertificate()).isNull();
+    }
+
+    @Test
     void rejectsMissingOrConflictingEngineSelections() {
         var settings = sample("r2dbc:postgresql://runtime-db:5432/tweebyte");
         assertThatThrownBy(() -> configuration.asyncSqlProvider(settings, profiles("quarkus")))
