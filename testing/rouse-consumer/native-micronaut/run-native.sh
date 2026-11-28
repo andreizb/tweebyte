@@ -35,9 +35,10 @@ docker run --detach --rm --name "$container" \
 
 ready=0
 for _ in $(seq 1 60); do
-  if docker exec -e PGPASSWORD=rouse-fixture "$container" \
-      psql -h 127.0.0.1 -U postgres -d rouse_fixture -tAc \
-      "SELECT to_regclass('public.consumer_post')" 2>/dev/null | rg -q '^consumer_post$'; then
+  table="$(docker exec -e PGPASSWORD=rouse-fixture "$container" \
+      psql -XAtq -h 127.0.0.1 -U postgres -d rouse_fixture \
+      -c "SELECT to_regclass('public.consumer_post')" 2>/dev/null || true)"
+  if [[ "$table" == consumer_post ]]; then
     ready=1
     break
   fi

@@ -16,7 +16,7 @@ The `native-jooq-r2dbc` profile is an independent jOOQ + R2DBC PostgreSQL refere
 
 ## Local opt-in adapter execution
 
-**Public contract ready; real Rouse provider binding pending on the authorized Mac.** Each adapter profile is a separate qualification request. A real provider must implement the public `FixtureAdapter` API and be available from the pre-existing local installation/classpath. Use `ROUSE_PROVIDER_CLASSPATH` to name one or more existing local classpath paths (colon-separated on macOS); the runner loads them in place and does not transfer, copy, vendor, or upload files. The provider must register `ro.tweebyte.qualification.FixtureAdapter` via Java ServiceLoader and return the exact selected adapter id.
+Each adapter profile is a separate local qualification request. The provider must implement the public `FixtureAdapter` API, register it through Java ServiceLoader, and return the exact selected adapter id. Build the public contract with the repository Maven wrapper and `-f testing/rouse-consumer/pom.xml -DskipTests package` if a public API JAR is needed for local provider development. Point `ROUSE_PROVIDER_CLASSPATH` to the existing provider and runtime dependencies using colon-separated absolute paths. Keep commas out of these paths because Maven uses commas to separate test classpath entries. The runner adds the existing files directly to the test JVM classpath, where framework bootstrap can discover them and their service resources.
 
 ```bash
 ROUSE_PROVIDER_CLASSPATH=/existing/local/install/classes \

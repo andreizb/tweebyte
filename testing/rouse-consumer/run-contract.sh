@@ -34,7 +34,10 @@ EOF
 esac
 
 profile=""
+provider_classpath=""
 case "$requested" in
+  reference-jdbc)
+    ;;
   native-jpa-criteria)
     module_pom="$repo_root/testing/rouse-consumer/native-hibernate/pom.xml"
     test_selector='HibernatePostgresTest#jakartaPersistenceCriteriaCommitAndRollback'
@@ -63,21 +66,24 @@ case "$requested" in
     echo "INACTIVE: standalone Vert.x qualification is deferred by the current task scope." >&2
     exit 2
     ;;
-  *)
-    if [[ "$adapter" != "reference-jdbc" ]]; then
-      if [[ -z "${ROUSE_PROVIDER_CLASSPATH:-}" ]]; then
-        echo "ERROR: $adapter requires ROUSE_PROVIDER_CLASSPATH from a local existing install; no fallback provider is permitted." >&2
+  quarkus|vertx-transport|vertx-runtime|loom|jakarta-persistence|jakarta-criteria|hibernate-orm|hibernate-reactive-stage|hibernate-reactive-mutiny|spring-boot-starter|spring-data-jpa|spring-data-r2dbc|micronaut-data|r2dbc-postgresql)
+    if [[ -z "${ROUSE_PROVIDER_CLASSPATH:-}" ]]; then
+      echo "ERROR: $adapter requires ROUSE_PROVIDER_CLASSPATH from a local existing install." >&2
+      exit 2
+    fi
+    IFS=':' read -r -a provider_entries <<< "$ROUSE_PROVIDER_CLASSPATH"
+    for provider_entry in "${provider_entries[@]}"; do
+      if [[ "$provider_entry" != /* || "$provider_entry" == *,* || ! -e "$provider_entry" ]]; then
+        echo "ERROR: provider classpath entries must be existing absolute paths without commas." >&2
         exit 2
       fi
-      IFS=':' read -r -a provider_entries <<< "$ROUSE_PROVIDER_CLASSPATH"
-      for provider_entry in "${provider_entries[@]}"; do
-        if [[ ! -e "$provider_entry" ]]; then
-          echo "ERROR: provider classpath entry does not exist: $provider_entry" >&2
-          exit 2
-        fi
-      done
-      profile="-P$adapter"
-    fi
+      provider_classpath+="${provider_classpath:+,}$provider_entry"
+    done
+    profile="-P$adapter"
+    ;;
+  *)
+    echo "ERROR: Unknown adapter. Run $0 --help to list available adapters." >&2
+    exit 2
     ;;
 esac
 
@@ -110,7 +116,7 @@ export ROUSE_PG_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$container")"
 
 ready=0
 for _ in $(seq 1 60); do
-  if docker exec "$container" pg_isready -U postgres -d rouse_fixture >/dev/null 2>&1; then
+  if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d rouse_fixture >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -135,8 +141,8 @@ fi
 if [[ -n "$test_selector" ]]; then args+=("-Dtest=$test_selector"); fi
 args+=("-Dmaven.repo.local=$MAVEN_USER_HOME/repository")
 if [[ -n "$profile" ]]; then args+=("$profile"); fi
-if [[ -n "${ROUSE_PROVIDER_CLASSPATH:-}" ]]; then
-  args+=("-Drouse.provider.classpath=$ROUSE_PROVIDER_CLASSPATH")
+if [[ -n "$provider_classpath" ]]; then
+  args+=("-Dmaven.test.additionalClasspath=$provider_classpath")
 fi
 if [[ -n "${ROUSE_BENCHMARK_REPETITIONS:-}" ]]; then
   args+=("-Drouse.benchmark.repetitions=$ROUSE_BENCHMARK_REPETITIONS")

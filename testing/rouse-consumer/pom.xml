@@ -14,7 +14,6 @@
         <junit.version>5.10.3</junit.version>
         <postgresql.version>42.7.13</postgresql.version>
         <rouse.adapter>reference-jdbc</rouse.adapter>
-        <rouse.provider.classpath></rouse.provider.classpath>
     </properties>
 
     <dependencies>
@@ -49,7 +48,6 @@
                     <useModulePath>false</useModulePath>
                     <systemPropertyVariables>
                         <rouse.adapter>${rouse.adapter}</rouse.adapter>
-                        <rouse.provider.classpath>${rouse.provider.classpath}</rouse.provider.classpath>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

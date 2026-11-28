@@ -41,7 +41,7 @@ docker run --detach --rm --name "$container" \
 
 ready=0
 for _ in $(seq 1 60); do
-  if docker exec "$container" pg_isready -U postgres -d rouse_fixture >/dev/null 2>&1; then
+  if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d rouse_fixture >/dev/null 2>&1; then
     ready=1
     break
   fi
