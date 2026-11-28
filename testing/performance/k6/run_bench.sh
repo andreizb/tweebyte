@@ -9,14 +9,6 @@ RESULTS_ROOT="${RESULTS_ROOT:-${REPO_ROOT}/testing-results/performance/k6}"
 
 MODE="${MODE:-local}"
 K6_BIN="${K6_BIN:-/opt/homebrew/bin/k6}"
-if [[ "$MODE" == "local" && ! -x "$K6_BIN" ]]; then
-  if command -v k6 >/dev/null 2>&1; then
-    K6_BIN="$(command -v k6)"
-  else
-    echo "ERROR: local k6 binary not found; install k6 or select --mode docker." >&2
-    exit 1
-  fi
-fi
 
 WORKLOAD="${WORKLOAD:-cacheread-following}"
 BASE_URL="${BASE_URL:-}"
@@ -1095,6 +1087,12 @@ main() {
 
   parse_args "$@"
   validate_generic_args
+  if [[ "$MODE" == "local" && ! -x "$K6_BIN" ]]; then
+    if ! K6_BIN="$(command -v k6)"; then
+      echo "ERROR: local k6 binary not found; install k6 or select --mode docker." >&2
+      return 1
+    fi
+  fi
   configure_workload
   if [[ -z "$ACTUATOR_URL" ]]; then
     ACTUATOR_URL="${BASE_URL}/actuator/prometheus"
