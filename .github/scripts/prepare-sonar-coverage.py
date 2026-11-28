@@ -6,6 +6,13 @@ import xml.etree.ElementTree as ET
 
 STACKS = ("async", "reactive")
 SERVICES = ("gateway", "user", "tweet", "interaction")
+REACTIVE_PROVIDER_MODULES = (
+    "sql-provider-spi",
+    "sql-provider-spring",
+    "quarkus-persistence",
+    "micronaut-persistence",
+    "hibernate-persistence",
+)
 TEST_PATTERNS = (
     "**/src/test/**",
     "frontend/src/**/*.spec.ts",
@@ -58,10 +65,16 @@ def frontend_coverage(report, output, repo):
         raise ValueError(f"No frontend coverage in {report}")
 
 
-def main():
-    repo = Path.cwd()
+def java_modules():
     modules = [Path("backend", stack, f"{service}-service") for stack in STACKS for service in SERVICES]
     modules.append(Path("backend/reactive/jooq-persistence"))
+    modules.extend(Path("backend/reactive", module) for module in REACTIVE_PROVIDER_MODULES)
+    return modules
+
+
+def main():
+    repo = Path.cwd()
+    modules = java_modules()
     output = Path("testing-results/sonar")
     output.mkdir(parents=True, exist_ok=True)
     java_coverage(modules, output / "java.xml")

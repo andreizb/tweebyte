@@ -19,6 +19,21 @@ mvn -f testing/functional-equivalence/pom.xml verify -Pasync
 mvn -f testing/functional-equivalence/pom.xml verify -Preactive
 ```
 
+The same Cucumber features are selectable against the new full-stack profiles:
+
+```bash
+./testing/functional-equivalence/mvnw -f testing/functional-equivalence/pom.xml verify -Pquarkus
+./testing/functional-equivalence/mvnw -f testing/functional-equivalence/pom.xml verify -Pmicronaut
+./testing/functional-equivalence/mvnw -f testing/functional-equivalence/pom.xml verify -Phibernate-stage
+./testing/functional-equivalence/mvnw -f testing/functional-equivalence/pom.xml verify -Phibernate-mutiny
+```
+
+These profiles use the same Cucumber features, gateway probes, and per-scenario database
+reset hooks as the existing stacks. Their compose/runtime selectors are the profile IDs
+above; a missing or misspelled `fe.stack` fails immediately rather than silently running
+the async stack. Functional-equivalence JaCoCo output is partitioned by the selected
+profile name.
+
 Use JDK 25. Run the same MVC/JPA scenarios with virtual threads by adding the
 `loom` profile to the async deployment:
 
@@ -38,7 +53,7 @@ Iteration helpers:
 
 - `-DFE_REUSE_STACK=true` — skip the up/down cycle and run against an already-running stack.
 - `-Dfe.repo.root=…` — point Cucumber at a different repo checkout.
-- `StackProfile.current()` selects the stack from the Maven profile or `fe.stack`; adding a stack requires extending `StackProfile` and the `ComposeLifecycle.run(...)` invocation, not adding stack-specific feature tags.
+- `StackProfile.current()` selects the stack from the Maven profile or `fe.stack`; adding a stack requires extending `StackProfile` and runtime/compose wiring, not adding stack-specific feature tags.
 
 ## Coverage gate
 

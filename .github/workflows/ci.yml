@@ -119,6 +119,55 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  functional-equivalence-adapters:
+    name: functional equivalence (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    needs: [functional-equivalence-lint]
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [quarkus, micronaut, hibernate-stage, hibernate-mutiny]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Run shared Cucumber contract against ${{ matrix.profile }}
+        run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml verify -P${{ matrix.profile }}
+
+      - name: Install PostgreSQL client for the existing workload seeder
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client redis-tools
+
+      - name: Smoke the shared k6 single-tweet workload
+        env:
+          TOPOLOGY: all-docker
+          CONCS_OVERRIDE: "1"
+          RUNS_OVERRIDE: "1"
+          WARMUP_OVERRIDE: 1s
+          DURATION_OVERRIDE: 5s
+        run: ./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack ${{ matrix.profile }}
+
+      - name: Upload adapter verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adapter-evidence-${{ matrix.profile }}
+          path: |
+            testing/functional-equivalence/target/failsafe-reports/
+            testing-results/functional-equivalence/jacoco/${{ matrix.profile }}/
+          if-no-files-found: ignore
+          retention-days: 7
+
   jooq-postgres:
     name: jOOQ service persistence (PostgreSQL)
     runs-on: ubuntu-latest
@@ -187,6 +236,36 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: maven-poms-reference
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  reactive-provider-maven:
+    name: reactive provider modules (Maven)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify the shared provider SPI, Spring bridge, and reactive engines
+        run: ./backend/reactive/verify-provider-modules.sh
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reactive-providers
           path: ${{ runner.temp }}/maven-poms.zip
           if-no-files-found: error
           retention-days: 1
@@ -263,7 +342,7 @@ jobs:
   sonarcloud:
     name: SonarQube Cloud quality gate
     runs-on: ubuntu-latest
-    needs: [build-test-lint, frontend, integrations]
+    needs: [build-test-lint, frontend, integrations, reactive-provider-maven]
     permissions:
       contents: read
     if: needs.integrations.outputs.sonar == 'true'
@@ -309,6 +388,11 @@ jobs:
           ./backend/reactive/jooq-persistence/run-postgres-check.sh
           ./testing/functional-equivalence/mvnw -B -ntp -f backend/reactive/jooq-persistence/pom.xml \
             dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Generate reactive provider coverage and analysis classpaths
+        run: |
+          ./backend/reactive/verify-provider-modules.sh dependency:build-classpath \
+            -Dmdep.outputFile=target/sonar-classpath.txt
 
       - name: Verify CI helpers and report Python coverage
         run: |
@@ -357,7 +441,7 @@ jobs:
   security:
     name: security (trivy + owasp + sbom)
     runs-on: ubuntu-latest
-    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, postgres-reference-fixtures]
+    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, postgres-reference-fixtures, reactive-provider-maven]
     # Trivy requires the complete POM set. OWASP and Syft can still scan the
     # source tree if a producer fails before uploading its artifact.
     if: "!cancelled()"

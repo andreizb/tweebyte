@@ -16,6 +16,7 @@ EXPECTED = {
     "maven-poms-functional",
     "maven-poms-jooq",
     "maven-poms-reference",
+    "maven-poms-reactive-providers",
     *(f"maven-poms-{i}" for i in range(8)),
 }
 COMPONENT = re.compile(r"[A-Za-z0-9_.+-]{1,180}")

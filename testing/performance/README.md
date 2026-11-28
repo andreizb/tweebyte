@@ -27,6 +27,21 @@ Per-workload entry points (preferred over invoking the engine directly):
 ./testing/performance/jmeter/workloads/<name>/run.sh {smoke|canonical}
 ```
 
+The single-tweet k6 workload provides a short smoke against any currently wired backend
+profile. It reuses the workload's PostgreSQL seeder and the ordinary k6 `http-fanout-get-tweet`
+script; smoke uses one VU, a 1,000-tweet fixture, a 2-second warmup, and a 10-second sample:
+
+```bash
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack quarkus
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack micronaut
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack hibernate-stage
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack hibernate-mutiny
+```
+
+Pass the same profile ID through `--stack` for the runtime selector and benchmark metadata.
+These short runs validate readiness, shared seed compatibility, and a real GET workload; they
+are not benchmark results and must not be mixed with retained canonical grids.
+
 Workload payload generators:
 
 ```bash

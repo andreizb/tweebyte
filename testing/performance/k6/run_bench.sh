@@ -7,12 +7,13 @@ source "${SCRIPT_DIR}/../lib/cleanup.sh"
 WORKLOADS_ROOT="${SCRIPT_DIR}/workloads"
 RESULTS_ROOT="${RESULTS_ROOT:-${REPO_ROOT}/testing-results/performance/k6}"
 
+MODE="${MODE:-local}"
 K6_BIN="${K6_BIN:-/opt/homebrew/bin/k6}"
-if [[ ! -x "$K6_BIN" ]]; then
+if [[ "$MODE" == "local" && ! -x "$K6_BIN" ]]; then
   if command -v k6 >/dev/null 2>&1; then
     K6_BIN="$(command -v k6)"
   else
-    echo "ERROR: k6 not found. brew install k6"
+    echo "ERROR: local k6 binary not found; install k6 or select --mode docker." >&2
     exit 1
   fi
 fi
@@ -42,7 +43,6 @@ BENCHMARK_INFRA_TOPOLOGY="${BENCHMARK_INFRA_TOPOLOGY:-$([[ "$BENCHMARK_TOPOLOGY"
 #   the SUT via the host-published localhost port. On Docker Desktop / macOS,
 #   container IPs are not directly reachable from the host bridge, so host-side
 #   probes MUST keep using localhost:port.
-MODE="${MODE:-local}"
 COMPOSE_NETWORK="${COMPOSE_NETWORK:-tweebyte_default}"
 TARGET_CONTAINER="${TARGET_CONTAINER:-tweebyte-interaction-service-1}"
 K6_DOCKER_IMAGE="${K6_DOCKER_IMAGE:-grafana/k6:1.7.1}"

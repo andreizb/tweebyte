@@ -10,6 +10,7 @@
 # up — tweet-service AND its fan-out deps interaction-service + user-service — and a
 # fixture that seeds real rows on every fan-out leg per tweet (see prepare.py).
 #
+#   ./run.sh smoke [--stack <profile>] - one short validation cell for a selected backend
 #   ./run.sh canonical   - 14 cells x 2 runs x (60s warmup + 120s steady) ~= 1.9 hr/stack
 #                          Full sweep; the reportable default. Report mean + min/max RANGE
 #                          (two-run range, NOT inferential CI95). If a headline cell's two runs
@@ -63,6 +64,11 @@ set -u
 
 PROFILE="${1:-}"
 case "$PROFILE" in
+  smoke)
+    CONCS="1"
+    RUNS=1; WARMUP="2s"; DURATION="10s"
+    ORDER="async"
+    ;;
   canonical)
     CONCS="1 5 10 15 20 25 50 75 100 200 400 600 800 1000"
     RUNS=2; WARMUP="60s"; DURATION="120s"
@@ -74,7 +80,7 @@ case "$PROFILE" in
     ORDER="reactive async"
     ;;
   *)
-    echo "Usage: $0 <canonical|confidence>" >&2
+    echo "Usage: $0 <smoke|canonical|confidence> [--stack <async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny>]" >&2
     exit 1
     ;;
 esac
@@ -92,7 +98,7 @@ WORKLOAD="http-fanout-get-tweet"
 # and 2 replies / 3 likes / 2 retweets (hot 10,000 keys = 10%, hot ratio 0.9). The interaction
 # rows total TWEET_COUNT x (replies+likes+retweets); the replies are what the per-request
 # user-summary fan-out dereferences, so they are seeded by real pool users.
-TWEET_COUNT=100000
+TWEET_COUNT="${TWEET_COUNT_OVERRIDE:-100000}"
 REPLIES_PER_TWEET=2
 LIKES_PER_TWEET=3
 RETWEETS_PER_TWEET=2
@@ -111,7 +117,9 @@ cd "$REPO"
 # Absolute: k6's open() resolves relative to the script dir (not CWD), so a repo-relative
 # path doubles into a missing file. The seeder (--keys-out) and k6 (--keys-file) share this.
 KEYS_FILE="$REPO/testing/performance/k6/workloads/http-fanout-get-tweet/payload/n${TWEET_COUNT}_r${REPLIES_PER_TWEET}/keys.txt"
-export JAVA_HOME=/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/21.0.7-tem
+# Prefer the JDK selected by the caller (CI/SDKMAN/toolchain); retain the workstation
+# fallback for existing local runs.
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/21.0.7-tem}"
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tweebyte}"
 
 # Shared cleanup contract — see testing/performance/lib/cleanup.sh.
@@ -121,16 +129,21 @@ source "$REPO/testing/performance/lib/topology.sh"
 if [[ "${2:-}" == "--stack" && $# -eq 3 ]]; then
   ORDER="$3"
 elif (( $# > 1 )); then
-  echo "Usage: $0 <canonical|confidence> [--stack <async|reactive|jooq>]" >&2
+  echo "Usage: $0 <smoke|canonical|confidence> [--stack <async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny>]" >&2
   exit 1
 fi
 for selected_stack in $ORDER; do
   case "$selected_stack" in
-    async|reactive) ;;
+    async|reactive|quarkus|micronaut|hibernate-stage|hibernate-mutiny) ;;
     jooq) [[ "$TOPOLOGY" == "all-docker" ]] || { echo "jooq requires TOPOLOGY=all-docker" >&2; exit 1; } ;;
     *) echo "Unsupported stack: $selected_stack" >&2; exit 1 ;;
   esac
 done
+if [[ "$PROFILE" == "smoke" ]]; then
+  TWEET_COUNT="${TWEET_COUNT_OVERRIDE:-1000}"
+  HOT_COUNT=100
+  KEYS_FILE="$REPO/testing/performance/k6/workloads/http-fanout-get-tweet/payload/n${TWEET_COUNT}_r${REPLIES_PER_TWEET}/keys.txt"
+fi
 cleanup_sweep_init
 
 LOG_DIR="/tmp/${WORKLOAD}_${PROFILE}"
@@ -293,18 +306,14 @@ run_stack() {
   return $status
 }
 
-ASYNC=0; REACTIVE=0; JOOQ=0
+STATUS=0
 for stack in $ORDER; do
   run_stack "$stack"
   rc=$?
-  case "$stack" in
-    async)    ASYNC=$rc ;;
-    reactive) REACTIVE=$rc ;;
-    jooq) JOOQ=$rc ;;
-  esac
+  if (( rc != 0 )); then STATUS=$rc; fi
 done
 
-echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE jooq=$JOOQ) ====="
+echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (status=$STATUS, selected=$ORDER) ====="
 # Results land under the workload slug (run_bench.sh names dirs after --workload).
 ls -dt "$REPO/testing-results/performance/k6/results_${WORKLOAD//-/_}_2026"* 2>/dev/null | head -2
 
@@ -322,4 +331,4 @@ else
 fi
 
 cleanup_sweep_finish
-(( JOOQ == 0 )) || exit "$JOOQ"
+exit "$STATUS"

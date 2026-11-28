@@ -346,5 +346,21 @@
             <id>jooq</id>
             <properties><fe.stack>jooq</fe.stack></properties>
         </profile>
+        <profile>
+            <id>quarkus</id>
+            <properties><fe.stack>quarkus</fe.stack></properties>
+        </profile>
+        <profile>
+            <id>micronaut</id>
+            <properties><fe.stack>micronaut</fe.stack></properties>
+        </profile>
+        <profile>
+            <id>hibernate-stage</id>
+            <properties><fe.stack>hibernate-stage</fe.stack></properties>
+        </profile>
+        <profile>
+            <id>hibernate-mutiny</id>
+            <properties><fe.stack>hibernate-mutiny</fe.stack></properties>
+        </profile>
     </profiles>
 </project>
