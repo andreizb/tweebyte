@@ -58,6 +58,26 @@ This is a baseline checkpoint. No branch result or adapter qualification follows
 
 - [GitHub run 46178984322](https://github.com/andreizb/tweebyte/actions/runs/46178984322) passed the full security job on `7a7e8b1`. Trivy scanned 17 language-specific manifests and both SARIF uploads and Syft SBOM generation succeeded. OWASP's Sonatype OSS Index analyzer still lacked credentials.
 - The [Sonar result on 7a7e8b1](https://github.com/andreizb/tweebyte/actions/runs/46178984322/job/141084604146) parsed 102 Java test files and passed the new security condition. The gate still failed on reliability 3 and new coverage 50.6%. The remaining reliability finding was a self-comparison in a jOOQ test. The two CI Python helpers accounted for 144 uncovered new lines. The follow-up removes the self-comparison and imports coverage from a real Python helper test suite. The source and test scope and gate thresholds remain in force.
+- [CI on 24fddea](https://github.com/andreizb/tweebyte/actions/runs/46180510877) passed the eight service builds, frontend, functional-equivalence lint, public PostgreSQL fixtures, jOOQ persistence, Trivy, OWASP and SBOM. [Sonar](https://github.com/andreizb/tweebyte/actions/runs/46180510877/job/141089237881) imported the Cobertura report after running 38 Python cases with one platform-conditional skip. The scanner returned `QUALITY GATE STATUS: PASSED`. Image publication was skipped for the draft.
+
+### jOOQ HTTP smoke and Prometheus
+
+The Boot 4 migration left obsolete security and tracing autoconfiguration
+class names in the three reactive benchmark profiles. The seeded jOOQ stack
+started, and the benchmark readiness check exposed the regression when
+`/actuator/prometheus` returned 401. The fixed profiles use the Boot 4.2.0
+class names. The reactive base configuration uses the Boot 4.2 OTLP endpoint
+property, keeping the same `OTLP_TRACES_ENDPOINT` deployment setting.
+
+The repository k6 runner completed one `http-fanout-get-tweet` smoke with
+[k6 1.7.1](https://github.com/grafana/k6/releases/tag/v1.7.1), all three jOOQ
+services, 32 seeded tweets, and Prometheus collection. The Cloud smoke used
+packaged host JVMs and three isolated service databases on one PostgreSQL
+16.4 instance. It had one virtual user, three seconds of warmup, and five
+measured seconds. The main window completed 247 requests at 49.40 req/s with
+p95 29.89 ms, p99 44.84 ms, and zero errors. Across both windows all 272
+requests succeeded. This smoke verifies execution and scrape readiness. The
+single short cell provides no comparative performance evidence.
 
 ### Native jOOQ slow read
 
