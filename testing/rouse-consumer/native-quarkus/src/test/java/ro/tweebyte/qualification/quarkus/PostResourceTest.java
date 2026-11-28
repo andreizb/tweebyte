@@ -15,11 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @QuarkusTest
 class PostResourceTest {
-    @Inject
-    FixtureService fixture;
+    private FixtureService fixture;
+    private PgPool pool;
 
     @Inject
-    PgPool pool;
+    void initializeFixture(FixtureService fixture, PgPool pool) {
+        this.fixture = fixture;
+        this.pool = pool;
+    }
 
     @BeforeEach
     void resetPostgresFixture() {

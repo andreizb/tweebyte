@@ -319,8 +319,10 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
+          scannerVersion: 8.4.0.16527
           args: >
             -Dproject.settings=testing-results/sonar/scan.properties
+            -Dsonar.scanner.autoconfig.enabled=false
             -Dsonar.scanner.metadataFilePath=${{ github.workspace }}/testing-results/sonar/report-task.txt
             -Dsonar.qualitygate.wait=true
 
@@ -329,7 +331,7 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
-        run: python3 .github/scripts/report-sonar-gate.py testing-results/sonar/report-task.txt
+        run: python3 .github/scripts/report-sonar-gate.py
 
   security:
     name: security (trivy + owasp + sbom)

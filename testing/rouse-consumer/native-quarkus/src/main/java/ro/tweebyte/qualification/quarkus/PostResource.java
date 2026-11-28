@@ -23,8 +23,12 @@ import java.net.URI;
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class PostResource {
+    private final FixtureService fixture;
+
     @Inject
-    FixtureService fixture;
+    public PostResource(FixtureService fixture) {
+        this.fixture = fixture;
+    }
 
     @POST
     public Uni<Response> create(CreatePost request) {

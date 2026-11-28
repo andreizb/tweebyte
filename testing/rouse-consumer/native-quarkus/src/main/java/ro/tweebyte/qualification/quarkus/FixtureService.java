@@ -23,8 +23,12 @@ public class FixtureService {
     private static final String INSERT = "INSERT INTO rouse_fixture_posts(author, body, idempotency_key) "
             + "VALUES ($1, $2, $3) RETURNING " + COLUMNS;
 
+    private final PgPool pool;
+
     @Inject
-    PgPool pool;
+    public FixtureService(PgPool pool) {
+        this.pool = pool;
+    }
 
     void onStart(@Observes StartupEvent ignored) {
         bootstrap().await().atMost(Duration.ofSeconds(20));

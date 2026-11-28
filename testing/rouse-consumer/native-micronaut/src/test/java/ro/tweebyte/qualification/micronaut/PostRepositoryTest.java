@@ -17,8 +17,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest(startApplication = false)
 class PostRepositoryTest {
-    @Inject PostRepository posts;
-    @Inject PostService service;
+    private PostRepository posts;
+    private PostService service;
+
+    @Inject
+    void initializeFixture(PostRepository posts, PostService service) {
+        this.posts = posts;
+        this.service = service;
+    }
 
     @BeforeEach
     void clearFixtureTable() throws Exception {

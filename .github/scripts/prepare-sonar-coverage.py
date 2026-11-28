@@ -6,6 +6,14 @@ import xml.etree.ElementTree as ET
 
 STACKS = ("async", "reactive")
 SERVICES = ("gateway", "user", "tweet", "interaction")
+TEST_PATTERNS = (
+    "**/src/test/**",
+    "frontend/src/**/*.spec.ts",
+    "frontend/src/test-setup.ts",
+    "frontend/e2e/**",
+    "testing/**",
+    ".github/scripts/test-*.py",
+)
 
 
 def java_coverage(modules, output):
@@ -77,10 +85,9 @@ def main():
         "sonar.host.url": "https://sonarcloud.io",
         "sonar.organization": "andreizb",
         "sonar.projectKey": "andreizb_tweebyte",
-        "sonar.sources": ",".join(["frontend/src", *(str(module / "src/main") for module in modules)]),
-        "sonar.tests": ",".join(["frontend/src", *(str(module / "src/test") for module in modules)]),
-        "sonar.exclusions": "frontend/src/**/*.spec.ts,frontend/src/test-setup.ts",
-        "sonar.test.inclusions": "frontend/src/**/*.spec.ts,frontend/src/test-setup.ts,backend/**/src/test/**/*",
+        "sonar.sources": ".",
+        "sonar.tests": ".",
+        "sonar.test.inclusions": ",".join(TEST_PATTERNS),
         "sonar.java.binaries": ",".join(map(str, classes)),
         "sonar.java.test.binaries": ",".join(map(str, tests)),
         "sonar.java.libraries": ",".join(sorted(libraries)),

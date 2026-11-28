@@ -5,12 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SONAR = "https://sonarcloud.io"
+REPORT = Path("testing-results/sonar/report-task.txt")
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,160}")
 MEASURE = re.compile(r"[A-Za-z0-9_.+-]{1,80}")
 FILE = re.compile(r"[A-Za-z0-9_/.-]{1,512}")
@@ -50,7 +50,8 @@ def report_uncovered_files(project, pr, token):
     }, token)
     for component in payload["components"]:
         path = component.get("path", "")
-        measures = {measure["metric"]: measure.get("period", {}).get("value", measure.get("value", ""))
+        measures = {measure["metric"]: (measure.get("period") or next(iter(measure.get("periods", [])), {}))
+                    .get("value", measure.get("value", ""))
                     for measure in component["measures"]}
         uncovered = measures.get("new_uncovered_lines", "")
         lines = measures.get("new_lines_to_cover", "")
@@ -60,7 +61,7 @@ def report_uncovered_files(project, pr, token):
 
 def main():
     try:
-        payload = Path(sys.argv[1]).read_text(encoding="utf-8")
+        payload = REPORT.read_text(encoding="utf-8")
         task_id = next(line.split("=", 1)[1] for line in payload.splitlines() if line.startswith("ceTaskId="))
         if not IDENTIFIER.fullmatch(task_id):
             raise ValueError("Invalid scanner task identifier")
