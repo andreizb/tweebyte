@@ -112,7 +112,6 @@ final class NativeSql {
 	}
 
 	private static String firstTopLevelCommand(String sql) {
-		String command = null;
 		int depth = 0;
 		for (int i = 0; i < sql.length();) {
 			char c = sql.charAt(i);
@@ -124,12 +123,12 @@ final class NativeSql {
 			if (depth == 0 && Character.isLetter(c)) {
 				int end = wordEnd(sql, i);
 				String word = sql.substring(i, end).toUpperCase(Locale.ROOT);
-				if (List.of("SELECT", "INSERT", "UPDATE", "DELETE", "MERGE").contains(word)) command = word;
+				if (List.of("SELECT", "INSERT", "UPDATE", "DELETE", "MERGE").contains(word)) return word;
 				i = end;
 			}
 			else i++;
 		}
-		return command == null ? "" : command;
+		return "";
 	}
 
 	private static int topLevelWordIndex(String sql, String wanted) {

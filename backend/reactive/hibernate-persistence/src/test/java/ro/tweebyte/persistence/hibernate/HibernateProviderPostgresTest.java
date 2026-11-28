@@ -32,9 +32,54 @@ class HibernateProviderPostgresTest {
 		for (boolean stage : List.of(true, false)) {
 			qualify(settings, stage);
 			qualifyFlywayUsers(settings, stage);
+			qualifyFlywayTweetMedia(settings, stage);
 			qualifyFlywayInteractionCounts(settings, stage);
 			qualifyCrossThreadConcurrentSessions(settings, stage);
+			qualifySessionAndProviderClose(settings, stage);
 		}
+	}
+
+	private static void qualifyFlywayTweetMedia(SqlSettings settings, boolean stage) throws Exception {
+		try (HibernateProvider provider = (HibernateProvider) HibernateProvider.open(settings, stage);
+			SessionGuard guard = openSession(provider)) {
+			UUID id = UUID.randomUUID();
+			UUID attachment = UUID.randomUUID();
+			AsyncSqlProvider.Session session = guard.session;
+			await(session.begin());
+			await(session.execute("INSERT INTO tweets (id, user_id, version, content, created_at, media_ids)"
+				+ " VALUES ($1, $2, 0, 'fixture', CURRENT_TIMESTAMP, $3)", List.of(
+					new AsyncSqlProvider.Parameter(id, UUID.class),
+					new AsyncSqlProvider.Parameter(UUID.randomUUID(), UUID.class),
+					new AsyncSqlProvider.Parameter(new UUID[] { attachment }, UUID[].class))));
+			AsyncSqlProvider.QueryResult fetched = await(session.execute(
+				"SELECT \"tweets\".* FROM \"tweets\" WHERE \"tweets\".\"id\" = $1 LIMIT 2",
+				List.of(new AsyncSqlProvider.Parameter(id, UUID.class))));
+			assertEquals(List.of("id", "user_id", "version", "content", "created_at", "media_ids"), fetched.columns());
+			org.junit.jupiter.api.Assertions.assertArrayEquals(new UUID[] { attachment },
+				(UUID[]) fetched.rows().getFirst().getLast());
+			await(session.rollback());
+		}
+	}
+
+	private static void qualifySessionAndProviderClose(SqlSettings settings, boolean stage) throws Exception {
+		String profile = stage ? HibernateProviderFactory.STAGE : HibernateProviderFactory.MUTINY;
+		AsyncSqlProvider provider = new HibernateProviderFactory().open(profile, settings);
+		try (provider) {
+			UUID id = UUID.randomUUID();
+			try (SessionGuard guard = openSession(provider)) {
+				AsyncSqlProvider.Session session = guard.session;
+				assertThrows(ExecutionException.class, () -> await(session.commit()));
+				await(session.begin());
+				assertThrows(ExecutionException.class, () -> await(session.begin()));
+				await(session.execute("INSERT INTO hibernate_provider_check(id,value) VALUES ($1,$2)",
+					List.of(new AsyncSqlProvider.Parameter(id, UUID.class),
+						new AsyncSqlProvider.Parameter("closed transaction", String.class))));
+				await(session.close());
+			}
+			assertEquals(0L, count(provider, id), "Closing a session must roll back an unfinished transaction");
+		}
+		provider.close();
+		assertThrows(ExecutionException.class, () -> await(provider.acquire()));
 	}
 
 	private static void qualifyFlywayInteractionCounts(SqlSettings settings, boolean stage) throws Exception {

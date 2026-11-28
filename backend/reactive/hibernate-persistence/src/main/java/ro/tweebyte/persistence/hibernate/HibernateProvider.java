@@ -18,11 +18,12 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
 import org.hibernate.JDBCException;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.reactive.mutiny.Mutiny;
 import org.hibernate.reactive.provider.ReactivePersistenceProvider;
 import org.hibernate.reactive.stage.Stage;
+import org.hibernate.reactive.vertx.VertxInstance;
 import io.vertx.core.Context;
-import io.vertx.core.Vertx;
 import ro.tweebyte.persistence.spi.AsyncSqlProvider;
 import ro.tweebyte.persistence.spi.SqlFailure;
 import ro.tweebyte.persistence.spi.SqlSettings;
@@ -33,7 +34,6 @@ public final class HibernateProvider implements AsyncSqlProvider {
 	private final EntityManagerFactory entityManagerFactory;
 	private final Stage.SessionFactory stageFactory;
 	private final Mutiny.SessionFactory mutinyFactory;
-	private final Vertx vertx;
 	private final Context context;
 	private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -43,26 +43,32 @@ public final class HibernateProvider implements AsyncSqlProvider {
 
 	private HibernateProvider(SqlSettings settings, boolean stage) {
 		this.stage = stage;
-		this.vertx = Vertx.vertx();
-		this.context = this.vertx.getOrCreateContext();
 		Map<String, Object> properties = new HashMap<>();
 		properties.put("jakarta.persistence.jdbc.url", connectionUrl(settings));
 		properties.put("jakarta.persistence.jdbc.user", settings.username());
 		properties.put("jakarta.persistence.jdbc.password", settings.password());
 		properties.put("hibernate.connection.pool_size", settings.maxPoolSize());
+		properties.put("hibernate.dialect", TweebytePostgreSQLDialect.class.getName());
 		properties.put("hibernate.show_sql", false);
-		this.entityManagerFactory = bootstrap(properties);
-		if (this.entityManagerFactory == null) {
-			throw new IllegalStateException("Hibernate Reactive persistence unit failed to bootstrap");
+		EntityManagerFactory factory = Objects.requireNonNull(new ReactivePersistenceProvider()
+			.createEntityManagerFactory("tweebyte-hibernate-reactive", properties),
+			"Hibernate Reactive persistence unit is unavailable");
+		try {
+			this.context = factory.unwrap(SessionFactoryImplementor.class).getServiceRegistry()
+				.requireService(VertxInstance.class).getVertx().getOrCreateContext();
+			this.stageFactory = stage ? factory.unwrap(Stage.SessionFactory.class) : null;
+			this.mutinyFactory = stage ? null : factory.unwrap(Mutiny.SessionFactory.class);
+			this.entityManagerFactory = factory;
 		}
-		this.stageFactory = stage ? this.entityManagerFactory.unwrap(Stage.SessionFactory.class) : null;
-		this.mutinyFactory = stage ? null : this.entityManagerFactory.unwrap(Mutiny.SessionFactory.class);
-	}
-
-	private EntityManagerFactory bootstrap(Map<String, Object> properties) {
-		return this.vertx.executeBlocking(() -> new ReactivePersistenceProvider()
-			.createEntityManagerFactory("tweebyte-hibernate-reactive", properties))
-			.toCompletionStage().toCompletableFuture().join();
+		catch (RuntimeException | Error failure) {
+			try {
+				factory.close();
+			}
+			catch (RuntimeException cleanupFailure) {
+				failure.addSuppressed(cleanupFailure);
+			}
+			throw failure;
+		}
 	}
 
 	@Override
@@ -80,7 +86,6 @@ public final class HibernateProvider implements AsyncSqlProvider {
 	public void close() {
 		if (this.closed.compareAndSet(false, true)) {
 			this.entityManagerFactory.close();
-			this.vertx.close();
 		}
 	}
 
@@ -410,7 +415,7 @@ public final class HibernateProvider implements AsyncSqlProvider {
 			throw new IllegalArgumentException("PostgreSQL sslRootCertificate is required for " + mode);
 		}
 		String base = settings.uri().toString();
-		if (!base.startsWith("postgresql://")) {
+		if (!base.startsWith("postgresql://") || settings.uri().getRawUserInfo() != null) {
 			throw new IllegalArgumentException("Hibernate Reactive expects a postgresql:// URI without embedded credentials");
 		}
 		base = "jdbc:" + base;
