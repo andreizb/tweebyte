@@ -78,6 +78,33 @@ The k6 workload wrappers accept `--stack jooq` with `TOPOLOGY=all-docker`.
 They use the same workload seeders and record the selected stack in the run
 metadata. The AI smoke profile can print the planned commands.
 
+The `quarkus`, `micronaut`, `hibernate-stage`, and `hibernate-mutiny` stacks
+run the reactive gateway and all three Tweebyte data services. They share the
+WebFlux controllers, business logic, Flyway migrations, and transaction
+boundaries. A profile selects the engine that runs application SQL.
+
+| Stack | Persistence and application runtime |
+| --- | --- |
+| `quarkus` | Each data-service process starts a Quarkus CDI runtime. Its reactive PostgreSQL pool executes SQL for the in-process WebFlux service. |
+| `micronaut` | The Micronaut application context owns the R2DBC pool. Generated Micronaut Data repositories handle the selected primary-key reads. Other queries and transaction-scoped reads use the session from that same pool. |
+| `hibernate-stage` | Hibernate Reactive Stage executes native SQL and owns each transaction in its session. |
+| `hibernate-mutiny` | The same Hibernate Reactive provider uses the Mutiny public API for execution and transactions. |
+
+The provider bridge delivers materialized results to the existing repositories.
+Its cancellation checks cover transaction and pool lifecycle. Streaming database
+backpressure requires a separate measurement with a supported stream API.
+
+```bash
+./run.sh runtime up hibernate-stage prod
+./testing/functional-equivalence/mvnw -f testing/functional-equivalence/pom.xml verify -Phibernate-stage
+./backend/reactive/verify-provider-modules.sh
+TOPOLOGY=all-docker ./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack hibernate-stage
+```
+
+The PostgreSQL qualification script creates and removes an isolated TLS
+database fixture. The k6 smoke exercises the same seeded HTTP workload as the
+existing fan-out benchmark with a shorter input and measurement window.
+
 ```bash
 AI_DRY_RUN=1 TOPOLOGY=all-docker \
   ./testing/performance/k6/workloads/ai-stream-summarize/run.sh smoke --stack jooq

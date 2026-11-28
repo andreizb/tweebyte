@@ -485,5 +485,35 @@
                 </plugins>
             </build>
         </profile>
+        <profile>
+            <id>sql-provider</id>
+            <dependencies>
+                <dependency>
+                    <groupId>ro.tweebyte</groupId>
+                    <artifactId>sql-provider-spring</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>micronaut</id>
+            <dependencies>
+                <dependency>
+                    <groupId>ro.tweebyte</groupId>
+                    <artifactId>micronaut-persistence</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>hibernate-reactive</id>
+            <dependencies>
+                <dependency>
+                    <groupId>ro.tweebyte</groupId>
+                    <artifactId>hibernate-persistence</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 </project>

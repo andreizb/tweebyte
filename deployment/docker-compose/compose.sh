@@ -18,18 +18,18 @@ usage() {
   cat <<'EOF'
 Usage:
   Canonical root syntax:
-    ./run.sh runtime up <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh runtime down <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh runtime destroy <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh runtime ps <infra|async|reactive|jooq> [extra docker compose args...]
-    ./run.sh runtime logs <infra|async|reactive|jooq> [extra docker compose args...]
+    ./run.sh runtime up <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh runtime down <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh runtime destroy <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh runtime ps <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
+    ./run.sh runtime logs <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
 
   Compatibility aliases still supported:
-    ./run.sh up <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh down <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh destroy <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh ps <infra|async|reactive|jooq> [extra docker compose args...]
-    ./run.sh logs <infra|async|reactive|jooq> [extra docker compose args...]
+    ./run.sh up <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh down <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh destroy <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh ps <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
+    ./run.sh logs <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
 
 Profiles:
   prod      — normal runtime (no instrumentation, no toxiproxy targeting).
@@ -71,7 +71,7 @@ EOF
 require_target() {
   local target="$1"
   case "$target" in
-    infra|async|reactive|jooq) ;;
+    infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny) ;;
     *)
       echo "Unsupported target: $target" >&2
       usage
@@ -116,9 +116,14 @@ compose_files_for_mode() {
     async)
       COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/async.yml")
       ;;
-    reactive|jooq)
+    reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny)
       COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/reactive.yml")
-      [[ "$target" != "jooq" ]] || COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/jooq.yml")
+      case "$target" in
+        jooq) COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/jooq.yml") ;;
+        quarkus|micronaut|hibernate-stage|hibernate-mutiny)
+          COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/${target}.yml")
+          ;;
+      esac
       ;;
   esac
 
@@ -163,11 +168,16 @@ compose_files_for_inspect() {
         -f "${COMPOSE_DIR}/async.yml"
       )
       ;;
-    reactive|jooq)
+    reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny)
       COMPOSE_ARGS+=(
         -f "${COMPOSE_DIR}/reactive.yml"
       )
-      [[ "$target" != "jooq" ]] || COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/jooq.yml")
+      case "$target" in
+        jooq) COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/jooq.yml") ;;
+        quarkus|micronaut|hibernate-stage|hibernate-mutiny)
+          COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/${target}.yml")
+          ;;
+      esac
       ;;
   esac
 }
@@ -366,7 +376,7 @@ main() {
           # `infra` uses external images (postgres, redis, toxiproxy), so
           # --build there is a no-op anyway.
           local -a up_extra=()
-          if [[ "$target" == "async" || "$target" == "reactive" || "$target" == "jooq" ]]; then
+          if [[ "$target" != "infra" ]]; then
             up_extra+=(--build)
           fi
           run_compose up -d --remove-orphans ${up_extra[@]+"${up_extra[@]}"} "$@"

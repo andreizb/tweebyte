@@ -22,14 +22,19 @@ require appropriate package read access. [GHCR visibility and authentication](ht
 ## Entry script
 
 ```bash
-./run.sh runtime up   <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-./run.sh runtime down <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+./run.sh runtime up   <stack> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+./run.sh runtime down <stack> <prod|benchmark|functional-equivalence> [extra docker compose args...]
 ./run.sh local up     <async|reactive> benchmark <service...|all>
 ./run.sh local down   <async|reactive> benchmark <service...|all>
 deployment/local/local-infra.sh <up|down|ps|logs|env>
 ```
 
 The repo-root `./run.sh` is the public dispatcher. Its `runtime` path forwards to `deployment/docker-compose/compose.sh`, the Docker Compose implementation that assembles the compose files below; use the root command in normal docs and scripts.
+
+Runtime stacks are `infra`, `async`, `reactive`, `jooq`, `quarkus`, `micronaut`,
+`hibernate-stage`, and `hibernate-mutiny`. The four provider overlays build
+dedicated user, tweet, and interaction images and reuse the reactive gateway,
+database schemas, and infrastructure. See [the backend runtime table](../backend/README.md#configuration).
 
 Common commands:
 

@@ -32,6 +32,7 @@ import org.springframework.boot.ssl.SslManagerBundle;
 import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
@@ -218,6 +219,7 @@ public class ReactivePoolConfiguration {
 	 * @return a connection pool configured with the dedicated acquisition scheduler
 	 */
 	@Bean
+	@Profile("!quarkus & !micronaut & !hibernate-stage & !hibernate-mutiny")
 	@ConditionalOnProperty(prefix = "app.r2dbc.pool.acquisition-scheduler", name = "enabled", havingValue = "true")
 	public ConnectionPool connectionFactory(R2dbcProperties properties,
 			ObjectProvider<ConnectionFactoryOptionsBuilderCustomizer> customizers,
