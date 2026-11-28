@@ -10,6 +10,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.quarkus.arc.Unremovable;
+import io.vertx.core.buffer.Buffer;
 import io.vertx.core.net.PemTrustOptions;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.PoolOptions;
@@ -248,7 +249,8 @@ public class QuarkusPgPoolSqlProvider implements AsyncSqlProvider {
             for (Row row : rowSet) {
                 List<Object> values = new ArrayList<>(columns.size());
                 for (int column = 0; column < columns.size(); column++) {
-                    values.add(row.getValue(column));
+                    Object value = row.getValue(column);
+                    values.add(value instanceof Buffer buffer ? buffer.getBytes() : value);
                 }
                 // SQL NULL is a first-class value in the persistence contract.
                 rows.add(java.util.Collections.unmodifiableList(values));

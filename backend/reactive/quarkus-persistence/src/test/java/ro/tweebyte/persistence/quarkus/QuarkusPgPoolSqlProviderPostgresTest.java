@@ -4,6 +4,7 @@
  */
 package ro.tweebyte.persistence.quarkus;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -143,6 +144,19 @@ class QuarkusPgPoolSqlProviderPostgresTest {
                 + "SELECT gen_random_uuid(), 'batch-' || value FROM generate_series(1, 3) AS value");
         assertEquals(3, inserted.rowsUpdated());
         assertTrue(inserted.rows().isEmpty());
+    }
+
+    @Test
+    void readsStoredPostgresBinaryValuesAsByteArrays() {
+        byte[] stored = {0, 1, 127, (byte) 255};
+        execute("ALTER TABLE " + this.table + " ADD COLUMN asset BYTEA");
+        execute("INSERT INTO " + this.table + " (id, handle, asset) VALUES ($1, $2, $3)",
+                List.of(new Parameter(UUID.randomUUID(), UUID.class), new Parameter("media", String.class),
+                        new Parameter(stored, byte[].class)));
+
+        QueryResult selected = execute("SELECT asset FROM " + this.table);
+        byte[] bytes = assertInstanceOf(byte[].class, selected.rows().getFirst().getFirst());
+        assertArrayEquals(stored, bytes);
     }
 
     @Test
