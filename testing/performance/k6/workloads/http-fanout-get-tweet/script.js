@@ -59,6 +59,12 @@ export const options = {
     },
   },
   summaryTrendStats: ['count', 'min', 'avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+  ...(__ENV.K6_VERIFY_SMOKE === '1' && {
+    thresholds: {
+      main_http_reqs: ['count>0'],
+      'http_req_failed{scenario:main}': ['rate==0'],
+    },
+  }),
 };
 
 let ALL_KEYS;

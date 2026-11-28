@@ -824,6 +824,7 @@ build_k6_env_args() {
       ;;
     http-fanout-get-tweet)
       K6_ENV_ARGS+=(
+        -e "K6_VERIFY_SMOKE=${K6_VERIFY_SMOKE:-0}"
         -e "PATH_PREFIX=$PATH_PREFIX"
         -e "KEYS_FILE=$KEYS_FILE"
         -e "TOTAL_KEYS=$TOTAL_KEYS"
@@ -1088,8 +1089,9 @@ scan_for_connection_errors() {
 }
 
 main() {
-  local MAIN_SECS RUN_TXT RES_CSV PROM_CSV VAL_TXT K6_PID SAMP_PID PROM_PID c i
+  local MAIN_SECS RUN_TXT RES_CSV PROM_CSV VAL_TXT K6_PID SAMP_PID PROM_PID c i k6_status
   local -a K6_ENV_ARGS=()
+  local failed_cell=0
 
   parse_args "$@"
   validate_generic_args
@@ -1124,6 +1126,7 @@ main() {
     echo "runs=${RUNS}"
     echo "warmup=${WARMUP_SECS_RAW}"
     echo "duration=${DURATION}"
+    echo "verify_smoke=${K6_VERIFY_SMOKE:-0}"
     echo "workload_script=${SCRIPT_JS#"$REPO_ROOT/"}"
     if [[ "$WORKLOAD" == "http-fanout-get-tweet" ]]; then
       echo "seed_source=testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py"
@@ -1155,6 +1158,7 @@ main() {
           echo "skipped_at=$(date +%Y-%m-%dT%H:%M:%S%z)"
         } > "$VAL_TXT"
         echo "  cell_status=READINESS_FAIL — skipping run."
+        failed_cell=1
         continue
       fi
 
@@ -1192,7 +1196,8 @@ main() {
         SAMP_PID=""
       fi
 
-      wait "$K6_PID" || true
+      k6_status=0
+      wait "$K6_PID" || k6_status=$?
       sleep 1
 
       if [[ -n "$SAMP_PID" ]]; then
@@ -1204,12 +1209,21 @@ main() {
 
       # post-run scan for transport-error signatures inside the run text.
       scan_for_connection_errors "$RUN_TXT" "$VAL_TXT"
+      printf 'k6_exit=%s\n' "$k6_status" >> "$VAL_TXT"
+      if (( k6_status != 0 )); then
+        failed_cell=1
+        echo "k6 exited $k6_status. See $RUN_TXT."
+      fi
 
       print_pretty_summary "$RUN_TXT" "$RES_CSV" "$c" "$i"
     done
   done
 
   print_final_recap
+  if [[ "${K6_VERIFY_SMOKE:-0}" == 1 ]] && (( failed_cell )); then
+    echo "k6 smoke verification failed. Logs in: $OUT_DIR" >&2
+    return 1
+  fi
   cleanup_result_complete
   echo "Done. Logs in: $OUT_DIR"
 }

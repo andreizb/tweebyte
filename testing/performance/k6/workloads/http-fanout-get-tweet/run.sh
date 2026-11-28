@@ -94,6 +94,8 @@ DURATION="${DURATION_OVERRIDE:-$DURATION}"
 ORDER="${ORDER_OVERRIDE:-$ORDER}"
 
 WORKLOAD="http-fanout-get-tweet"
+VERIFY_SMOKE=0
+if [[ "$PROFILE" == "smoke" ]]; then VERIFY_SMOKE=1; fi
 # Cross-service-fan-out single-tweet read. 100,000 tweets, each with its hashtag + mention
 # and 2 replies / 3 likes / 2 retweets (hot 10,000 keys = 10%, hot ratio 0.9). The interaction
 # rows total TWEET_COUNT x (replies+likes+retweets); the replies are what the per-request
@@ -290,7 +292,7 @@ run_stack() {
   if [[ "$TOPOLOGY" == "all-docker" ]]; then
     load_mode="docker"
   fi
-  BENCHMARK_STACK="$stack" BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" \
+  K6_VERIFY_SMOKE="$VERIFY_SMOKE" BENCHMARK_STACK="$stack" BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" \
     ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
     --mode "$load_mode" \
     --target-container tweebyte-tweet-service-1 \
