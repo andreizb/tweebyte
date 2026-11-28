@@ -30,20 +30,18 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
-        <cucumber.version>7.18.1</cucumber.version>
-        <junit.platform.version>1.10.3</junit.platform.version>
-        <junit.jupiter.version>5.10.3</junit.jupiter.version>
-        <jackson.version>2.17.2</jackson.version>
-        <jacoco.version>0.8.12</jacoco.version>
-        <pmd.version>7.5.0</pmd.version>
-        <asm.version>9.9.1</asm.version>
-        <postgresql.version>42.7.3</postgresql.version>
-        <slf4j.version>2.0.13</slf4j.version>
-        <!-- Aligned to the version Spring Boot 3.3.x manages for the service modules,
-             whose tests this suite's assertions mirror. -->
-        <assertj.version>3.25.3</assertj.version>
+        <maven.compiler.release>25</maven.compiler.release>
+        <cucumber.version>7.34.4</cucumber.version>
+        <junit.platform.version>1.14.2</junit.platform.version>
+        <junit.jupiter.version>5.14.2</junit.jupiter.version>
+        <jackson.version>2.23.0</jackson.version>
+        <jacoco.version>0.8.15</jacoco.version>
+        <pmd.version>7.26.0</pmd.version>
+        <asm.version>9.10.1</asm.version>
+        <postgresql.version>42.7.13</postgresql.version>
+        <slf4j.version>2.0.18</slf4j.version>
+        <!-- Keep the suite on a supported AssertJ 3 release. -->
+        <assertj.version>3.27.7</assertj.version>
         <!-- Default stack target — overridden by -Pasync / -Preactive. -->
         <fe.stack>async</fe.stack>
     </properties>
@@ -117,13 +115,19 @@
         </testResources>
 
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.15.0</version>
+            </plugin>
+
             <!-- Extract JaCoCo tooling so functional-equivalence.yml can bind-mount the agent
                  and the Cucumber harness can ask running services to dump coverage before
                  Docker teardown. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.11.0</version>
                 <executions>
                     <execution>
                         <id>extract-jacoco-tools</id>
@@ -158,7 +162,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.2.5</version>
+                <version>3.5.6</version>
                 <configuration>
                     <includes>
                         <include>**/RunCucumberTests.java</include>
@@ -183,7 +187,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
+                <version>3.5.6</version>
                 <configuration>
                     <skipTests>true</skipTests>
                 </configuration>
@@ -200,7 +204,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
-                <version>3.3.1</version>
+                <version>3.6.0</version>
                 <executions>
                     <execution>
                         <id>checkstyle-check</id>
@@ -212,12 +216,12 @@
                     <dependency>
                         <groupId>com.puppycrawl.tools</groupId>
                         <artifactId>checkstyle</artifactId>
-                        <version>10.12.4</version>
+                        <version>13.8.0</version>
                     </dependency>
                     <dependency>
                         <groupId>io.spring.javaformat</groupId>
                         <artifactId>spring-javaformat-checkstyle</artifactId>
-                        <version>0.0.42</version>
+                        <version>0.0.47</version>
                     </dependency>
                 </dependencies>
                 <configuration>
@@ -240,7 +244,7 @@
             <plugin>
                 <groupId>com.diffplug.spotless</groupId>
                 <artifactId>spotless-maven-plugin</artifactId>
-                <version>2.43.0</version>
+                <version>3.8.0</version>
                 <executions>
                     <execution>
                         <id>spotless-check</id>
@@ -263,8 +267,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-pmd-plugin</artifactId>
-                <version>3.26.0</version>
-                <!-- PMD 7 needed: the plugin's default PMD 6.x cannot parse Java 21. -->
+                <version>3.28.0</version>
                 <dependencies>
                     <dependency>
                         <groupId>net.sourceforge.pmd</groupId>
@@ -292,6 +295,7 @@
                 <configuration>
                     <failOnViolation>true</failOnViolation>
                     <printFailingErrors>true</printFailingErrors>
+                    <targetJdk>${maven.compiler.release}</targetJdk>
                     <includeTests>true</includeTests>
                     <rulesets>
                         <ruleset>${project.basedir}/config/pmd/ruleset.xml</ruleset>
@@ -302,7 +306,7 @@
             <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>
-                <version>4.8.6.4</version>
+                <version>4.10.2.0</version>
                 <executions>
                     <execution>
                         <id>spotbugs-check</id>

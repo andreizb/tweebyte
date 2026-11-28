@@ -215,6 +215,8 @@ The AI surface lives in tweet-service on both stacks:
 
 ## Pinned versions (recorded benchmark environment)
 
+The versions below describe the retained measurements. The current branch's runtime versions are documented in [the backend guide](../../backend/README.md); a new run on the current branch needs its own version and profile receipt.
+
 | Layer | Component | Pinned version | Where |
 |---|---|---|---|
 | Host | macOS | 26.4.1 (build 25E253) | — |

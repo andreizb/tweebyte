@@ -19,6 +19,17 @@ mvn -f testing/functional-equivalence/pom.xml verify -Pasync
 mvn -f testing/functional-equivalence/pom.xml verify -Preactive
 ```
 
+Use JDK 25. Run the same MVC/JPA scenarios with virtual threads by adding the
+`loom` profile to the async deployment:
+
+```bash
+cd testing/functional-equivalence
+ASYNC_ADDITIONAL_PROFILES=loom ./mvnw verify -Pasync
+```
+
+The Loom run uses the `async` coverage output paths. Retain or move the platform
+thread run's outputs before running it if you need both sets of coverage data.
+
 The `-f` form is mandatory — there is no parent reactor POM at the repo root, so `mvn -pl testing/functional-equivalence …` does not resolve. Either use `-f` from the repo root or `cd testing/functional-equivalence && mvn verify -P<stack>`.
 
 Each `mvn verify` invocation brings the stack up via `./run.sh runtime up <stack> functional-equivalence` in a Cucumber `@BeforeAll`, waits for all four services to report healthy, runs the scenarios, then tears down.
