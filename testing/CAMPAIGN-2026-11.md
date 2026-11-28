@@ -56,6 +56,29 @@ This is a baseline checkpoint. No branch result or adapter qualification follows
 - The user, tweet and interaction jOOQ images built in Cloud and each started its Java 25 runtime under the image's `spring` user. The unmodified Maven bootstrap inside Docker received a connection refusal. The successful Cloud-only build mounted the already downloaded Maven 3.9.16 distribution and public dependencies, and ran the same wrapper and package profile offline. The full HTTP verification used the packaged host JVMs.
 - The isolated slow-demand test observed one delivered row and one held connection during the pause. The pool returned to zero acquired connections after cancellation and between separate reads. Paranoid leak detection nevertheless reported PostgreSQL driver `DataRow` and Netty `ByteBuf` warnings. Separate 30-iteration probes reproduced the warnings through both direct R2DBC and jOOQ with an unbound query. Changing the fetch size or enabling compatibility mode did not eliminate them. A bound-query run emitted no warnings in those iterations. Native buffer release for the cancelled unbound query remains unverified. [R2DBC PostgreSQL 1.1.3 release](https://github.com/pgjdbc/r2dbc-postgresql/releases/tag/v1.1.3.RELEASE).
 
+- [GitHub run 46178984322](https://github.com/andreizb/tweebyte/actions/runs/46178984322) passed the full security job on `7a7e8b1`. Trivy scanned 17 language-specific manifests and both SARIF uploads and Syft SBOM generation succeeded. OWASP's Sonatype OSS Index analyzer still lacked credentials.
+
+### Native jOOQ slow read
+
+`./backend/reactive/jooq-persistence/run-slow-read-check.sh` passed both
+PostgreSQL tests. After one warm-up per mode, the five alternating pairs
+delivered the same 32 ordered rows per run. Both paths used bound SQL, the same
+one-connection pool and a five-millisecond delay. The cursor sends one query
+and requests a row at a time. The per-read path sends a separate query for each
+row and waits for the connection to return before the next request.
+
+| Mode | Rows/s range | Delivery interval p95 / p99 ranges | Acquired during pause / after completion | Errors |
+|---|---:|---:|---:|---:|
+| Cursor, fetch size one | 195.22–199.73 | 5.147–5.802 / 5.150–6.776 ms | 1 / 0 | 0 |
+| Separate reads | 75.17–138.43 | 8.232–27.600 / 9.566–144.335 ms | 0 / 0 | 0 |
+
+Throughput ends at the last delivered row. The per-repetition interval
+percentiles include the programmed pause and first-row startup. The reported
+ranges describe five samples on the Cloud host. Cancellation returned the
+pool to zero acquired connections in the separate test. The unbound-query
+buffer warnings persisted with Netty 4.2.21 in a separate paranoid diagnostic.
+These observations apply to the native probe and its two SQL shapes.
+
 ### Native materialized post workload
 
 The public fixture ran at commit `f1090f0079ef653f218dba4b0a57e0575edfbe39` with Temurin 25.0.5.1+2 and PostgreSQL 16.4 on the same Cloud host. Each provider used the same seeded `post-v1` workload with a warm-up and five measured repetitions of 640 operations. Every repetition produced 512 inserts, 512 rows in the first query, 64 updates, 32 deletes, and 480 remaining rows. The raw logs include the exact command, seed and PostgreSQL image ID.

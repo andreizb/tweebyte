@@ -45,6 +45,22 @@ and k6 suites exercise the service deployments separately.
   outside the request path. Client backpressure alone does not prove that the
   driver avoids buffering or that PostgreSQL releases the connection.
 
+The native jOOQ probe runs against PostgreSQL with a one-connection pool. It
+compares a single bound query with fetch size one to bound queries that
+acquire a connection for each row. Both read the same 32 ordered rows and
+pause for five milliseconds between deliveries. The probe samples the pool
+near the end of the first pause and after completion. It also runs the
+separate cancellation check. The command leaves the historical k6 data intact.
+
+```bash
+./backend/reactive/jooq-persistence/run-slow-read-check.sh
+```
+
+The native log records each repetition's rows per second and delivery
+intervals, including the programmed delay and first-row startup. Use the
+five-repetition range to describe this probe. The full comparison needs
+per-run tail uncertainty and the sustained occupancy measurements above.
+
 ## Measurement and reporting
 
 Use the same warmup, request schedule, concurrency, read delay and runtime
