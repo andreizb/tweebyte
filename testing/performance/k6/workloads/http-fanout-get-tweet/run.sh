@@ -228,6 +228,20 @@ seed_after_boot() {
   esac
 }
 
+report_docker_startup() {
+  [[ "$TOPOLOGY" == "all-docker" ]] || return 0
+  local service container
+  for service in user-service tweet-service interaction-service gateway-service; do
+    container="${COMPOSE_PROJECT_NAME}-${service}-1"
+    echo "[startup] $service"
+    docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}{{if .State.Health}} health={{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || continue
+    # Report exception types only. Application log messages may contain request data.
+    docker logs --tail 150 "$container" 2>&1 |
+      grep -Eo '(java|org|io|ro)([.][[:alnum:]_$]+)+((Exception)|(Error))' |
+      sort | uniq -c || true
+  done
+}
+
 if ! seed_after_boot "$ORDER"; then
   seed_and_verify || exit 1
 fi
@@ -239,7 +253,11 @@ run_stack() {
   # tweet-service is the SUT; interaction-service + user-service are its per-request fan-out
   # deps. All three must be up before load (unlike following-cache, which boots only user- +
   # interaction-service). The benchmark profile is enabled on each.
-  topology_start_stack "$stack" user-service interaction-service tweet-service || return 1
+  if ! topology_start_stack "$stack" user-service interaction-service tweet-service; then
+    report_docker_startup
+    topology_stop_stack "$stack" user-service interaction-service tweet-service || true
+    return 1
+  fi
 
   # Gate on the SUT first, then BOTH fan-out deps — a getTweet request needs all three. If any
   # is down the enrichment fan-out errors and every request 500s, polluting the cells.

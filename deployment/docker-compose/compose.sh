@@ -193,7 +193,7 @@ build_env_prefix() {
       "STACK_PROFILE=functional-equivalence"
     )
   fi
-  if [[ "$profile" != "benchmark" && -z "${TWEEBYTE_SERVICE_USER:-}" && "$(id -u)" != 0 ]]; then
+  if [[ -z "${TWEEBYTE_SERVICE_USER:-}" && "$(id -u)" != 0 ]]; then
     case "$target" in
       quarkus|micronaut|hibernate-stage|hibernate-mutiny)
         # The generated PKCS12 files are owner-readable on the host bind mount.
