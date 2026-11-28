@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -31,6 +32,47 @@ class HibernateProviderPostgresTest {
 		for (boolean stage : List.of(true, false)) {
 			qualify(settings, stage);
 			qualifyFlywayUsers(settings, stage);
+			qualifyFlywayInteractionCounts(settings, stage);
+			qualifyCrossThreadConcurrentSessions(settings, stage);
+		}
+	}
+
+	private static void qualifyFlywayInteractionCounts(SqlSettings settings, boolean stage) throws Exception {
+		try (HibernateProvider provider = (HibernateProvider) HibernateProvider.open(settings, stage);
+			SessionGuard guard = openSession(provider)) {
+			for (String table : List.of("follows", "likes", "retweets")) {
+				AsyncSqlProvider.QueryResult result = await(guard.session.execute(
+					"SELECT COUNT(\"" + table + "\".\"id\") FROM \"" + table + "\"", List.of()));
+				assertEquals(List.of("count"), result.columns(), table);
+				assertEquals(1, result.rows().size(), table);
+				org.junit.jupiter.api.Assertions.assertTrue(result.rows().getFirst().getFirst() instanceof Number, table);
+			}
+		}
+	}
+
+	private static void qualifyCrossThreadConcurrentSessions(SqlSettings settings, boolean stage) throws Exception {
+		try (HibernateProvider provider = (HibernateProvider) HibernateProvider.open(settings, stage)) {
+			List<CompletableFuture<Void>> checks = new java.util.ArrayList<>();
+			for (int i = 0; i < 12; i++) {
+				checks.add(CompletableFuture.supplyAsync(() -> provider.acquire().toCompletableFuture().join())
+					.thenCompose(session -> CompletableFuture.supplyAsync(() -> session.execute(
+						"SELECT COUNT(*) AS total FROM hibernate_provider_check", List.of()))
+						.thenCompose(query -> query)
+						.thenCompose(result -> {
+							org.junit.jupiter.api.Assertions.assertEquals(List.of("total"), result.columns());
+							return session.close();
+						})).toCompletableFuture());
+			}
+
+			List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
+			try (SessionGuard guard = openSession(provider)) {
+				AsyncSqlProvider.QueryResult unnested = await(guard.session.execute(
+					"SELECT t.id AS tweet_id FROM unnest(CAST($1 AS uuid[])) AS t(id)",
+					List.of(new AsyncSqlProvider.Parameter(ids, UUID[].class))));
+				assertEquals(List.of("tweet_id"), unnested.columns());
+				assertEquals(ids, unnested.rows().stream().map(row -> (UUID) row.getFirst()).toList());
+			}
+			CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 		}
 	}
 

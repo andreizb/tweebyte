@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,19 +25,63 @@ final class NativeSql {
 	static BoundSql bind(String sql, List<Parameter> parameters) {
 		Matcher matcher = MARKER.matcher(sql);
 		StringBuffer rewritten = new StringBuffer(sql.length());
+		List<Parameter> boundParameters = new ArrayList<>(parameters);
 		while (matcher.find()) {
 			int index = Integer.parseInt(matcher.group(1));
 			if (index > parameters.size()) {
 				throw new IllegalArgumentException("SQL marker $" + index + " has no supplied parameter");
 			}
-			Parameter parameter = parameters.get(index - 1);
-			String placeholder = parameter.value() == null
-				? "cast(?" + index + " as " + postgresType(parameter.type()) + ")"
-				: "?" + index;
+			Parameter parameter = boundParameters.get(index - 1);
+			String placeholder;
+			if (isUnnestArgument(sql, index)) {
+				parameter = arrayParameter(parameter);
+				boundParameters.set(index - 1, parameter);
+				placeholder = hasExplicitUnnestCast(sql, index) ? "?" + index
+					: "cast(?" + index + " as " + postgresArrayType(parameter.type().getComponentType()) + ")";
+			}
+			else placeholder = parameter.value() == null
+				? "cast(?" + index + " as " + postgresType(parameter.type()) + ")" : "?" + index;
 			matcher.appendReplacement(rewritten, Matcher.quoteReplacement(placeholder));
 		}
 		matcher.appendTail(rewritten);
-		return new BoundSql(rewritten.toString(), List.copyOf(parameters));
+		return new BoundSql(rewritten.toString(), List.copyOf(boundParameters));
+	}
+
+	private static boolean isUnnestArgument(String sql, int index) {
+		return Pattern.compile("(?is)\\bunnest\\s*\\(\\s*(?:cast\\s*\\(\\s*)?\\$" + index + "\\b").matcher(sql).find();
+	}
+
+	private static boolean hasExplicitUnnestCast(String sql, int index) {
+		return Pattern.compile("(?is)\\bunnest\\s*\\(\\s*cast\\s*\\(\\s*\\$" + index + "\\s+as\\s+uuid\\s*\\[\\s*]\\s*\\)").matcher(sql).find();
+	}
+
+	private static Parameter arrayParameter(Parameter parameter) {
+		Object value = parameter.value();
+		if (value != null && value.getClass().isArray()) return parameter;
+		if (!(value instanceof Collection<?> values)) {
+			throw new IllegalArgumentException("unnest SQL parameters must be a PostgreSQL array or a collection");
+		}
+		Class<?> component = parameter.type() != null && parameter.type().isArray()
+			? parameter.type().getComponentType() : null;
+		if (component == null) {
+			for (Object element : values) {
+				if (element != null) {
+					component = element.getClass();
+					break;
+				}
+			}
+		}
+		// Tweebyte's unnest input is the UUID tweet-id list used for interaction lookup.
+		if (component == null) component = java.util.UUID.class;
+		postgresArrayType(component);
+		Object array = Array.newInstance(component, values.size());
+		int offset = 0;
+		for (Object element : values) Array.set(array, offset++, element);
+		return new Parameter(array, array.getClass());
+	}
+
+	private static String postgresArrayType(Class<?> component) {
+		return postgresType(component) + "[]";
 	}
 
 	private static String postgresType(Class<?> type) {
@@ -244,6 +290,8 @@ final class NativeSql {
 			String column = simple.group(3) != null ? simple.group(3).replace("\"\"", "\"") : simple.group(4);
 			return simple.group(3) != null ? column : column.toLowerCase(Locale.ROOT);
 		}
+		Matcher function = Pattern.compile("(?is)^([a-z_][a-z0-9_]*)\\s*\\(.*\\)$").matcher(trimmed);
+		if (function.matches()) return function.group(1).toLowerCase(Locale.ROOT);
 		throw new IllegalArgumentException("Native SQL projection requires an explicit AS alias: " + trimmed);
 	}
 

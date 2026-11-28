@@ -39,6 +39,16 @@ class NativeSqlTest {
 	}
 
 	@Test
+	void bindsUuidCollectionsForUnnestAndInfersUnaliasedCountLabel() {
+		NativeSql.BoundSql bound = NativeSql.bind(
+			"SELECT t.id AS tweet_id FROM unnest(CAST($1 AS uuid[])) AS t(id)",
+			List.of(new Parameter(List.of(java.util.UUID.randomUUID()), List.class)));
+		assertEquals("SELECT t.id AS tweet_id FROM unnest(CAST(?1 AS uuid[])) AS t(id)", bound.sql());
+		assertTrue(bound.parameters().getFirst().value() instanceof java.util.UUID[]);
+		assertEquals(List.of("count"), NativeSql.columns("SELECT COUNT(\"follows\".\"id\") FROM \"follows\""));
+	}
+
+	@Test
 	void doesNotTreatCteReturningRowsAsTheOuterMutationResult() {
 		String statement = "WITH del AS (DELETE FROM mentions WHERE id=$1 RETURNING id) " +
 			"INSERT INTO mentions(id,user_id,text,tweet_id) VALUES ($1,$2,$3,$4)";

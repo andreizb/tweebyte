@@ -59,7 +59,7 @@ public interface ReplyRepository extends ReactiveCrudRepository<ReplyEntity, UUI
 			+ "(SELECT COUNT(*) FROM retweets WHERE original_tweet_id = t.id) AS retweet_count, "
 			+ "tr.id AS top_reply_id, tr.user_id AS top_reply_user_id, tr.content AS top_reply_content, "
 			+ "tr.created_at AS top_reply_created_at, tr.like_count AS top_reply_like_count "
-			+ "FROM unnest(:tweetIds) AS t(id) "
+			+ "FROM unnest(CAST(:tweetIds AS uuid[])) AS t(id) "
 			+ "LEFT JOIN LATERAL ("
 			+ "SELECT r.id, r.user_id, r.content, r.created_at, "
 			+ "(SELECT COUNT(*) FROM likes WHERE likeable_id = r.id AND likeable_type = 'REPLY') AS like_count "

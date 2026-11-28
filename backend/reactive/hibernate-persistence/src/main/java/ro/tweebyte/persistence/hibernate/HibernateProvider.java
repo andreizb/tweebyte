@@ -32,6 +32,7 @@ public final class HibernateProvider implements AsyncSqlProvider {
 	private final Stage.SessionFactory stageFactory;
 	private final Mutiny.SessionFactory mutinyFactory;
 	private final Vertx vertx;
+	private final Context context;
 	private final AtomicBoolean closed = new AtomicBoolean();
 
 	public static AsyncSqlProvider open(SqlSettings settings, boolean stage) {
@@ -40,20 +41,26 @@ public final class HibernateProvider implements AsyncSqlProvider {
 
 	private HibernateProvider(SqlSettings settings, boolean stage) {
 		this.stage = stage;
+		this.vertx = Vertx.vertx();
+		this.context = this.vertx.getOrCreateContext();
 		Map<String, Object> properties = new HashMap<>();
 		properties.put("jakarta.persistence.jdbc.url", connectionUrl(settings));
 		properties.put("jakarta.persistence.jdbc.user", settings.username());
 		properties.put("jakarta.persistence.jdbc.password", settings.password());
 		properties.put("hibernate.connection.pool_size", settings.maxPoolSize());
 		properties.put("hibernate.show_sql", false);
-		this.entityManagerFactory = new ReactivePersistenceProvider()
-			.createEntityManagerFactory("tweebyte-hibernate-reactive", properties);
+		this.entityManagerFactory = bootstrap(properties);
 		if (this.entityManagerFactory == null) {
 			throw new IllegalStateException("Hibernate Reactive persistence unit failed to bootstrap");
 		}
 		this.stageFactory = stage ? this.entityManagerFactory.unwrap(Stage.SessionFactory.class) : null;
 		this.mutinyFactory = stage ? null : this.entityManagerFactory.unwrap(Mutiny.SessionFactory.class);
-		this.vertx = Vertx.vertx();
+	}
+
+	private EntityManagerFactory bootstrap(Map<String, Object> properties) {
+		return this.vertx.executeBlocking(() -> new ReactivePersistenceProvider()
+			.createEntityManagerFactory("tweebyte-hibernate-reactive", properties))
+			.toCompletionStage().toCompletableFuture().join();
 	}
 
 	@Override
@@ -62,9 +69,9 @@ public final class HibernateProvider implements AsyncSqlProvider {
 			return CompletableFuture.failedFuture(new IllegalStateException("Hibernate Reactive provider is closed"));
 		}
 		return onContext(() -> this.stage
-			? this.stageFactory.openSession().thenApply(session -> (AsyncSqlProvider.Session) new StageSession(session, currentContext()))
+			? this.stageFactory.openSession().thenApply(session -> (AsyncSqlProvider.Session) new StageSession(session, this.context))
 			: this.mutinyFactory.openSession().subscribeAsCompletionStage()
-				.thenApply(session -> (AsyncSqlProvider.Session) new MutinySession(session, currentContext())));
+				.thenApply(session -> (AsyncSqlProvider.Session) new MutinySession(session, this.context)));
 	}
 
 	@Override
@@ -76,13 +83,7 @@ public final class HibernateProvider implements AsyncSqlProvider {
 	}
 
 	private <T> CompletionStage<T> onContext(Supplier<CompletionStage<T>> operation) {
-		return onContext(this.vertx.getOrCreateContext(), operation);
-	}
-
-	private static Context currentContext() {
-		Context context = Vertx.currentContext();
-		if (context == null) throw new IllegalStateException("Hibernate Reactive did not open its session on a Vert.x context");
-		return context;
+		return onContext(this.context, operation);
 	}
 
 	private static <T> CompletionStage<T> onContext(Context context, Supplier<CompletionStage<T>> operation) {
@@ -252,32 +253,46 @@ public final class HibernateProvider implements AsyncSqlProvider {
 		}
 
 		private CompletionStage<Void> drain() {
-			return next().thenCompose(command -> {
-				if (command.terminal) {
-					if (command.rollback) rollback.run();
-					command.result.complete(null);
-					return CompletableFuture.completedFuture(null);
-				}
-				CompletionStage<AsyncSqlProvider.QueryResult> running;
-				try { running = command.work.get(); }
-				catch (Throwable failure) { running = CompletableFuture.failedFuture(failure); }
-				return running.handle((value, failure) -> {
-					if (failure != null) {
-						Throwable mapped = sqlFailure(failure);
-						command.result.completeExceptionally(mapped);
-						throw new CompletionException(mapped);
-					}
-					complete(command.result, value);
-					return null;
-				}).thenCompose(ignored -> drain());
-			});
+			CompletableFuture<Void> drained = new CompletableFuture<>();
+			this.context.runOnContext(ignored -> drainNext(drained));
+			return drained;
 		}
 
-		private CompletionStage<Command> next() {
+		/** All queue transitions and native session calls execute on the captured owning Context. */
+		private void drainNext(CompletableFuture<Void> drained) {
 			Command command = this.commands.poll();
-			if (command != null) return CompletableFuture.completedFuture(command);
-			this.waiter = new CompletableFuture<>();
-			return this.waiter;
+			if (command == null) {
+				this.waiter = new CompletableFuture<>();
+				this.waiter.whenComplete((nextCommand, failure) -> this.context.runOnContext(ignored -> {
+					if (failure != null) drained.completeExceptionally(failure);
+					else process(nextCommand, drained);
+				}));
+				return;
+			}
+			process(command, drained);
+		}
+
+		private void process(Command command, CompletableFuture<Void> drained) {
+			if (command.terminal) {
+				if (command.rollback) rollback.run();
+				command.result.complete(null);
+				drained.complete(null);
+				return;
+			}
+			CompletionStage<AsyncSqlProvider.QueryResult> running;
+			try { running = command.work.get(); }
+			catch (Throwable failure) { running = CompletableFuture.failedFuture(failure); }
+			running.whenComplete((value, failure) -> this.context.runOnContext(ignored -> {
+				if (failure != null) {
+					Throwable mapped = sqlFailure(failure);
+					command.result.completeExceptionally(mapped);
+					drained.completeExceptionally(mapped);
+				}
+				else {
+					complete(command.result, value);
+					drainNext(drained);
+				}
+			}));
 		}
 
 		private void wake() {
