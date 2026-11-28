@@ -8,7 +8,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 import io.r2dbc.spi.IsolationLevel;
+import io.r2dbc.spi.Option;
+import io.r2dbc.spi.Parameters;
 import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
+import io.r2dbc.spi.Result;
+import io.r2dbc.spi.TransactionDefinition;
 import io.r2dbc.spi.ValidationDepth;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
@@ -121,6 +125,53 @@ class ProviderConnectionTest {
         Mono.from(connection.rollbackTransaction()).block();
         Mono.from(connection.close()).block();
         assertThat(session.operations).containsExactly("begin", "INSERT INTO fixture DEFAULT VALUES", "rollback", "close");
+    }
+
+    @Test
+    void keepsMaterializedReadOptionsAndSupportsValidationAndBatching() {
+        var session = new RecordingSession();
+        var connection = new ProviderConnection(session);
+        var options = new TransactionDefinition() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> T getAttribute(Option<T> option) {
+                if (option.equals(READ_ONLY)) return (T) Boolean.TRUE;
+                if (option.equals(LOCK_WAIT_TIMEOUT)) return (T) Duration.ofMillis(120);
+                return null;
+            }
+        };
+
+        assertThat(connection.getMetadata().getDatabaseProductName()).isEqualTo("PostgreSQL");
+        assertThat(Mono.from(connection.validate(ValidationDepth.REMOTE)).block()).isTrue();
+        Mono.from(connection.beginTransaction(options)).block();
+        Mono.from(connection.setLockWaitTimeout(Duration.ofMillis(300))).block();
+        var result = Flux.from(connection.createBatch().add("SELECT 1").add("SELECT 2").execute())
+                .concatMap(query -> query.filter(Result.RowSegment.class::isInstance).flatMap(segment ->
+                        Mono.just(((Result.RowSegment) segment).row().get(0, Integer.class))))
+                .collectList().block();
+        Mono.from(connection.setAutoCommit(true)).block();
+
+        assertThat(result).containsExactly(1, 1);
+        assertThat(session.operations).containsExactly("SELECT 1", "begin",
+                "SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY", "SET LOCAL lock_timeout = 120",
+                "SET LOCAL lock_timeout = 300", "SELECT 1", "SELECT 2", "commit");
+    }
+
+    @Test
+    void rejectsIncompleteBindingsAndOperationsAfterClose() {
+        var connection = new ProviderConnection(new RecordingSession());
+        var statement = connection.createStatement("SELECT $1").fetchSize(3);
+        assertThatThrownBy(() -> statement.bind("wrong", 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> statement.bind(-1, 1)).isInstanceOf(IndexOutOfBoundsException.class);
+        assertThatThrownBy(() -> statement.fetchSize(-1)).isInstanceOf(IllegalArgumentException.class);
+        statement.bind(1, Parameters.in(5));
+        assertThatThrownBy(statement::execute).hasMessageContaining("unbound parameter");
+        assertThatThrownBy(() -> Mono.from(connection.setStatementTimeout(Duration.ZERO)).block())
+                .isInstanceOf(UnsupportedOperationException.class);
+        Mono.from(connection.close()).block();
+        assertThatThrownBy(() -> Mono.from(connection.createStatement("SELECT 1").execute()).block())
+                .hasMessage("SQL connection is closed");
+        assertThat(Mono.from(connection.validate(ValidationDepth.REMOTE)).block()).isFalse();
     }
 
     private static final class RecordingSession implements AsyncSqlProvider.Session {
