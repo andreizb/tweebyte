@@ -125,6 +125,14 @@
                         <artifactId>spring-expression</artifactId>
                         <version>7.1.0</version>
                     </dependency>
+                    <!-- The guest's Spring Boot 4.2.0 modules were otherwise aligned, but
+                         Quarkus managed this single artifact to 4.0.0, causing WebFlux
+                         autoconfiguration to link against a stale WebConversionService. -->
+                    <dependency>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-autoconfigure</artifactId>
+                        <version>4.2.0</version>
+                    </dependency>
                     <dependency>
                         <groupId>io.opentelemetry</groupId>
                         <artifactId>opentelemetry-api</artifactId>
