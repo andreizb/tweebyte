@@ -1107,6 +1107,12 @@ main() {
   OUT_DIR="$(mktemp -d "${RESULTS_ROOT}/results_${WORKLOAD_SLUG}_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
   cleanup_result_init "$OUT_DIR" k6 "$RUNS" "${CONCURRENCY_LIST[*]}"
   {
+    echo "git_sha=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+    if git -C "$REPO_ROOT" diff --quiet HEAD -- 2>/dev/null; then
+      echo "tracked_source_dirty=false"
+    else
+      echo "tracked_source_dirty=true"
+    fi
     echo "benchmark_stack=${BENCHMARK_STACK:-unknown}"
     echo "benchmark_topology=${BENCHMARK_TOPOLOGY}"
     echo "benchmark_infra_topology=${BENCHMARK_INFRA_TOPOLOGY}"
@@ -1114,6 +1120,17 @@ main() {
     echo "mode=${MODE}"
     echo "base_url=${BASE_URL}"
     echo "actuator_url=${ACTUATOR_URL}"
+    echo "concurrencies=${CONCURRENCY_LIST[*]}"
+    echo "runs=${RUNS}"
+    echo "warmup=${WARMUP_SECS_RAW}"
+    echo "duration=${DURATION}"
+    echo "workload_script=${SCRIPT_JS#"$REPO_ROOT/"}"
+    if [[ "$WORKLOAD" == "http-fanout-get-tweet" ]]; then
+      echo "seed_source=testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py"
+      echo "seed_keys=${TOTAL_KEYS}"
+      echo "hot_keys=${HOT_COUNT}"
+      echo "hot_ratio=${HOT_RATIO}"
+    fi
     echo "created_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   } > "${OUT_DIR}/run_metadata.env"
 

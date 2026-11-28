@@ -60,7 +60,7 @@
 # user-service summary-cache the production way (cold miss -> DB read + fan-out -> cache at
 # the default 60s TTL). By the steady window the hot working set is warm with periodic 60s
 # re-fills. There is no pre-warmed blob here (that is following-cache).
-set -u
+set -uo pipefail
 
 PROFILE="${1:-}"
 case "$PROFILE" in
@@ -170,12 +170,14 @@ if topology_uses_native_infra; then INFRA_TOPOLOGY="native-local"; else INFRA_TO
 # on the published ports, identical whether infra is Docker-published or native-local.
 seed_and_verify() {
   echo "[$(date)] seeding cohort: user pool + tweets(+relations) + interactions (data only; schema is Flyway-owned)..."
-  python3 testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py \
+  if ! python3 testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py \
     --tweet-count "$TWEET_COUNT" \
     --replies-per-tweet "$REPLIES_PER_TWEET" \
     --likes-per-tweet "$LIKES_PER_TWEET" \
     --retweets-per-tweet "$RETWEETS_PER_TWEET" \
-    --keys-out "$KEYS_FILE" 2>&1 | tail -15
+    --keys-out "$KEYS_FILE" 2>&1 | tail -15; then
+    return 1
+  fi
 
   local tweets replies
   tweets=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d tweet_service_db -t -A \
@@ -214,9 +216,17 @@ wait_health() {
 # for native-local. Docker DB volumes persist the Flyway-created schema across runs, so those
 # topologies seed now, before the apps boot. native-local creates empty DBs every time, so the
 # schema does not exist until the apps migrate it — it seeds inside run_stack, after boot.
-topology_infra_up 2>&1 | tail -3
+topology_infra_up 2>&1 | tail -3 || exit 1
 
-if ! topology_uses_native_infra && [[ "$ORDER" != "jooq" ]]; then
+seed_after_boot() {
+  topology_uses_native_infra && return 0
+  case "$1" in
+    jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if ! seed_after_boot "$ORDER"; then
   seed_and_verify || exit 1
 fi
 
@@ -227,7 +237,7 @@ run_stack() {
   # tweet-service is the SUT; interaction-service + user-service are its per-request fan-out
   # deps. All three must be up before load (unlike following-cache, which boots only user- +
   # interaction-service). The benchmark profile is enabled on each.
-  topology_start_stack "$stack" user-service interaction-service tweet-service
+  topology_start_stack "$stack" user-service interaction-service tweet-service || return 1
 
   # Gate on the SUT first, then BOTH fan-out deps — a getTweet request needs all three. If any
   # is down the enrichment fan-out errors and every request 500s, polluting the cells.
@@ -250,12 +260,9 @@ run_stack() {
     return 1
   fi
 
-  if topology_uses_native_infra || [[ "$stack" == "jooq" ]]; then
-    # Fresh jOOQ databases, like native databases, need Flyway to run before seeding.
-    # native DBs started empty; the apps' Flyway just created the schemas at boot (the health
-    # gates above already confirmed all three are up, so users/tweets/replies all exist). Seed
-    # this stack now. Re-seeding per stack is fine: the seed is deterministic, so both stacks
-    # measure the identical cohort.
+  if seed_after_boot "$stack"; then
+    # Fresh databases need their service Flyway migrations before seeding. The
+    # seed is deterministic, so each app stack receives the same cohort.
     echo "[$(date)] $stack all three services UP (schemas migrated); seeding cohort..."
     if ! seed_and_verify; then
       topology_stop_stack "$stack" user-service interaction-service tweet-service
