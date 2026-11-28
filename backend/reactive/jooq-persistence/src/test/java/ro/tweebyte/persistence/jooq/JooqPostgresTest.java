@@ -1,0 +1,150 @@
+/*
+ * Copyright 2026 Tweebyte contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+package ro.tweebyte.persistence.jooq;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import reactor.core.publisher.Mono;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class JooqPostgresTest {
+
+	private static final String JDBC_URL = Objects.requireNonNull(System.getenv("ROUSE_PG_URL"), "ROUSE_PG_URL");
+
+	private static final String USER = Objects.requireNonNull(System.getenv("ROUSE_PG_USER"), "ROUSE_PG_USER");
+
+	private static final String PASSWORD = Objects.requireNonNull(System.getenv("ROUSE_PG_PASSWORD"), "ROUSE_PG_PASSWORD");
+
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
+
+	private static final Duration TIMEOUT = Duration.ofSeconds(20);
+
+	@BeforeAll
+	static void applyActualServiceMigrations() {
+		for (String schema : List.of("fixture_users", "fixture_tweets", "fixture_interactions")) {
+			Flyway flyway = Flyway.configure().dataSource(JDBC_URL, USER, PASSWORD).defaultSchema(schema)
+				.locations("classpath:db/" + schema).load();
+			flyway.migrate();
+			flyway.validate();
+		}
+	}
+
+	@Test
+	void appProfileRunsDomainWritesQueriesAndRollbacksThroughJooq() {
+		new ApplicationContextRunner()
+			.withConfiguration(AutoConfigurations.of(R2dbcAutoConfiguration.class, JooqR2dbcConfiguration.class))
+			.withInitializer(context -> context.getEnvironment().setActiveProfiles("jooq"))
+			.withPropertyValues("spring.r2dbc.url=r2dbc:" + JDBC_URL.substring("jdbc:".length()),
+					"spring.r2dbc.username=" + USER, "spring.r2dbc.password=" + PASSWORD)
+			.run(context -> {
+				DatabaseClient client = context.getBean(DatabaseClient.class);
+				assertThat(client.getConnectionFactory()).isInstanceOf(JooqConnectionFactory.class);
+				var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
+				verifyUserWrites(client, tx);
+				verifyTweetWrites(client, tx);
+				verifyInteractionWrites(client, tx);
+			});
+	}
+
+	private static void verifyUserWrites(DatabaseClient client, TransactionalOperator tx) {
+		UUID id = UUID.randomUUID();
+		UUID aborted = UUID.randomUUID();
+		assertThat(createUser(client, id, "fixture-user").block(TIMEOUT)).isEqualTo(1L);
+		assertThatThrownBy(() -> tx.transactional(createUser(client, aborted, "aborted")
+			.then(createUser(client, UUID.randomUUID(), "fixture-user"))).block(TIMEOUT))
+			.isInstanceOf(DuplicateKeyException.class);
+		assertThat(count(client, "fixture_users.users", aborted)).isZero();
+		assertThat(client.sql("SELECT user_name FROM fixture_users.users WHERE id = :id").bind("id", id)
+			.mapValue(String.class).one().block(TIMEOUT)).isEqualTo("fixture-user");
+		assertThat(client.sql("UPDATE fixture_users.users SET biography = 'edited' WHERE id = :id").bind("id", id)
+			.fetch().rowsUpdated().block(TIMEOUT)).isEqualTo(1L);
+		delete(client, "fixture_users.users", id);
+	}
+
+	private static Mono<Long> createUser(DatabaseClient client, UUID id, String name) {
+		return client.sql("""
+				INSERT INTO fixture_users.users(id, user_name, email, biography, password, is_private, birth_date, created_at)
+				VALUES (:id, :name, :email, '', 'fixture', false, :birth, :created)
+				""").bind("id", id).bind("name", name).bind("email", name + "@example.invalid")
+			.bind("birth", LocalDate.of(1990, 1, 1)).bind("created", NOW).fetch().rowsUpdated();
+	}
+
+	private static void verifyTweetWrites(DatabaseClient client, TransactionalOperator tx) {
+		UUID id = UUID.randomUUID();
+		UUID aborted = UUID.randomUUID();
+		UUID media = UUID.randomUUID();
+		UUID author = UUID.randomUUID();
+		assertThat(createTweet(client, id, author, new UUID[] { media }).block(TIMEOUT)).isEqualTo(1L);
+		assertThatThrownBy(() -> tx.transactional(createTweet(client, aborted, author, null)
+			.then(createTweet(client, id, author, null))).block(TIMEOUT)).isInstanceOf(DuplicateKeyException.class);
+		assertThat(count(client, "fixture_tweets.tweets", aborted)).isZero();
+		assertThat(client.sql("SELECT media_ids FROM fixture_tweets.tweets WHERE id = :id").bind("id", id)
+			.mapValue(UUID[].class).one().block(TIMEOUT)).containsExactly(media);
+		assertThat(client.sql("UPDATE fixture_tweets.tweets SET content = 'edited' WHERE id = :id RETURNING content")
+			.bind("id", id).mapValue(String.class).one().block(TIMEOUT)).isEqualTo("edited");
+		delete(client, "fixture_tweets.tweets", id);
+	}
+
+	private static Mono<Long> createTweet(DatabaseClient client, UUID id, UUID author, UUID[] media) {
+		var write = client.sql("""
+				INSERT INTO fixture_tweets.tweets(id, user_id, content, created_at, media_ids)
+				VALUES (:id, :author, 'tweet', :created, :media)
+				""").bind("id", id).bind("author", author).bind("created", NOW);
+		return (media == null ? write.bindNull("media", UUID[].class) : write.bind("media", media)).fetch().rowsUpdated();
+	}
+
+	private static void verifyInteractionWrites(DatabaseClient client, TransactionalOperator tx) {
+		UUID id = UUID.randomUUID();
+		UUID aborted = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID tweet = UUID.randomUUID();
+		assertThat(createLike(client, id, actor, tweet).block(TIMEOUT)).isEqualTo(1L);
+		assertThatThrownBy(() -> tx.transactional(createLike(client, aborted, actor, UUID.randomUUID())
+			.then(createLike(client, UUID.randomUUID(), actor, tweet))).block(TIMEOUT)).isInstanceOf(DuplicateKeyException.class);
+		assertThat(count(client, "fixture_interactions.likes", aborted)).isZero();
+		assertThat(client.sql("SELECT count(*) AS total FROM fixture_interactions.likes WHERE likeable_id IN (:ids)")
+			.bind("ids", List.of(tweet, UUID.randomUUID())).mapValue(Long.class).one().block(TIMEOUT)).isEqualTo(1L);
+		assertThat(client.sql("UPDATE fixture_interactions.likes SET likeable_type = 'REPLY' WHERE id = :id")
+			.bind("id", id).fetch().rowsUpdated().block(TIMEOUT)).isEqualTo(1L);
+		delete(client, "fixture_interactions.likes", id);
+	}
+
+	private static Mono<Long> createLike(DatabaseClient client, UUID id, UUID actor, UUID tweet) {
+		return client.sql("""
+				INSERT INTO fixture_interactions.likes(id, user_id, likeable_id, likeable_type, created_at)
+				VALUES (:id, :actor, :tweet, 'TWEET', :created)
+				""").bind("id", id).bind("actor", actor).bind("tweet", tweet).bind("created", NOW).fetch().rowsUpdated();
+	}
+
+	private static long count(DatabaseClient client, String fixtureTable, UUID id) {
+		return Objects.requireNonNull(client.sql("SELECT count(*) FROM " + fixtureTable + " WHERE id = :id").bind("id", id)
+			.mapValue(Long.class).one().block(TIMEOUT));
+	}
+
+	private static void delete(DatabaseClient client, String fixtureTable, UUID id) {
+		assertThat(client.sql("DELETE FROM " + fixtureTable + " WHERE id = :id").bind("id", id).fetch().rowsUpdated()
+			.block(TIMEOUT)).isEqualTo(1L);
+		assertThat(count(client, fixtureTable, id)).isZero();
+	}
+
+}

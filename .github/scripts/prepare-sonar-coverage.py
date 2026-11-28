@@ -53,6 +53,7 @@ def frontend_coverage(report, output, repo):
 def main():
     repo = Path.cwd()
     modules = [Path("backend", stack, f"{service}-service") for stack in STACKS for service in SERVICES]
+    modules.append(Path("backend/reactive/jooq-persistence"))
     output = Path("testing-results/sonar")
     output.mkdir(parents=True, exist_ok=True)
     java_coverage(modules, output / "java.xml")

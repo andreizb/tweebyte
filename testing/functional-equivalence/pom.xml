@@ -342,5 +342,9 @@
                 <fe.stack>reactive</fe.stack>
             </properties>
         </profile>
+        <profile>
+            <id>jooq</id>
+            <properties><fe.stack>jooq</fe.stack></properties>
+        </profile>
     </profiles>
 </project>

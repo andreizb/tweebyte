@@ -33,7 +33,7 @@ cd ../../reactive/tweet-service
 ./mvnw test -Dtest=TweetControllerTests#testName
 ```
 
-Use JDK 21. From the repository root, the unit coverage gate across all eight modules is:
+Use JDK 25. From the repository root, the unit coverage gate across all eight modules is:
 
 ```bash
 ./testing/functional-equivalence/coverage-gate.sh unit
@@ -49,6 +49,29 @@ Start services through the repository dispatcher so URLs, databases, caches, Vau
 ./run.sh runtime up async prod
 ./run.sh runtime up reactive benchmark
 ./run.sh local up async benchmark all
+```
+
+The MVC/JPA stack has an opt-in `loom` profile. It keeps the same routes,
+schemas, executor sizes, queues, and stream rejection policies. Tomcat and the
+blocking I/O and stream workers use virtual threads. The image processing CPU
+pool continues to use platform threads. For example:
+
+```bash
+ASYNC_ADDITIONAL_PROFILES=loom ./run.sh runtime up async benchmark
+```
+
+Record `loom` in the run receipt for comparisons with the default MVC/JPA stack.
+
+The `jooq` stack uses the reactive gateway, API, repository declarations and
+entity mapping, and executes all three data services' SQL with jOOQ over the
+existing PostgreSQL R2DBC pool. The jOOQ client and transaction manager share
+one connection factory. The stock `reactive` stack still uses its Spring Data
+R2DBC executor. Both use the same service Flyway migrations.
+
+```bash
+./run.sh runtime up jooq prod
+./testing/functional-equivalence/mvnw -f testing/functional-equivalence/pom.xml verify -Pjooq
+./backend/reactive/jooq-persistence/run-postgres-check.sh
 ```
 
 See [`../deployment/README.md`](../deployment/README.md) for runtime commands, [`../testing/README.md`](../testing/README.md) for test surfaces, [`../SECURITY.md`](../SECURITY.md) for the security boundary, and [`../AGENTS.md`](../AGENTS.md) for coding-agent guardrails.
@@ -76,7 +99,7 @@ Media is reachable from four reference sources — `users.profile_picture_id` (i
 
 ## Libraries and client patterns
 
-- **Java 21**, **Spring Boot 3.3.2** (all services and both gateways)
+- **Java 25**, **Spring Boot 4.2.0** and **Spring Cloud 2026.0.0** (all services and both gateways)
 - **JWT**: tokens are issued by a dev-mode **Keycloak** realm. The gateways validate them against the realm JWKS via Auth0 java-jwt (v4.3.0) + jwks-rsa (v0.22.1, cached `JwkProvider` keyed by `kid`) and ownership-gate at the edge in `JwtTokenValidationFilter`. Services trust tokens on the direct east-west path — there is no server-side JWT filter; where a service needs the caller identity it decodes the `user_id` claim from the bearer (unsigned decode, signing-agnostic).
 - **MapStruct** (v1.5.5.Final) for entity↔DTO mapping
 - **Lombok** for boilerplate reduction (`@Data`, `@Builder`)

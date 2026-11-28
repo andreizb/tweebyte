@@ -9,11 +9,11 @@ LOCAL_RUNNER="${REPO_ROOT}/deployment/local/local-app.sh"
 usage() {
   cat <<'EOF'
 Usage:
-  ./run.sh runtime up <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-  ./run.sh runtime down <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-  ./run.sh runtime destroy <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-  ./run.sh runtime ps <infra|async|reactive> [extra docker compose args...]
-  ./run.sh runtime logs <infra|async|reactive> [extra docker compose args...]
+  ./run.sh runtime up <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+  ./run.sh runtime down <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+  ./run.sh runtime destroy <infra|async|reactive|jooq> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+  ./run.sh runtime ps <infra|async|reactive|jooq> [extra docker compose args...]
+  ./run.sh runtime logs <infra|async|reactive|jooq> [extra docker compose args...]
 
   ./run.sh local up   <async|reactive> benchmark <service...|all>
   ./run.sh local down <async|reactive> benchmark <service...|all>

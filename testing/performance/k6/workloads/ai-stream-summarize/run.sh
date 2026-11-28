@@ -17,7 +17,7 @@ LOG_PATH=""
 usage() {
   cat <<'EOF'
 Usage:
-  testing/performance/k6/workloads/ai-stream-summarize/run.sh <profile> [async|reactive|both]
+  testing/performance/k6/workloads/ai-stream-summarize/run.sh <profile> [async|reactive|jooq|both]
 
 Profiles — primary grid:
   full-current       FULL exhaustive matrix: W0-equal/W1/W2 SSE, pool 400, 5 reps,
@@ -130,8 +130,8 @@ require_non_negative_int() {
 normalize_stack_arg() {
   case "${1:-both}" in
     both) printf '%s\n' "async reactive" ;;
-    async|reactive) printf '%s\n' "$1" ;;
-    *) die "stack must be async, reactive, or both" ;;
+    async|reactive|jooq) printf '%s\n' "$1" ;;
+    *) die "stack must be async, reactive, jooq, or both" ;;
   esac
 }
 
@@ -608,12 +608,19 @@ run_cell() {
 
   log "cell stack=${stack} workload=${workload_id} transport=${transport} rps=${rps} pool=${pool} tokens_per_response=${token_level} prompt=${prompt_variant} backend=${AI_BACKEND_EFFECTIVE} runs=${RUNS}"
   export BENCHMARK_TOPOLOGY="$TOPOLOGY"
+  export BENCHMARK_STACK="$stack"
   run_logged "${args[@]}"
 }
 
 main() {
   local profile="${1:-}"
   local stack_arg="${2:-both}"
+  if [[ "$stack_arg" == "--stack" ]]; then
+    [[ $# -eq 3 ]] || die "--stack requires exactly one stack argument"
+    stack_arg="$3"
+  elif (( $# > 2 )); then
+    die "unexpected arguments"
+  fi
   [[ "$profile" != "--help" && "$profile" != "-h" && -n "$profile" ]] || { usage; exit 0; }
 
   profile_defaults "$profile"
@@ -675,6 +682,12 @@ main() {
   fi
 
   read -r -a STACKS <<<"$(normalize_stack_arg "$stack_arg")"
+  if [[ "$stack_arg" == "jooq" && "$TOPOLOGY" != "all-docker" ]]; then
+    die "jooq requires TOPOLOGY=all-docker; local-app and native-local do not build the jOOQ artifact"
+  fi
+  if [[ "$stack_arg" == "jooq" && -n "${FORCE_STACK:-}" ]]; then
+    die "profile ${profile} forces stack=${FORCE_STACK}; refusing to relabel it jooq"
+  fi
   # Some companion probes are intrinsically single-stack (e.g. reactive-ceiling).
   if [[ -n "${FORCE_STACK:-}" ]]; then
     log "profile ${profile} forces stack=${FORCE_STACK} (overriding stack arg '${stack_arg}')"

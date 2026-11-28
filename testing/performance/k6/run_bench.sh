@@ -1107,6 +1107,7 @@ main() {
   OUT_DIR="$(mktemp -d "${RESULTS_ROOT}/results_${WORKLOAD_SLUG}_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
   cleanup_result_init "$OUT_DIR" k6 "$RUNS" "${CONCURRENCY_LIST[*]}"
   {
+    echo "benchmark_stack=${BENCHMARK_STACK:-unknown}"
     echo "benchmark_topology=${BENCHMARK_TOPOLOGY}"
     echo "benchmark_infra_topology=${BENCHMARK_INFRA_TOPOLOGY}"
     echo "workload=${WORKLOAD}"

@@ -15,12 +15,13 @@ import java.util.Locale;
  */
 public enum StackProfile {
 
-	ASYNC, REACTIVE;
+	ASYNC, REACTIVE, JOOQ;
 
 	public static StackProfile current() {
 		String s = System.getProperty("fe.stack", "async").trim().toLowerCase(Locale.ROOT);
 		return switch (s) {
 			case "reactive" -> REACTIVE;
+			case "jooq" -> JOOQ;
 			default -> ASYNC;
 		};
 	}

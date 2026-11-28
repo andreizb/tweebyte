@@ -7,6 +7,7 @@ package ro.tweebyte.userservice.config;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -55,6 +56,9 @@ import org.springframework.context.annotation.Primary;
 @Configuration
 public class ThreadConfiguration {
 
+	@Value("${spring.threads.virtual.enabled:false}")
+	private boolean virtualThreads;
+
 	// ioExecutor / httpClientExecutor are bounded to the connection pool each feeds — a thread
 	// with no connection is waste. Bounded pool + unbounded queue (newFixedThreadPool): under
 	// saturation tasks queue and wait, never reject, never OOM. ioExecutor = DB pool;
@@ -68,7 +72,7 @@ public class ThreadConfiguration {
 	@Bean(name = "ioExecutor")
 	@Primary
 	public ExecutorService ioExecutor() {
-		return Executors.newFixedThreadPool(this.ioPoolSize);
+		return Executors.newFixedThreadPool(this.ioPoolSize, threadFactory("io-"));
 	}
 
 	@Bean(name = "cpuExecutor")
@@ -76,9 +80,16 @@ public class ThreadConfiguration {
 		return Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
 	}
 
+	private ThreadFactory threadFactory(String prefix) {
+		if (this.virtualThreads) {
+			return Thread.ofVirtual().name(prefix, 0).factory();
+		}
+		return Executors.defaultThreadFactory();
+	}
+
 	@Bean(name = "httpClientExecutor")
 	public ExecutorService httpClientExecutor() {
-		return Executors.newFixedThreadPool(this.httpClientPoolSize);
+		return Executors.newFixedThreadPool(this.httpClientPoolSize, threadFactory("http-client-"));
 	}
 
 }

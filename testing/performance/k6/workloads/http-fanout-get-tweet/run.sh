@@ -117,6 +117,20 @@ export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tweebyte}"
 # Shared cleanup contract — see testing/performance/lib/cleanup.sh.
 source "$REPO/testing/performance/lib/cleanup.sh"
 source "$REPO/testing/performance/lib/topology.sh"
+# Select an additional stack explicitly; never relabel local JVMs as jOOQ.
+if [[ "${2:-}" == "--stack" && $# -eq 3 ]]; then
+  ORDER="$3"
+elif (( $# > 1 )); then
+  echo "Usage: $0 <canonical|confidence> [--stack <async|reactive|jooq>]" >&2
+  exit 1
+fi
+for selected_stack in $ORDER; do
+  case "$selected_stack" in
+    async|reactive) ;;
+    jooq) [[ "$TOPOLOGY" == "all-docker" ]] || { echo "jooq requires TOPOLOGY=all-docker" >&2; exit 1; } ;;
+    *) echo "Unsupported stack: $selected_stack" >&2; exit 1 ;;
+  esac
+done
 cleanup_sweep_init
 
 LOG_DIR="/tmp/${WORKLOAD}_${PROFILE}"
@@ -189,7 +203,7 @@ wait_health() {
 # schema does not exist until the apps migrate it — it seeds inside run_stack, after boot.
 topology_infra_up 2>&1 | tail -3
 
-if ! topology_uses_native_infra; then
+if ! topology_uses_native_infra && [[ "$ORDER" != "jooq" ]]; then
   seed_and_verify || exit 1
 fi
 
@@ -223,7 +237,8 @@ run_stack() {
     return 1
   fi
 
-  if topology_uses_native_infra; then
+  if topology_uses_native_infra || [[ "$stack" == "jooq" ]]; then
+    # Fresh jOOQ databases, like native databases, need Flyway to run before seeding.
     # native DBs started empty; the apps' Flyway just created the schemas at boot (the health
     # gates above already confirmed all three are up, so users/tweets/replies all exist). Seed
     # this stack now. Re-seeding per stack is fine: the seed is deterministic, so both stacks
@@ -255,7 +270,7 @@ run_stack() {
   if [[ "$TOPOLOGY" == "all-docker" ]]; then
     load_mode="docker"
   fi
-  BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" \
+  BENCHMARK_STACK="$stack" BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" \
     ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
     --mode "$load_mode" \
     --target-container tweebyte-tweet-service-1 \
@@ -278,17 +293,18 @@ run_stack() {
   return $status
 }
 
-ASYNC=0; REACTIVE=0
+ASYNC=0; REACTIVE=0; JOOQ=0
 for stack in $ORDER; do
   run_stack "$stack"
   rc=$?
   case "$stack" in
     async)    ASYNC=$rc ;;
     reactive) REACTIVE=$rc ;;
+    jooq) JOOQ=$rc ;;
   esac
 done
 
-echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE) ====="
+echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE jooq=$JOOQ) ====="
 # Results land under the workload slug (run_bench.sh names dirs after --workload).
 ls -dt "$REPO/testing-results/performance/k6/results_${WORKLOAD//-/_}_2026"* 2>/dev/null | head -2
 
@@ -306,3 +322,4 @@ else
 fi
 
 cleanup_sweep_finish
+(( JOOQ == 0 )) || exit "$JOOQ"
