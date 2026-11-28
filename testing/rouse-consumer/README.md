@@ -53,15 +53,15 @@ Standalone Vert.x qualification is deferred. The optional reference code remains
 
 ## Optional transversal surfaces
 
-These are inventory items, not backend adapters. Their applicability and real integration evidence must be checked on the Mac against the private matrix. No qualification is claimed here.
+These checks cover features shared by multiple variants. Rouse-backed execution requires the corresponding local provider.
 
 | Surface | Disposition |
 |---|---|
-| Lucene / Elasticsearch search | Transversal search surface; local qualification/evidence still required |
-| Micrometer / OpenTelemetry / Prometheus | Transversal monitoring surface; local qualification/evidence still required |
-| Schema migration | Transversal lifecycle concern; migration ownership/evidence still required |
-| R2DBC PostgreSQL | Driver surface with its own profile; provider unavailable in Cloud |
-| AI / Spring AI | Transversal AI surface; local applicability and evidence still required |
+| Lucene / Elasticsearch search | Tweebyte's existing search reads PostgreSQL. The public test supports SQL-backed behavior. A search-provider comparison requires separately verified indexing, query results and analyzer configuration. |
+| Micrometer / OpenTelemetry / Prometheus | The public API harness exercises mock AI completion and cancellation, which trigger the service metrics. Export and scraping need a running collector and authenticated metrics endpoint. |
+| Schema migration | The jOOQ service test applies and validates the actual user, tweet and interaction Flyway migrations. Local providers need their own startup and migration-ownership evidence. |
+| R2DBC PostgreSQL | Stock WebFlux and jOOQ were exercised on PostgreSQL. Pool release and native buffer release are separate cancellation checks. |
+| AI / Spring AI | The Cucumber harness exercises the deterministic mock AI routes on the public stacks. A local Rouse-backed AI path needs its own offline fixture. |
 
 This contract describes public test support only and must not be presented as Rouse API or compatibility documentation.
 

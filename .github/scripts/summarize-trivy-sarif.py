@@ -2,16 +2,35 @@
 """Create a safe, compact summary of Trivy SARIF findings for Actions artifacts.
 
 The GitHub code-scanning upload retains the original SARIF. This summary keeps
-finding IDs, severity, titles, and source locations, but excludes arbitrary
-messages, snippets, and other properties that could contain secret values.
+finding IDs, severity, titles, source locations, and validated Maven versions.
+It excludes arbitrary messages, snippets, and properties that could contain
+secret values.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
+
+ADVISORY = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}|GHSA-[a-z0-9-]{14}")
+MAVEN_VERSION = re.compile(
+    r"\APackage: (?P<package>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+)\n"
+    r"Installed Version: (?P<version>[0-9][A-Za-z0-9_.+-]{0,62})\n"
+    r"Vulnerability (?P<rule>[A-Za-z0-9-]+)\n"
+)
+
+
+def maven_dependency(result: dict[str, Any], rule_id: str) -> dict[str, str]:
+    message = result.get("message", {}).get("text")
+    if not ADVISORY.fullmatch(rule_id) or not isinstance(message, str):
+        return {}
+    match = MAVEN_VERSION.match(message)
+    if match and match["rule"] == rule_id:
+        return {"package": match["package"], "installedVersion": match["version"]}
+    return {}
 
 
 def finding_locations(result: dict[str, Any]) -> list[dict[str, Any]]:
@@ -59,8 +78,8 @@ def summarize(document: dict[str, Any]) -> dict[str, Any]:
             security_severity = rule.get("properties", {}).get("security-severity")
             if isinstance(security_severity, (int, float, str)):
                 summary["securitySeverity"] = security_severity
-            # Deliberately do not copy result.message, snippets, fingerprints, or
-            # arbitrary properties: scanners may place matched secret text there.
+            # Extract only the typed Maven fields on known advisory records.
+            summary.update(maven_dependency(result, rule_id))
             findings.append(summary)
         runs.append(
             {

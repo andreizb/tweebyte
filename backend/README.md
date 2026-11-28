@@ -74,6 +74,15 @@ R2DBC executor. Both use the same service Flyway migrations.
 ./backend/reactive/jooq-persistence/run-postgres-check.sh
 ```
 
+The k6 workload wrappers accept `--stack jooq` with `TOPOLOGY=all-docker`.
+They use the same workload seeders and record the selected stack in the run
+metadata. The AI smoke profile can print the planned commands.
+
+```bash
+AI_DRY_RUN=1 TOPOLOGY=all-docker \
+  ./testing/performance/k6/workloads/ai-stream-summarize/run.sh smoke --stack jooq
+```
+
 See [`../deployment/README.md`](../deployment/README.md) for runtime commands, [`../testing/README.md`](../testing/README.md) for test surfaces, [`../SECURITY.md`](../SECURITY.md) for the security boundary, and [`../AGENTS.md`](../AGENTS.md) for coding-agent guardrails.
 
 ## Configuration and feature gating
@@ -101,7 +110,7 @@ Media is reachable from four reference sources — `users.profile_picture_id` (i
 
 - **Java 25**, **Spring Boot 4.2.0** and **Spring Cloud 2026.0.0** (all services and both gateways)
 - **JWT**: tokens are issued by a dev-mode **Keycloak** realm. The gateways validate them against the realm JWKS via Auth0 java-jwt (v4.3.0) + jwks-rsa (v0.22.1, cached `JwkProvider` keyed by `kid`) and ownership-gate at the edge in `JwtTokenValidationFilter`. Services trust tokens on the direct east-west path — there is no server-side JWT filter; where a service needs the caller identity it decodes the `user_id` claim from the bearer (unsigned decode, signing-agnostic).
-- **MapStruct** (v1.5.5.Final) for entity↔DTO mapping
+- **MapStruct** (v1.6.3) for entity↔DTO mapping
 - **Lombok** for boilerplate reduction (`@Data`, `@Builder`)
 - **Redis** for service caches (followed-id feed fallback in tweet-service; following/followed, recommendations, popular-users, popular-hashtags, user-summary in interaction-service). Containers use `redis:6379`; the host-published port is `localhost:63790`. Under `all-docker`, benchmark interaction-service traffic connects direct to `redis:6379`; host applications under `native-local` or `local-app` use `localhost:63790`; the toxiproxy Redis proxy on `26379` stays defined-but-idle for future fault-injection (opt in by exporting `INTERACTION_CACHE_HOST=toxiproxy INTERACTION_CACHE_PORT=26379`).
 - Inter-service communication via per-service client classes (`UserClient`, `InteractionClient`, `TweetClient`). Async uses Spring `RestClient`; reactive uses `WebClient`.
