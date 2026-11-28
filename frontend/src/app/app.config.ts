@@ -15,7 +15,7 @@ import { errorInterceptor } from './core/http/error.interceptor';
 import { latencyInterceptor } from './core/http/latency.interceptor';
 
 /**
- * Root application providers. Angular 17 idioms throughout:
+ * Root application providers. Angular application providers:
  *  - functional interceptors via withInterceptors (ORDER MATTERS: base-url first to
  *    rewrite the URL, then auth to attach the bearer, then error to catch responses)
  *  - withFetch() so HttpClient uses the Fetch backend (streaming-friendly, aligns with

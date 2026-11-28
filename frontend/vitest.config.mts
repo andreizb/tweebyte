@@ -19,6 +19,9 @@ export default defineConfig({
     include: ['src/**/*.spec.ts'],
     reporters: ['default'],
     pool: 'threads',
+    // Bound concurrent Angular compilers in CI and allow for shared-runner scheduling.
+    maxWorkers: 2,
+    testTimeout: 15000,
     coverage: {
       provider: 'v8',
       all: true,
