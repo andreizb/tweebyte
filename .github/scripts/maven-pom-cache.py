@@ -12,7 +12,7 @@ MAX_FILE = 1024 * 1024
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_UNION = 256 * 1024 * 1024
 MAX_ENTRIES = 10_000
-EXPECTED = {"maven-poms-functional", *(f"maven-poms-{i}" for i in range(8))}
+EXPECTED = {"maven-poms-functional", "maven-poms-jooq", *(f"maven-poms-{i}" for i in range(8))}
 COMPONENT = re.compile(r"[A-Za-z0-9_.+-]{1,180}")
 
 

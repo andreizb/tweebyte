@@ -118,3 +118,22 @@ These five remote branches were verified against the same base SHA and each chan
 - The no-PR JavaFormat branch covers async tweet-service; #33 covers async user-service, so these are complementary. The no-PR Lombok and R2DBC-driver branches affect separate pins/scopes from open PRs. The no-PR Cloud branch is another Boot 4 migration candidate. The no-PR SLF4J branch needs convergence review; it is not automatically a duplicate of a logging-encoder update.
 - PR #57's lockfile changes are grouped with its 17 direct package updates; the 17 manifest changes are listed above. Because its Angular package targets span majors 20, 21, and 22, no successful frontend build is inferred.
 - No vulnerability assessment, CI check result, successful test, Sonar gate result, or merge is asserted by this inventory. All tests above are proposed follow-up evidence only.
+
+## Disposition on the Java 25 migration branch
+
+The table above records the exact scope and versions on each original proposal. The choices below apply to the migration branch. The [campaign checkpoint](CAMPAIGN-2026-11.md) records observed checks and their commits.
+
+| PRs or orphan branches | Applied choice | Verification |
+|---|---|---|
+| #2, #25, #34, #40, #41, #49 and orphan Spring Cloud BOM | Boot 4.2.0 and Cloud 2026.0.0 across both service stacks. Those releases supersede the proposed 4.1.0/2025.1.2 pair on the migration line. | Eight service Maven verifications and the GitHub service matrix. |
+| #3, #5, #8, #12, #13 | Setup Java v5, SBOM action v0.24.4, cache v6, checkout v7, and Docker metadata v6 pinned to commits. | Build/lint runners exercised JDK and checkout. Security and publication execution are recorded separately in the checkpoint. |
+| #4, #20, #21, #26, #33, #36, #48 and orphan JavaFormat | Checkstyle Maven 3.6.0. Async pairs Checkstyle 14.4.0 with JavaFormat 0.0.48. The reactive gateway and functional suite use 13.8.0 with 0.0.47. The remaining reactive modules retain their verified 12.3.0 engine. | Checkstyle and Spotless run through the usual service and functional lint entry points. |
+| #6, #14, #31, #46 | Encoder 9.0 in service modules for the Boot 4 Logback/Jackson stack. | Service suites and bootstrapped JSON service logs. |
+| #7, #16 and orphan R2DBC driver | Use the Boot 4 managed R2DBC pool and PostgreSQL driver for the services. The PostgreSQL jOOQ contract also exercises the managed pool and driver. | Service verification and jOOQ against all three service schemas. |
+| #9, #11, #15, #17, #18, #19, #22, #23, #24, #35, #42, #44, #52, #53, #58 through #65 | PMD Maven 3.28.0 and matching PMD Core/Java 7.26.0. Align service ASM at 9.11.1. SpotBugs 4.10.5.0 on async interaction, Spotless 3.8.0 on async tweet, JaCoCo 0.8.15 on reactive tweet. The older PMD Core proposals are superseded in their own scopes. | Service Maven verification runs static analysis and JaCoCo. |
+| #10, #29, #38, #45, #47, #54, #55 and orphan SLF4J | Functional suite Jackson 2.23.0, PostgreSQL JDBC 42.7.13, Cucumber 7.34.4, Dependency plugin 3.11.0, Failsafe 3.5.6 and SLF4J 2.0.18. #54 and #55 are superseded by the newer matching pins. | Functional-equivalence lint and the campaign's separate API harness runs. |
+| #27, #30, #43 and orphan Lombok | Compiler 3.15.0 for async interaction, MapStruct 1.6.3 for async tweet and interaction, Lombok 1.18.46 for the dependency and processor. | Java 25 compilation and async service suites. |
+| #28, #39 | Resilience4j 2.4.0 Reactor and Boot 4 integration, replacing the proposed Boot 3 starter artifact. | Reactive user and interaction service suites. |
+| #32, #37, #50, #51 | Bucket4j 8.10.1, Spring AI 2.1.0, springdoc WebFlux 3.2.1, and Sonar Maven scanner 5.9.0.7382. GitHub uses the separately pinned Sonar scan action. | Service build, rate-limit and AI client tests. The authenticated Sonar outcome is recorded independently. |
+| #56 | Analysis module Jackson 2.23.0. Historical result records retain their original inputs. | Standalone analysis module Maven verification. |
+| #57 | Angular and NgRx aligned on major 22 with compatible TypeScript, CLI, Angular ESLint and Vitest. Regenerate the package lock as one migration. | Clean npm install, lint, build, coverage and npm audit. |

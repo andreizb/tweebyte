@@ -17,3 +17,24 @@ Release evidence: [Spring Boot 3.5.16 announcement and OSS end of support](https
 - GitHub returned 64 open Dependabot PRs at inventory time. Five remote heads without open PRs are candidates for the detailed inventory, including a Spring Cloud proposal that must be reviewed together with the selected Boot release train. Counts, resolved versions, supersessions and validation commands are tracked separately as the port progresses.
 
 This is a baseline checkpoint. No branch result or adapter qualification follows from the green checks on `main`.
+
+## Migration evidence
+
+- Migration branch `codex/tweebyte-java25-boot4-rouse` and [draft PR #67](https://github.com/andreizb/tweebyte/pull/67). The JVM build used Temurin 25.0.5.1+2. The eight services use Boot 4.2.0 and Cloud 2026.0.0. The Rouse profiles are separate and require an existing local provider.
+- All eight service Maven `verify` runs passed locally, including the existing JaCoCo and static checks. Both stack references still use the same service schemas. The differences in test counts are below 5% for every pair.
+
+| Service | MVC/JPA tests | MVC/JPA line / branch | WebFlux/R2DBC tests | WebFlux/R2DBC line / branch |
+|---|---:|---:|---:|---:|
+| Gateway | 60 | 98.07% / 95.35% | 60 | 96.08% / 93.55% |
+| User | 302 | 94.34% / 95.88% | 304 | 94.01% / 90.68% |
+| Tweet | 406 | 97.84% / 93.24% | 403 | 97.97% / 92.86% |
+| Interaction | 452 | 98.54% / 96.28% | 450 | 97.63% / 92.46% |
+
+- The Angular 22.3 / NgRx 22 frontend passed clean install, lint, production build, `npm audit`, and 358 tests. Branch coverage was 91.68%. The Dockerfile test initially hit a Cloud CA trust issue. With session CA trust it reached ESLint and found that `.dockerignore` excluded a required TypeScript project. The context was corrected. A final container build after that correction remains unverified.
+- [The first draft run](https://github.com/andreizb/tweebyte/actions/runs/46173715832) passed the four reactive jobs, async gateway and interaction, frontend, equivalence lint, and the jOOQ PostgreSQL and service package job. Async user failed a Checkstyle rule and async tweet failed updated static checks. Their local regressions were corrected and both passed local `verify`. Downstream Security and Sonar skipped on that first draft run.
+- Local Trivy 0.76.2 scanned source snapshots with the same fixable `HIGH`/`CRITICAL` settings and database. The baseline had 340 findings across 69 advisory IDs. A first migration snapshot had 9 findings across three IDs, from Guava, SCRAM and a fixture JDBC driver. A second snapshot identified SCRAM in the native Micronaut fixture. The dependency pins address those findings and require a final snapshot scan. These counts describe the local scanner runs, with some Maven version resolution warnings. They do not replace GitHub's SARIF evidence.
+- Both jOOQ PostgreSQL integration tests passed on the actual user, tweet and interaction Flyway migrations. They verify CRUD, SQL binding and rollback, including duplicate key error translation. A slow demand probe delivered one requested row and observed one acquired connection during the pause and zero after cancellation and the separate per-read probes. This was a behavior check on one native configuration.
+- Separate native probes passed for Quarkus JVM (4 tests), Micronaut Data R2DBC (3 tests before its SCRAM override), Jakarta Persistence/Criteria, Hibernate Reactive Stage, and Hibernate Reactive Mutiny. Quarkus native image, real Rouse adapter qualification, and the Rouse benchmark comparison require their own evidence. [Benchmark protocol](rouse-consumer/BENCHMARK-PROTOCOL.md).
+- The standard async functional equivalence entry point reached Docker Compose and failed on Cloud storage during the build. A smaller Compose retry reached Maven wrapper bootstrap inside the build container and received a connection refusal. A further session-only experiment used locally packaged JARs and the same version of Vault, with the same PostgreSQL, Redis TLS and Keycloak services. The four async JVMs started after the fixture secrets were seeded. Full suite results are tracked separately from local startup.
+
+Local evidence was retained in the Cloud workspace under `testing-results/campaign/`. Historical benchmark results remain in `testing/RESULTS.md`.

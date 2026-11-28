@@ -278,13 +278,21 @@ jobs:
         run: python3 .github/scripts/prepare-sonar-coverage.py
 
       - name: Scan and enforce SonarQube Cloud quality gate
+        id: sonar-scan
         uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           args: >
             -Dproject.settings=testing-results/sonar/scan.properties
+            -Dsonar.scanner.metadataFilePath=testing-results/sonar/report-task.txt
             -Dsonar.qualitygate.wait=true
+
+      - name: Report failed Sonar gate conditions
+        if: "!cancelled() && steps.sonar-scan.outcome == 'failure'"
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: python3 .github/scripts/report-sonar-gate.py testing-results/sonar/report-task.txt
 
   security:
     name: security (trivy + owasp + sbom)
