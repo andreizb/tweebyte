@@ -95,7 +95,7 @@ public class UserService {
 				// blanket UserException -> 500. Mirrors reactive Mono.zip, which
 				// propagates the original error unwrapped.
 				Throwable cause = ex.getCause();
-				return CompletableFuture.failedFuture(cause instanceof RuntimeException ? cause : new UserException(ex));
+				return CompletableFuture.failedFuture((cause instanceof RuntimeException) ? cause : new UserException(ex));
 			}
 			catch (InterruptedException ex) {
 				Thread.currentThread().interrupt();

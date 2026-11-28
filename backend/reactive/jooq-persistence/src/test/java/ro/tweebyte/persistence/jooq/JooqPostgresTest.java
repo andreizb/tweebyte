@@ -11,7 +11,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import io.r2dbc.pool.ConnectionPool;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,12 +54,7 @@ class JooqPostgresTest {
 
 	@Test
 	void appProfileRunsDomainWritesQueriesAndRollbacksThroughJooq() {
-		new ApplicationContextRunner()
-			.withConfiguration(AutoConfigurations.of(R2dbcAutoConfiguration.class, JooqR2dbcConfiguration.class))
-			.withInitializer(context -> context.getEnvironment().setActiveProfiles("jooq"))
-			.withPropertyValues("spring.r2dbc.url=r2dbc:" + JDBC_URL.substring("jdbc:".length()),
-					"spring.r2dbc.username=" + USER, "spring.r2dbc.password=" + PASSWORD)
-			.run(context -> {
+		application().run(context -> {
 				DatabaseClient client = context.getBean(DatabaseClient.class);
 				assertThat(client.getConnectionFactory()).isInstanceOf(JooqConnectionFactory.class);
 				var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
@@ -64,6 +62,50 @@ class JooqPostgresTest {
 				verifyTweetWrites(client, tx);
 				verifyInteractionWrites(client, tx);
 			});
+	}
+
+	@Test
+	void slowDemandAndCancelReturnTheConnectionAndPerReadReleasesBetweenQueries() throws InterruptedException {
+		application().run(context -> {
+			var client = context.getBean(DatabaseClient.class);
+			var pool = context.getBean(ConnectionPool.class);
+			var metrics = pool.getMetrics().orElseThrow();
+			var delivered = new AtomicInteger();
+			var duringSlowRead = new AtomicInteger();
+			var rows = client.sql("SELECT i FROM generate_series(1, 128) AS series(i)")
+				.filter(statement -> statement.fetchSize(1)).mapValue(Integer.class).all()
+				.doOnNext(ignored -> delivered.incrementAndGet());
+			StepVerifier.create(rows, 0).thenRequest(1).expectNext(1)
+				.expectNoEvent(Duration.ofMillis(150)).then(() -> {
+					assertThat(delivered.get()).isEqualTo(1);
+					duringSlowRead.set(metrics.acquiredSize());
+				}).thenCancel().verify(TIMEOUT);
+			awaitReleased(pool);
+			for (int row = 1; row <= 3; row++) {
+				assertThat(client.sql("SELECT CAST(:row AS integer)").bind("row", row).mapValue(Integer.class).one()
+					.block(TIMEOUT)).isEqualTo(row);
+				awaitReleased(pool);
+			}
+			System.out.printf("jOOQ slow-read probe: delivered=%d, acquiredAtPause=%d, acquiredAfterCancelAndPerRead=%d%n",
+					delivered.get(), duringSlowRead.get(), metrics.acquiredSize());
+		});
+	}
+
+	private static void awaitReleased(ConnectionPool pool) throws InterruptedException {
+		var metrics = pool.getMetrics().orElseThrow();
+		long deadline = System.nanoTime() + TIMEOUT.toNanos();
+		while (metrics.acquiredSize() != 0 && System.nanoTime() < deadline) {
+			Thread.sleep(20);
+		}
+		assertThat(metrics.acquiredSize()).isZero();
+	}
+
+	private static ApplicationContextRunner application() {
+		return new ApplicationContextRunner()
+			.withConfiguration(AutoConfigurations.of(R2dbcAutoConfiguration.class, JooqR2dbcConfiguration.class))
+			.withInitializer(context -> context.getEnvironment().setActiveProfiles("jooq"))
+			.withPropertyValues("spring.r2dbc.url=r2dbc:" + JDBC_URL.substring("jdbc:".length()),
+					"spring.r2dbc.username=" + USER, "spring.r2dbc.password=" + PASSWORD);
 	}
 
 	private static void verifyUserWrites(DatabaseClient client, TransactionalOperator tx) {
