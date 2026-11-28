@@ -332,6 +332,11 @@
             <dependencies>
                 <dependency>
                     <groupId>ro.tweebyte</groupId>
+                    <artifactId>sql-provider-spring</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>ro.tweebyte</groupId>
                     <artifactId>${tweebyte.service.artifact}</artifactId>
                     <version>${project.version}</version>
                 </dependency>

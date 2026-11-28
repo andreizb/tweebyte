@@ -12,6 +12,8 @@ import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.annotations.QuarkusMain;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
+import org.jboss.logging.Logger;
+import ro.tweebyte.persistence.spi.AsyncSqlProvider;
 
 /**
  * Optional Quarkus host for the existing Spring HTTP/business service. Quarkus starts
@@ -23,6 +25,7 @@ import jakarta.enterprise.event.Observes;
 @QuarkusMain(name = "tweebyte-spring-service")
 @ApplicationScoped
 public class QuarkusSpringServiceMain implements QuarkusApplication {
+    private static final Logger LOG = Logger.getLogger(QuarkusSpringServiceMain.class);
     private volatile Object springContext;
 
     public static void main(String... args) {
@@ -42,6 +45,12 @@ public class QuarkusSpringServiceMain implements QuarkusApplication {
                 .newInstance((Object) new Class<?>[] { applicationType });
         Method run = springApplicationType.getMethod("run", String[].class);
         this.springContext = run.invoke(springApplication, (Object) args);
+        Object provider = this.springContext.getClass().getMethod("getBean", Class.class)
+                .invoke(this.springContext, AsyncSqlProvider.class);
+        if (!(provider instanceof QuarkusPgPoolSqlProvider)) {
+            throw new IllegalStateException("The embedded service must use the Quarkus PostgreSQL provider");
+        }
+        LOG.info("The embedded service is using the Quarkus PostgreSQL provider");
         Quarkus.waitForExit();
         return 0;
     }
