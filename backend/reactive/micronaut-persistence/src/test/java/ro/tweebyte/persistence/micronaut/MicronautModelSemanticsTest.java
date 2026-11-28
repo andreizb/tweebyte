@@ -23,6 +23,7 @@ class MicronautModelSemanticsTest {
 		MicronautTweetRow equivalent = tweetRow(new UUID[] { firstMediaId, secondMediaId });
 		assertEquals(equivalent, row);
 		assertEquals(equivalent.hashCode(), row.hashCode());
+		assertEquals(equivalent.toString(), row.toString());
 
 		row.mediaIds()[0] = UUID.randomUUID();
 		assertEquals(equivalent, row);

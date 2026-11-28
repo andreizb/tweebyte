@@ -46,4 +46,10 @@ public record MicronautTweetRow(@Id UUID id,
 		int result = Objects.hash(this.id, this.userId, this.version, this.content, this.createdAt);
 		return 31 * result + Arrays.hashCode(this.mediaIds);
 	}
+
+	@Override
+	public String toString() {
+		return "MicronautTweetRow[id=" + this.id + ", version=" + this.version
+				+ ", mediaIds=" + Arrays.toString(this.mediaIds) + "]";
+	}
 }
