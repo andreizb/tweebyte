@@ -13,6 +13,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -44,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -165,6 +168,32 @@ class LikeServiceTests {
 		// A genuine tweet-like insert applies the +1 count delta.
 		verify(this.countCache).increment("like_count::" + this.tweetId);
 		assertThat(result).isNotNull();
+	}
+
+	@Test
+	void likeTweetDoesNotBlockTheCacheCompletionThread() throws Exception {
+		CompletableFuture<TweetDto> cachedTweet = new CompletableFuture<>();
+		AtomicReference<String> databaseThread = new AtomicReference<>();
+		AtomicReference<String> redisThread = new AtomicReference<>();
+		given(this.tweetService.getTweetSummary(this.tweetId)).willReturn(cachedTweet);
+		given(this.likeMapper.mapRequestToEntity(this.userId, this.tweetId, LikeEntity.LikeableType.TWEET))
+			.willReturn(new LikeEntity());
+		given(this.likeRepository.save(any(LikeEntity.class))).willAnswer(invocation -> {
+			databaseThread.set(Thread.currentThread().getName());
+			return invocation.getArgument(0);
+		});
+		willAnswer(invocation -> {
+			redisThread.set(Thread.currentThread().getName());
+			return null;
+		}).given(this.countCache).increment(anyString());
+		given(this.likeMapper.mapEntityToDto(any(LikeEntity.class))).willReturn(new LikeDto());
+
+		CompletableFuture<LikeDto> result = this.likeService.likeTweet(this.userId, this.tweetId);
+		Thread completion = Thread.ofPlatform().name("lettuce-event-loop-test").start(() -> cachedTweet.complete(new TweetDto()));
+		completion.join();
+		assertThat(result.get(5, TimeUnit.SECONDS)).isNotNull();
+		assertThat(databaseThread.get()).isNotNull().isNotEqualTo("lettuce-event-loop-test");
+		assertThat(redisThread.get()).isEqualTo(databaseThread.get());
 	}
 
 	@Test

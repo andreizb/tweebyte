@@ -11,9 +11,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +68,13 @@ class UserServiceTests {
 		// the cache TTL) so getUserSummaries produces production-shaped bytes.
 		ReflectionTestUtils.setField(this.userService, "objectMapper", new ObjectMapper().findAndRegisterModules());
 		ReflectionTestUtils.setField(this.userService, "cacheTtl", Duration.ofSeconds(60));
+		ReflectionTestUtils.setField(this.userService, "executorService", Executors.newSingleThreadExecutor());
+	}
+
+	@AfterEach
+	void tearDown() {
+		ExecutorService executor = (ExecutorService) ReflectionTestUtils.getField(this.userService, "executorService");
+		executor.shutdownNow();
 	}
 
 	@Test

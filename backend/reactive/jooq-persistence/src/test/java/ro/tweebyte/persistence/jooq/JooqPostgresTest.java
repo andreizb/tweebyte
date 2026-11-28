@@ -111,7 +111,9 @@ class JooqPostgresTest {
 	private static void verifyUserWrites(DatabaseClient client, TransactionalOperator tx) {
 		UUID id = UUID.randomUUID();
 		UUID aborted = UUID.randomUUID();
-		assertThat(createUser(client, id, "fixture-user").block(TIMEOUT)).isEqualTo(1L);
+		assertThat(userInsert(client, id, "fixture-user")
+			.filter(statement -> statement.returnGeneratedValues("\"id\""))
+			.mapValue(UUID.class).one().block(TIMEOUT)).isEqualTo(id);
 		assertThatThrownBy(() -> tx.transactional(createUser(client, aborted, "aborted")
 			.then(createUser(client, UUID.randomUUID(), "fixture-user"))).block(TIMEOUT))
 			.isInstanceOf(DuplicateKeyException.class);
@@ -124,11 +126,15 @@ class JooqPostgresTest {
 	}
 
 	private static Mono<Long> createUser(DatabaseClient client, UUID id, String name) {
+		return userInsert(client, id, name).fetch().rowsUpdated();
+	}
+
+	private static DatabaseClient.GenericExecuteSpec userInsert(DatabaseClient client, UUID id, String name) {
 		return client.sql("""
 				INSERT INTO fixture_users.users(id, user_name, email, biography, password, is_private, birth_date, created_at)
 				VALUES (:id, :name, :email, '', 'fixture', false, :birth, :created)
 				""").bind("id", id).bind("name", name).bind("email", name + "@example.invalid")
-			.bind("birth", LocalDate.of(1990, 1, 1)).bind("created", NOW).fetch().rowsUpdated();
+			.bind("birth", LocalDate.of(1990, 1, 1)).bind("created", NOW);
 	}
 
 	private static void verifyTweetWrites(DatabaseClient client, TransactionalOperator tx) {

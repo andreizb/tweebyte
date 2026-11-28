@@ -155,6 +155,42 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  postgres-reference-fixtures:
+    name: Public PostgreSQL reference fixtures
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify native clients on real PostgreSQL
+        run: |
+          export MAVEN_USER_HOME="$HOME/.m2"
+          testing/rouse-consumer/native-quarkus/run.sh
+          testing/rouse-consumer/native-micronaut/run-native.sh
+          for provider in reference-jdbc native-jpa-criteria native-hibernate-stage native-hibernate-mutiny native-jooq-r2dbc native-hr-stage native-hr-mutiny; do
+            testing/rouse-consumer/run-contract.sh "$provider"
+          done
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reference
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
   frontend:
     name: frontend (lint/test/build)
     runs-on: ubuntu-latest
@@ -297,7 +333,7 @@ jobs:
   security:
     name: security (trivy + owasp + sbom)
     runs-on: ubuntu-latest
-    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres]
+    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, postgres-reference-fixtures]
     permissions:
       contents: read
       security-events: write

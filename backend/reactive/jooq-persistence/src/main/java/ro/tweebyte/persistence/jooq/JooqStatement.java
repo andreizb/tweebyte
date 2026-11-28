@@ -81,10 +81,20 @@ final class JooqStatement implements Statement {
 	@Override
 	public Statement returnGeneratedValues(String... columns) {
 		this.returning = " RETURNING " + (columns.length == 0 ? "*" : Arrays.stream(columns)
+			.map(JooqStatement::unquoteIdentifier)
 			.map(DSL::name)
 			.map(this.dsl::render)
 			.collect(Collectors.joining(", ")));
 		return this;
+	}
+
+	private static String unquoteIdentifier(String column) {
+		// Spring Data passes rendered PostgreSQL identifiers (for example, "id").
+		// Let jOOQ apply dialect quoting once for both rendered and plain names.
+		if (column.length() >= 2 && column.startsWith("\"") && column.endsWith("\"")) {
+			return column.substring(1, column.length() - 1).replace("\"\"", "\"");
+		}
+		return column;
 	}
 
 	@Override

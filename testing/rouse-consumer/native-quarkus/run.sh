@@ -16,10 +16,8 @@ if [[ ! -x "$wrapper" ]]; then
   exit 2
 fi
 
-export JAVA_HOME="${JAVA_HOME:-/tmp/tweebyte-tools/jdk25}"
-export PATH="$JAVA_HOME/bin:$PATH"
-if [[ ! -x "$JAVA_HOME/bin/java" ]]; then
-  echo "ERROR: Java 25 runtime is unavailable at $JAVA_HOME." >&2
+if ! command -v java >/dev/null 2>&1 && [[ ! -x "${JAVA_HOME:-}/bin/java" ]]; then
+  echo 'ERROR: Set JAVA_HOME to a Java 25 JDK.' >&2
   exit 2
 fi
 
@@ -58,17 +56,14 @@ fi
 export ROUSE_PG_REACTIVE_URL="postgresql://127.0.0.1:${port}/rouse_fixture"
 export ROUSE_PG_USER=postgres
 export ROUSE_PG_PASSWORD=rouse-fixture
-maven_repo="$repo_root/testing-results/campaign/cache/maven/repository"
-settings="${MAVEN_SETTINGS:-/tmp/tweebyte-tools/maven-settings.xml}"
-mkdir -p "$maven_repo"
-export MAVEN_USER_HOME="$repo_root/testing-results/campaign/cache/maven"
-export MAVEN_SETTINGS="$settings"
-export MAVEN_REPO_LOCAL="$maven_repo"
-export JAVA_TRUSTSTORE="${JAVA_TRUSTSTORE:-/etc/ssl/certs/java/cacerts}"
-export MAVEN_OPTS="${MAVEN_OPTS:-} -Djavax.net.ssl.trustStore=$JAVA_TRUSTSTORE -Dmaven.settings=$settings -Dmaven.repo.local=$maven_repo"
-
-"$wrapper" -B -ntp \
-  -s "$settings" \
-  -Dmaven.settings="$settings" \
-  -Dmaven.repo.local="$maven_repo" \
-  -f "$module/pom.xml" verify
+args=(-B -ntp -f "$module/pom.xml")
+if [[ -n "${MAVEN_SETTINGS:-}" ]]; then
+  args+=(-s "$MAVEN_SETTINGS" "-Dmaven.settings=$MAVEN_SETTINGS")
+fi
+if [[ -n "${MAVEN_REPO_LOCAL:-}" ]]; then
+  args+=("-Dmaven.repo.local=$MAVEN_REPO_LOCAL")
+fi
+if [[ -n "${JAVA_TRUSTSTORE:-}" ]]; then
+  args+=("-Djavax.net.ssl.trustStore=$JAVA_TRUSTSTORE")
+fi
+"$wrapper" "${args[@]}" verify

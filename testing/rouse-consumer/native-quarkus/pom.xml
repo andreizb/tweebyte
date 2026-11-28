@@ -76,9 +76,6 @@
                 <configuration>
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
-                        <maven.settings>${env.MAVEN_SETTINGS}</maven.settings>
-                        <maven.repo.local>${env.MAVEN_REPO_LOCAL}</maven.repo.local>
-                        <javax.net.ssl.trustStore>${env.JAVA_TRUSTSTORE}</javax.net.ssl.trustStore>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

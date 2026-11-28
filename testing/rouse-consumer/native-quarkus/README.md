@@ -14,7 +14,7 @@ and author/created ordering. The runner starts its own PostgreSQL 16.4 container
 ./testing/rouse-consumer/native-quarkus/run.sh
 ```
 
-The runner uses `JAVA_HOME=/tmp/tweebyte-tools/jdk25`, the repository Maven
-wrapper, the configured Maven proxy/truststore, and the campaign Maven cache.
-The JUnit `@QuarkusTest` launches the actual REST application in the JVM; no
-mock PgPool or substitute adapter is used.
+Run with a JDK 25 and access to Maven repositories and the PostgreSQL container
+image. The runner uses the repository Maven wrapper. For a custom environment,
+set `MAVEN_SETTINGS`, `MAVEN_REPO_LOCAL`, or `JAVA_TRUSTSTORE` as needed. JUnit
+`@QuarkusTest` launches the REST application in the JVM with the real PgPool.

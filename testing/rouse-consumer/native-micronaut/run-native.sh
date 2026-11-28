@@ -26,7 +26,7 @@ trap cleanup EXIT INT TERM
 # The Postgres entrypoint reads init scripts as the unprivileged postgres user.
 chmod 644 "$module_dir/src/main/resources/schema.sql"
 
-docker run --detach --name "$container" \
+docker run --detach --rm --name "$container" \
   --publish "127.0.0.1:${port}:5432" \
   --env POSTGRES_PASSWORD=rouse-fixture \
   --env POSTGRES_DB=rouse_fixture \
