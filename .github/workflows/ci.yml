@@ -151,6 +151,9 @@ jobs:
       - name: Run shared Cucumber contract against ${{ matrix.profile }}
         run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml verify -P${{ matrix.profile }}
 
+      - name: Stop the functional-equivalence infrastructure
+        run: ./run.sh runtime down infra functional-equivalence
+
       - name: Install PostgreSQL client for the existing workload seeder
         run: |
           sudo apt-get update
