@@ -79,6 +79,24 @@ p95 29.89 ms, p99 44.84 ms, and zero errors. Across both windows all 272
 requests succeeded. This smoke verifies execution and scrape readiness. The
 single short cell provides no comparative performance evidence.
 
+The production-profile jOOQ tweet service also ran against the fixture data.
+Over mTLS, `/actuator/prometheus` returned 401 without Basic Auth and 200 with
+it. The tweet route returned 200. A local OTLP receiver on a distinct port
+received a nonempty protobuf request containing the service and route, using
+the configured `OTLP_TRACES_ENDPOINT` value.
+
+### Public Quarkus Native Image
+
+The first Cloud Native Image started and reached PostgreSQL, then returned 500
+on the first create response. The native Jackson mapper reported missing
+reflection metadata for the response DTO. Explicitly registering the post and
+error responses corrected serialization. The rebuilt public Quarkus 3.40.1.2
+fixture passed HTTP bootstrap, ownership, CRUD, filtered query, and rollback
+against PostgreSQL 16.4. The four JVM fixture tests also passed. The native
+build used [GraalVM CE 25.6.5.1](https://github.com/graalvm/graalvm-ce-builds/releases/tag/graal-25.6.5.1).
+The [fixture runner](rouse-consumer/native-quarkus/README.md) provides the
+reproducible `--native` entry point.
+
 ### Native jOOQ slow read
 
 `./backend/reactive/jooq-persistence/run-slow-read-check.sh` passed both

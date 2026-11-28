@@ -1,5 +1,6 @@
 package ro.tweebyte.qualification.quarkus;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.smallrye.mutiny.Uni;
 import io.vertx.pgclient.PgException;
 import jakarta.inject.Inject;
@@ -106,6 +107,7 @@ public class PostResource {
     public record RollbackRequest(String author, String body, String firstKey, String existingKey) {
     }
 
+    @RegisterForReflection
     public record ErrorResponse(String error) {
     }
 }
