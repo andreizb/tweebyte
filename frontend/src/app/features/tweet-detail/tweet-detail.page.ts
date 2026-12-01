@@ -90,7 +90,7 @@ const MIN_REPLY = 1;
               aria-describedby="reply-hint"
             ></textarea>
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <p id="reply-hint" class="text-xs text-muted-foreground">At least {{ minReply }} characters</p>
+              <p id="reply-hint" class="text-xs text-muted-foreground">Enter a reply to post.</p>
               <button tbButton variant="brand" size="md" [loading]="posting()" [disabled]="!canReply()" (click)="postReply()">
                 Reply
               </button>
@@ -155,7 +155,6 @@ export class TweetDetailPage {
 
   replyText = '';
   readonly replyLen = signal(0);
-  readonly minReply = MIN_REPLY;
 
   readonly myHandle = computed(() => this.session.username() ?? 'you');
   readonly canReply = computed(() => this.replyLen() >= MIN_REPLY && !this.posting());
