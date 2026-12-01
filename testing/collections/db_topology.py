@@ -37,8 +37,13 @@ def member_files(case, name):
         "REPLICA_CPUS":per["cpus"], "REPLICA_MEMORY_MIB":per["memoryMiB"],
     }
     compose = ["docker","compose","--project-directory",".","-p",
-               f"twcoll-{case['engine']}-{case['policy']}-{len(case['members'])}-{name}",
+               f"twcoll-{case['engine']}-{case['stack']}-{case['policy']}-{len(case['members'])}-{name}",
                "-f","deployment/collections/portable.yml"]
+    if case["stack"] in ("jpa","loom"):
+        settings["COLLECTION_THREADS"] = "virtual" if case["stack"] == "loom" else "platform"
+        settings["COLLECTION_PLATFORM_THREADS"] = per["writerPool"]
+        settings["COLLECTION_UUID_TYPE"] = "BINARY" if case["engine"] in ("mysql","mariadb","oracle") else "UUID"
+        compose += ["-f","deployment/collections/portable-jpa.yml"]
     if case["policy"] == "read":
         settings["COLLECTION_READER_POOL"] = per["readerPool"]
         compose += ["-f","deployment/collections/portable-reader.yml"]
@@ -64,11 +69,12 @@ def prepare(args):
     args.out.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=args.out.parent) as temp:
         cases = Path(temp)/"cases"
-        for policy in POLICIES:
+        policies = POLICIES if args.stack == "quarkus-orm" else ("single","passive")
+        for policy in policies:
             for count in (1,2):
                 directory = cases/f"{policy}-{count}"
                 directory.mkdir(parents=True)
-                case = {"format":1, "source":source, "engine":args.engine, "stack":"quarkus-orm",
+                case = {"format":1, "source":source, "engine":args.engine, "stack":args.stack,
                         "listen":args.listen, "policy":policy, "total":totals,
                         "perReplica":budget(totals,count,policy=="read"),
                         "members":{f"r{i+1}":addr for i,addr in enumerate(args.backend[:count])}}
@@ -82,6 +88,7 @@ def prepare(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine",choices=TYPES,required=True)
+    parser.add_argument("--stack",choices=("quarkus-orm","jpa","loom"),default="quarkus-orm")
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--listen",type=address,required=True)
     parser.add_argument("--backend",type=address,nargs=2,required=True)

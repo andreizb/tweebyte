@@ -43,6 +43,8 @@ def roles(case):
             if status != 200:
                 raise ValueError(f"{member} database role probe failed: HTTP {status}")
             verify_role(case["engine"],preference or default,row)
+            if case["stack"] in ("jpa","loom") and row.get("virtualThread") is not (case["stack"]=="loom"):
+                raise ValueError(f"{member} ran on the wrong kind of JDBC worker thread")
             result[member][preference or "default"] = row
     return result
 
