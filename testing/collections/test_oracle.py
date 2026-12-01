@@ -1,10 +1,13 @@
+import json
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
-from target import generator_usage
+from target import Platform, generator_usage
 from oracle import detail, shelf, tree, uid
 
 
@@ -13,6 +16,36 @@ class FixtureModel(unittest.TestCase):
         for name in ("target.py", "smoke.py", "paired.py", "node.py"):
             cmd = [sys.executable, str(Path(__file__).with_name(name)), "--help"]
             subprocess.run(cmd, check=True, capture_output=True, text=True)
+
+    def test_receipt_requires_the_measured_containers_and_settings(self):
+        with TemporaryDirectory() as folder:
+            target = Platform(SimpleNamespace(project="proof"))
+            target.area = Path(folder)
+            target.settings = {"source":"commit-a","stack":"spring","pool":16}
+            target.commit = Mock(return_value="commit-a")
+            target.running_services = Mock(return_value={"api":{"container":"one","image":"sha256:abc"}})
+            ready = {"source":"commit-a","settings":target.settings,"services":target.running_services()}
+            (target.area/"ready.json").write_text(json.dumps(ready))
+            self.assertEqual({"api":"sha256:abc"}, target.verified_images())
+            target.settings = {**target.settings,"pool":8}
+            with self.assertRaises(ValueError):
+                target.verified_images()
+            target.settings["pool"] = 16
+            target.running_services.return_value = {"api":{"container":"two","image":"sha256:abc"}}
+            with self.assertRaises(ValueError):
+                target.verified_images()
+
+    def test_write_reset_waits_for_both_cache_layers(self):
+        target = Platform(SimpleNamespace(project="proof"))
+        target.settings = {"l2":True,"cache":"local","ttl":250}
+        target.psql = Mock()
+        with patch("target.time.sleep") as wait:
+            target.reset_writes()
+            target.psql.assert_called_once()
+            wait.assert_called_once_with(0.5)
+            target.settings = {"cache":"pass"}
+            target.reset_writes()
+            wait.assert_called_once()
 
     def test_generator_quota_and_cpuset(self):
         with TemporaryDirectory() as folder:

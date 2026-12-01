@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { SessionStore } from '../../core/state/session.store';
 import { TweetApiService } from '../../core/api/services/tweet.service';
@@ -11,7 +11,12 @@ const child = { id: 'c', ownerId: 'u', parentId: 'r', title: 'Later', revision: 
 const row = { shelf: root, cards: [{ id: 'p', content: 'Example post' }] };
 async function setup(owner: string | null = 'u') {
   const http = {
-    get: vi.fn((url: string) => url.endsWith('/c/tree') ? of([{ shelf: child, cards: [] }]) : of([row])),
+    get: vi.fn((url: string) => {
+      if (url.endsWith('/owners/u/shelves')) return of([root]);
+      if (url.endsWith('/shelves/r')) return of({ ...root, revision: 5 });
+      if (url.endsWith('/c/tree')) return of([{ shelf: child, cards: [] }]);
+      return of([row]);
+    }),
     post: vi.fn(() => of(child)),
     put: vi.fn(() => of(root))
   };
@@ -41,6 +46,22 @@ describe('reading shelves', () => {
     expect(page.offset()).toBe(12);
     page.turn(-1);
     await waitFor(() => expect(page.offset()).toBe(0));
+  });
+
+  it('switches between header and preview pages and reads the latest revision before a quick rename', async () => {
+    const { page, http } = await setup();
+    expect(screen.getByRole('link', { name: 'Example post' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Post previews' }));
+    await waitFor(() => expect(page.previews()).toBe(false));
+    expect(http.get).toHaveBeenCalledWith('/tweet-service/collections/owners/u/shelves', { params: { offset: 0, limit: 12 } });
+    expect(screen.queryByRole('link', { name: 'Example post' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Reading' }));
+    await waitFor(() => expect(page.selected()?.revision).toBe(5));
+    expect(http.get).toHaveBeenCalledWith('/tweet-service/collections/shelves/r');
+    page.newTitle = 'Revised';
+    page.rename();
+    await waitFor(() => expect(http.put).toHaveBeenCalledWith('/tweet-service/collections/owners/u/shelves/r',
+      { title: 'Revised', revision: 5 }));
   });
 
   it('submits a root and nested shelf, ordered bookmarks and an expected revision', async () => {

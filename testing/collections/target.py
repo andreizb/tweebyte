@@ -147,6 +147,12 @@ class Platform:
     def seed(self, preset, writers):
         self.psql((TOOLS/"seed.sql").read_text(), preset=preset, owners=PRESETS[preset], writers=writers)
 
+    def reset_writes(self):
+        self.psql((TOOLS/"reset-writes.sql").read_text())
+        layers = int(self.settings.get("l2", False)) + int(self.settings.get("cache") in ("local", "redis"))
+        if layers:
+            time.sleep(layers * self.settings["ttl"] / 1000)
+
     def dataset(self):
         value = self.psql("select row_to_json(d) from collection_fixture.dataset d;")
         return json.loads(value) if value else None
@@ -162,28 +168,29 @@ class Platform:
             raise ValueError("The existing fixture has a different dataset. Use reset to replace its synthetic rows.")
         self.compose("up","-d","--build","--remove-orphans",self.endpoint())
         self.wait_api()
-        identity = {"source":self.commit(),"stack":self.settings["stack"],"images":self.image_ids()}
+        identity = {"source":self.commit(),"settings":self.settings,"services":self.running_services()}
         temp = self.area/"ready.tmp"
         temp.write_text(json.dumps(identity))
         temp.replace(self.area/"ready.json")
         print(self.url())
 
-    def image_ids(self):
-        images = {}
+    def running_services(self):
+        services = {}
         for service in dict.fromkeys(("api","db","proxy","redis","vault",self.endpoint())):
             container = self.compose("ps","-q",service,capture=True)
             if not container:
                 raise ValueError("Container missing from the running fixture: "+service)
-            images[service] = run(["docker","inspect","--format","{{.Image}}",container],capture=True)
-        return images
+            image = run(["docker","inspect","--format","{{.Image}}",container],capture=True)
+            services[service] = {"container":container,"image":image}
+        return services
 
     def verified_images(self):
         ready = json.loads((self.area/"ready.json").read_text())
-        images = self.image_ids()
-        if (ready["images"] != images or ready["source"] != self.commit()
-                or ready["source"] != self.settings.get("source") or ready["stack"] != self.settings["stack"]):
-            raise ValueError("The running images or source changed; run up at the intended commit")
-        return images
+        services = self.running_services()
+        if (ready.get("services") != services or ready.get("settings") != self.settings
+                or ready.get("source") != self.commit() or ready["source"] != self.settings.get("source")):
+            raise ValueError("The running containers, configuration or source changed; run up at the intended commit")
+        return {name:service["image"] for name,service in services.items()}
 
     def smoke(self):
         self.verified_images()
@@ -296,10 +303,10 @@ class Platform:
                 out = directory / str(i)
                 out.mkdir()
                 if a.workload in ("bookmark","edit"):
-                    self.psql((TOOLS/"reset-writes.sql").read_text())
+                    self.reset_writes()
                 self.workload(out,"warmup",a.warmup,data)
                 if a.workload in ("bookmark","edit"):
-                    self.psql((TOOLS/"reset-writes.sql").read_text())
+                    self.reset_writes()
                 begin = self.snapshot()
                 self.workload(out,"measure",a.seconds,data)
                 end = self.snapshot()
@@ -393,6 +400,10 @@ def main():
         p.error("max-generator-cpu must be in (0, 1]")
     if a.action == "up" and not 0 <= a.port <= 65535:
         p.error("port must be 0 through 65535")
+    if a.action == "up" and a.cache in ("local","redis") and a.ttl > 60000:
+        p.error("the response cache supports TTL up to 60000 milliseconds")
+    if a.action == "trial" and (a.batch > 64 or a.page_size > 64 or a.width > 5):
+        p.error("the API supports batches and pages up to 64 and tree width up to 5")
     os.umask(0o077)
     target=Platform(a)
     target.area.mkdir(parents=True,exist_ok=True)

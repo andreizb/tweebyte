@@ -63,7 +63,7 @@ def main():
         case=row["workload"]
         try:
             subprocess.run(cmd+["up","--stack",row["stack"],"--preset",args.preset,"--writers",str(args.writers),
-                               "--pool",str(args.pool),"--latency",str(args.latency),"--java",args.java],
+                               "--pool",str(args.pool),"--latency",str(args.latency),"--java="+args.java],
                            cwd=ROOT,check=True)
             result=subprocess.run(cmd+["trial","--workload",case,"--mode",args.mode,"--level",str(args.level),
                                       "--warmup",str(args.warmup),"--seconds",str(args.seconds),"--repeats","1"],

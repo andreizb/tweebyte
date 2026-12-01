@@ -14,6 +14,8 @@ Open `http://127.0.0.1:8180`, register or sign in, publish a post, then open its
 
 The launcher creates credentials and a local CA under the ignored `testing-results/collections-ui` directory, uses a dedicated Compose project and publishes the frontend on loopback. Use `--port` to change the browser port. The UI supports `async`, `loom`, `reactive`, `jooq`, `micronaut`, `hibernate-stage`, `hibernate-mutiny` and `quarkus`. Stop the stack with `python3 deployment/collections/ui.py down`. Accounts and posts persist in its named volumes.
 
+The **Post previews** toggle switches between names-only pages and pages with saved-post links. Choosing **Rename** beside a collection fetches its latest revision. Opening its title loads the nested collections and their saved posts.
+
 To populate a disposable UI account, register through the application and copy the UUID from the link to your profile. The sample populates four readers including that account, 1,024 posts, twelve accepted follows, 28 collections and 84 bookmarks. Refresh the feed or open Collections. Each service commits its own deterministic rows. Repeating the command after an interruption finishes the same dataset. The other generated profiles have no sign-in credentials.
 
 ```sh
@@ -63,8 +65,8 @@ Reset targets the named fixture, checks the ownership token set at volume initia
 
 | Workload | User operation | Verification |
 |---|---|---|
-| `lookup` | Open collection information | Exact header, key, owner and revision |
-| `page` | Page through a profile's collection headers | Ordered values and page boundaries |
+| `lookup` | Choose Rename beside a collection to load its current title and revision | Exact header, key, owner and revision |
+| `page` | Turn off post previews and page through collection names | Ordered values and page boundaries |
 | `catalog` | Browse collections with saved-post previews | Complete parent page, ordered post IDs and text, empty collections |
 | `tree` | Open nested collections | Bounded traversal order, parent links and bookmarks at each level |
 | `bookmark` | Save a selected batch to one collection | Atomic ordered rows, revision and total acknowledged commits checked in PostgreSQL |

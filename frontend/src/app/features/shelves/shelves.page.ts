@@ -30,10 +30,21 @@ interface ShelfDetail { shelf: Shelf; cards: { id: string; content: string }[]; 
         </div>
       </form>
       <section class="surface space-y-3 p-4" aria-label="Your collections">
+        <button type="button" [attr.aria-pressed]="previews()" (click)="togglePreviews()">Post previews</button>
         @for (item of shelves(); track item.shelf.id) {
-          <button type="button" class="block text-left" (click)="open(item.shelf.id)">
-            <strong>{{ item.shelf.title }}</strong> · {{ item.cards.length }} saved
-          </button>
+          <div class="border-t py-2">
+            <div class="flex items-center justify-between gap-3">
+              <button type="button" class="text-left" (click)="open(item.shelf.id)">
+                <strong>{{ item.shelf.title }}</strong>@if (previews()) { · {{ item.cards.length }} saved }
+              </button>
+              <button type="button" (click)="editTitle(item.shelf.id)" [attr.aria-label]="'Rename ' + item.shelf.title">Rename</button>
+            </div>
+            @if (previews()) {
+              @for (card of item.cards.slice(0, 3); track card.id) {
+                <a class="block py-1 underline" [routerLink]="['/tweet', card.id]">{{ card.content }}</a>
+              }
+            }
+          </div>
         } @empty { <p>No collections on this page.</p> }
         <div class="flex gap-4">
           <button type="button" [disabled]="offset() === 0" (click)="turn(-1)">Previous</button>
@@ -83,6 +94,7 @@ export class ShelvesPage implements OnInit {
   readonly incoming = inject(ActivatedRoute).snapshot.queryParamMap.get('save');
   readonly pageSize = 12;
   readonly offset = signal(0);
+  readonly previews = signal(true);
   readonly shelves = signal<ShelfDetail[]>([]);
   readonly tree = signal<ShelfDetail[]>([]);
   readonly selected = signal<Shelf | null>(null);
@@ -125,9 +137,26 @@ export class ShelvesPage implements OnInit {
     } finally { this.busy.set(false); }
   }
 
-  private async list(): Promise<void> {
-    const params = { offset: this.offset(), limit: this.pageSize };
-    this.shelves.set(await firstValueFrom(this.http.get<ShelfDetail[]>(this.ownerPath + '/catalog', { params })));
+  private async list(previews = this.previews(), offset = this.offset()): Promise<void> {
+    const params = { offset, limit: this.pageSize };
+    const rows = previews
+      ? await firstValueFrom(this.http.get<ShelfDetail[]>(this.ownerPath + '/catalog', { params }))
+      : (await firstValueFrom(this.http.get<Shelf[]>(this.ownerPath + '/shelves', { params })))
+        .map(shelf => ({ shelf, cards: [] }));
+    this.shelves.set(rows);
+    this.previews.set(previews);
+    this.offset.set(offset);
+  }
+
+  togglePreviews(): void { void this.run(() => this.list(!this.previews())); }
+
+  editTitle(id: string): void {
+    void this.run(async () => {
+      const latest = await firstValueFrom(this.http.get<Shelf>(this.base + '/shelves/' + id));
+      this.selected.set(latest);
+      this.newTitle = latest.title;
+      this.tree.set([]);
+    });
   }
 
   private async inspect(id: string): Promise<void> {
@@ -140,7 +169,7 @@ export class ShelvesPage implements OnInit {
   open(id: string): void { void this.run(() => this.inspect(id)); }
 
   turn(step: number): void {
-    void this.run(async () => { this.offset.update(n => Math.max(0, n + step * this.pageSize)); await this.list(); });
+    void this.run(() => this.list(this.previews(), Math.max(0, this.offset() + step * this.pageSize)));
   }
 
   create(nested: boolean): void {
