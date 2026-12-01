@@ -49,7 +49,7 @@ class StorageEndpoint {
             };
             try (ResultSet row = query.executeQuery(sql)) {
                 if (!row.next()) throw new IllegalStateException("Missing database role");
-                return new Evidence(engine,"primary",row.getString(1),db.getMetaData().getDatabaseProductVersion(),
+                return new Evidence(engine,ReadPreference.active(),row.getString(1),db.getMetaData().getDatabaseProductVersion(),
                         Thread.currentThread().isVirtual(),db.getTransactionIsolation());
             }
         } catch (SQLException ex) {

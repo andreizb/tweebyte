@@ -25,6 +25,7 @@ class ReactiveStorageEndpoint {
             case "oracle" -> "SELECT d.database_role,v.banner FROM v$database d CROSS JOIN v$version v WHERE v.banner LIKE 'Oracle Database%'";
             default -> throw new IllegalArgumentException("Unknown engine");
         };
-        return db.rows(sql,r -> new Evidence(family,"primary",r.get(0,String.class),r.get(1,String.class))).single();
+        return Mono.deferContextual(ctx -> db.rows(sql,r -> new Evidence(family,ctx.getOrDefault(ReactivePools.ROUTE,"primary"),
+                r.get(0,String.class),r.get(1,String.class))).single());
     }
 }

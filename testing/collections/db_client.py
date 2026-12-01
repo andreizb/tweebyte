@@ -13,7 +13,7 @@ from portable import TYPES, uuid_literal
 from target import positive
 
 
-def command(engine):
+def command(engine, *, headings=False):
     if engine == "postgresql":
         if not os.environ.get("PGSERVICE") and not os.environ.get("PGDATABASE"):
             raise ValueError("set PGSERVICE or PGDATABASE for the dedicated database")
@@ -23,7 +23,8 @@ def command(engine):
         database = os.environ["COLLECTION_DATABASE"]
         if not re.fullmatch(r"[a-zA-Z0-9_]+",database):
             raise ValueError("use a simple fixture database identifier")
-        return [engine, "--defaults-extra-file="+settings,"--batch","--skip-column-names","--raw",database], ""
+        flags = [] if headings else ["--skip-column-names"]
+        return [engine, "--defaults-extra-file="+settings,"--batch",*flags,"--raw",database], ""
     if engine == "sqlserver":
         return ["sqlcmd","-S",os.environ["SQLCMDSERVER"],"-d",os.environ["SQLCMDDBNAME"],
                 "-b","-h","-1","-W"], "SET NOCOUNT ON;\n"
@@ -34,15 +35,15 @@ def command(engine):
             "WHENEVER SQLERROR EXIT FAILURE ROLLBACK\nSET HEADING OFF FEEDBACK OFF PAGESIZE 0 VERIFY OFF\n")
 
 
-def execute(engine, sql, expected=None):
-    cmd, prefix = command(engine)
+def execute(engine, sql, expected=None, *, headings=False):
+    cmd, prefix = command(engine,headings=headings)
     tail = "\nEXIT SUCCESS\n" if engine == "oracle" else "\n"
     completed = subprocess.run(cmd,input=prefix+sql+tail,text=True,stdout=subprocess.PIPE,check=True)
     if expected is not None:
         lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
         if lines != [str(expected)]:
             raise ValueError(f"{engine} SQL assertion failed; expected {expected}, received {lines!r}")
-    return completed.stdout.strip()
+    return completed.stdout.rstrip("\r\n")
 
 
 def scalar(engine, condition):

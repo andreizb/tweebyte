@@ -41,13 +41,18 @@ def snapshot(engine, side):
         position = "@@global.gtid_binlog_pos,@@global.gtid_slave_pos" if engine=="mariadb" else "@@global.server_uuid,@@global.gtid_executed"
         evidence["server"] = execute(engine,f"SELECT version(),@@global.server_id,@@global.read_only,{position};")
         if side=="standby":
-            raw=execute(engine,"SHOW REPLICA STATUS\\G\n")
+            report = execute(engine,"SHOW REPLICA STATUS;",headings=True).splitlines()
+            if len(report)!=2:
+                raise ValueError(f"{engine} needs exactly one configured replication channel")
+            fields = dict(zip(report[0].split("\t"),report[1].split("\t"),strict=True))
             allowed={"Source_UUID","Source_Server_Id","Master_Server_Id","Replica_IO_Running","Replica_SQL_Running",
                      "Slave_IO_Running","Slave_SQL_Running","Seconds_Behind_Source","Seconds_Behind_Master",
                      "Read_Source_Log_Pos","Exec_Source_Log_Pos","Read_Master_Log_Pos","Exec_Master_Log_Pos",
                      "Retrieved_Gtid_Set","Executed_Gtid_Set","Gtid_IO_Pos","Last_IO_Errno","Last_SQL_Errno"}
-            evidence["replication"]={key.strip():v.strip() for line in raw.splitlines() if ":" in line
-                                     for key,v in [line.split(":",1)] if key.strip() in allowed}
+            evidence["replication"] = {key:value for key,value in fields.items() if key in allowed}
+            prefix = "Slave" if engine=="mariadb" else "Replica"
+            if any(fields.get(prefix+"_"+thread+"_Running")!="Yes" for thread in ("IO","SQL")):
+                raise ValueError(f"{engine} replica I/O and SQL threads must both be running")
         else:
             evidence["replication"]=execute(engine,"SHOW BINLOG STATUS;" if engine=="mariadb" else "SHOW BINARY LOG STATUS;")
     elif engine=="sqlserver":
