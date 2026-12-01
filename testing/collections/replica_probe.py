@@ -10,10 +10,12 @@ from uuid import uuid4
 from oracle import shelf
 
 
-def exchange(address, method, path, body=None):
+def exchange(address, method, path, body=None, preference=None):
     data = json.dumps(body).encode() if body is not None else None
-    request = Request("http://"+address+"/collections"+path,data=data,method=method,
-                      headers={"Accept":"application/json","Content-Type":"application/json"})
+    headers = {"Accept":"application/json","Content-Type":"application/json"}
+    if preference is not None:
+        headers["X-Tweebyte-Read-Preference"] = preference
+    request = Request("http://"+address+"/collections"+path,data=data,method=method,headers=headers)
     try:
         response = urlopen(request,timeout=10)
     except HTTPError as error:

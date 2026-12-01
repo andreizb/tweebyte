@@ -33,7 +33,7 @@ public class StorageRoutes {
         };
     }
 
-    public record Evidence(String engine, String route, String serverRole) {}
+    public record Evidence(String engine, String route, String serverRole, String serverVersion) {}
 
     Uni<Evidence> probe(String preference) {
         if (!probeEnabled) throw new NotFoundException();
@@ -47,7 +47,15 @@ public class StorageRoutes {
             case "oracle" -> "select database_role from v$database";
             default -> throw new IllegalStateException("Unsupported evidence query");
         };
-        return forRead(route).withSession(s -> s.createNativeQuery(sql, String.class).getSingleResult())
-                .map(role -> new Evidence(engine, route, role));
+        String versionSql = switch (engine) {
+            case "postgresql" -> "select version()";
+            case "mysql", "mariadb" -> "select version()";
+            case "mssql" -> "select cast(serverproperty('ProductVersion') as varchar(100))";
+            case "oracle" -> "select banner from v$version where banner like 'Oracle Database%'";
+            default -> throw new IllegalStateException("Unsupported server version query");
+        };
+        return forRead(route).withSession(s -> s.createNativeQuery(sql, String.class).getSingleResult()
+                .flatMap(role -> s.createNativeQuery(versionSql, String.class).getSingleResult()
+                        .map(version -> new Evidence(engine, route, role, version))));
     }
 }

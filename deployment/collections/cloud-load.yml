@@ -23,6 +23,7 @@ services:
       WINDOW_LABEL: ${WINDOW_LABEL:-measure}
       REPLICA_IDS: ${REPLICA_IDS:-}
       REPLICA_WINDOW: ${REPLICA_WINDOW:-}
+      STANDBY_READ_PERCENT: ${STANDBY_READ_PERCENT:-}
     volumes:
       - ./testing/collections:/scripts:ro
       - ${RUN_DIR:?}:/out

@@ -18,6 +18,10 @@ if ((replicaIds.length > 0) !== (replicaWindow !== '') || new Set(replicaIds).si
     (replicaWindow && !/^[a-zA-Z0-9_-]{1,64}$/.test(replicaWindow))) {
   throw new Error('Supply distinct REPLICA_IDS and a unique REPLICA_WINDOW together');
 }
+const standbyPercent = __ENV.STANDBY_READ_PERCENT === undefined || __ENV.STANDBY_READ_PERCENT === ''
+  ? null : Number(__ENV.STANDBY_READ_PERCENT);
+if (standbyPercent !== null && (!Number.isInteger(standbyPercent) || standbyPercent < 0 || standbyPercent > 100))
+  throw new Error('STANDBY_READ_PERCENT must be an integer from 0 to 100');
 const depth = Number(__ENV.TREE_DEPTH || 2);
 const width = Number(__ENV.TREE_WIDTH || 2);
 const batchSize = Number(__ENV.BATCH_SIZE || 4);
@@ -29,6 +33,13 @@ if (!operations.includes(workload) || !['open','closed'].includes(mode) ||
     !Number.isInteger(depth) || depth < 0 || depth > 3 || width > 5 || batchSize > 64 || pageSize > 64)
   throw new Error('Invalid workload settings');
 
+// Assign standby reads by their rank among eligible reads, independently of the read/write mix.
+const readRanks = [];
+let eligible = 0;
+for (let n=0;n<100;n++) {
+  readRanks.push(eligible);
+  if ((n*37+17)%100 < readPercent) eligible++;
+}
 const latency = new Trend('successful_operation_ms', true);
 const failedLatency = new Trend('failed_operation_ms', true);
 const failure = new Rate('operation_failed');
@@ -36,6 +47,7 @@ const commits = new Counter('committed_writes');
 const reads = new Counter('completed_reads');
 const conflicts = new Counter('stale_attempts');
 const routed = replicaIds.length ? new Counter('replica_http_requests') : null;
+const selectedRoute = standbyPercent === null ? null : new Counter('selected_read_route');
 const routingThresholds = {};
 for (const id of replicaIds) routingThresholds['replica_http_requests{instance:'+id+'}'] = ['count>0'];
 export const options = {
@@ -78,6 +90,15 @@ function same(got,want) {
 function request(method,path,body,name,allowConflict=false){
   const params={headers:{'Content-Type':'application/json'},tags:{name}};
   if(routed) params.headers['X-Tweebyte-Window']=replicaWindow;
+  if(selectedRoute && method==='GET'){
+    // A read feeding a subsequent versioned write always uses the primary.
+    const iteration=exec.scenario.iterationInTest;
+    const rank=workload==='mixed' ? Math.floor(iteration/100)*readPercent+readRanks[iteration%100] : iteration;
+    const useStandby=name!=='read revision' && (rank*53+29)%100<standbyPercent;
+    const route=useStandby?'standby':'primary';
+    params.headers['X-Tweebyte-Read-Preference']=route;
+    selectedRoute.add(1,{route});
+  }
   if(allowConflict) params.responseCallback=http.expectedStatuses(200,409);
   const response=http.request(method,api+path,body===undefined?null:JSON.stringify(body),params);
   if(routed){
