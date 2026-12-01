@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Deploy the collection fixture on separate private database and application hosts."""
+import argparse
+import fcntl
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from target import Platform, PRESETS, ROOT, STACKS, positive
+
+
+def address(raw):
+    value=ipaddress.ip_address(raw)
+    if value.version!=4 or not value.is_private or value.is_unspecified or value.is_multicast:
+        raise argparse.ArgumentTypeError("choose a private IPv4 interface")
+    return str(value)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("role",choices=("data","service"))
+    p.add_argument("verb",choices=("up","down"))
+    p.add_argument("--project",required=True)
+    p.add_argument("--data-ip",required=True,type=address)
+    p.add_argument("--service-ip",type=address)
+    p.add_argument("--password-file",required=True,type=Path)
+    p.add_argument("--stack",choices=STACKS,default="spring")
+    p.add_argument("--preset",choices=PRESETS,default="sample")
+    p.add_argument("--writers",type=positive,default=1024)
+    p.add_argument("--pool",type=positive,default=16)
+    p.add_argument("--fetch-batch",type=positive,default=1)
+    p.add_argument("--entity-cache",action="store_true")
+    p.add_argument("--cache",choices=("direct","pass","local","redis"),default="direct")
+    p.add_argument("--ttl",type=positive,default=100)
+    p.add_argument("--latency",type=int,choices=range(1001),metavar="ONE_WAY_MS",default=0)
+    p.add_argument("--port",type=positive,default=9192)
+    p.add_argument("--proxy-port",type=positive,default=25432)
+    p.add_argument("--java",default="-Xms512m -Xmx512m -XX:ActiveProcessorCount=2")
+    a=p.parse_args()
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,22}",a.project) or (a.role=="service" and not a.service_ip):
+        p.error("choose a short project name and set --service-ip on the application host")
+    info=a.password_file.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+        p.error("password-file must be an owner-only regular file")
+    password=a.password_file.read_text().strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}",password):
+        p.error("use a generated 24–128 character database password")
+    if a.port>=65535 or a.proxy_port>65535:
+        p.error("choose ports in the usable range")
+    os.umask(0o077)
+    a.project+="-"+a.role
+    a.action=a.verb
+    target=Platform(a)
+    target.area.mkdir(parents=True,exist_ok=True)
+    with (target.area/"lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        target.initialize()
+        target.variables.update(TWEEBYTE_DB_PASSWORD=password,DATA_PRIVATE_IP=a.data_ip,
+                                DATA_PROXY_PORT=str(a.proxy_port),SERVICE_PRIVATE_IP=a.service_ip or "127.0.0.1",
+                                COLLECTION_PORT=str(a.port),COLLECTION_CACHE_PORT=str(a.port+1))
+        layer="data-host.yml" if a.role=="data" else "service-host.yml"
+        target.base+=["-f",str(ROOT/"deployment"/"collections"/layer)]
+        if a.verb=="down":
+            target.compose("down")
+        elif a.role=="data":
+            target.compose("up","-d","--wait","db")
+            target.compose("exec","-T","db","sh","/collections/migrate.sh")
+            current=target.dataset()
+            if current is None:
+                target.seed(a.preset,a.writers)
+            elif current["preset"]!=a.preset or current["writers"]!=a.writers:
+                raise ValueError("Use a fresh project for a different external fixture")
+            target.compose("up","-d","proxy")
+            target.compose("run","--rm","--no-deps","proxy-init")
+            print(json.dumps(target.dataset(),sort_keys=True))
+        else:
+            endpoint=target.endpoint()
+            target.compose("up","-d","--build",endpoint)
+            port=a.port if endpoint=="api" else a.port+1
+            url=f"http://{a.service_ip}:{port}"
+            for _ in range(150):
+                try:
+                    with urlopen(url+"/collections/owners/10000000-0000-4000-8000-000000000001/shelves?limit=1",timeout=3) as res:
+                        if len(json.load(res))==1:
+                            print(url)
+                            return
+                except (URLError, TimeoutError, ValueError):
+                    pass
+                time.sleep(2)
+            raise ValueError("Private application route did not return a seeded shelf")
+
+
+if __name__=="__main__":
+    main()
