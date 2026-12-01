@@ -7,6 +7,8 @@
         <quarkus.version>3.40.1.2</quarkus.version>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <collections.db-kind>postgresql</collections.db-kind>
+        <collections.client>quarkus-reactive-pg-client</collections.client>
     </properties>
     <dependencyManagement><dependencies><dependency>
         <groupId>io.quarkus.platform</groupId><artifactId>quarkus-bom</artifactId>
@@ -15,12 +17,52 @@
     <dependencies>
         <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-rest-jackson</artifactId></dependency>
         <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-hibernate-reactive</artifactId></dependency>
-        <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-reactive-pg-client</artifactId></dependency>
+        <dependency><groupId>io.quarkus</groupId><artifactId>${collections.client}</artifactId></dependency>
         <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-hibernate-validator</artifactId></dependency>
         <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-smallrye-health</artifactId></dependency>
         <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-micrometer-registry-prometheus</artifactId></dependency>
     </dependencies>
-    <build><plugins>
+    <profiles>
+        <profile>
+            <id>collections-mysql</id>
+            <properties>
+                <collections.db-kind>mysql</collections.db-kind>
+                <collections.client>quarkus-reactive-mysql-client</collections.client>
+            </properties>
+        </profile>
+        <profile>
+            <id>collections-mariadb</id>
+            <properties>
+                <collections.db-kind>mysql</collections.db-kind>
+                <collections.client>quarkus-reactive-mysql-client</collections.client>
+            </properties>
+        </profile>
+        <profile>
+            <id>collections-sqlserver</id>
+            <properties>
+                <collections.db-kind>mssql</collections.db-kind>
+                <collections.client>quarkus-reactive-mssql-client</collections.client>
+            </properties>
+        </profile>
+        <profile>
+            <id>collections-oracle</id>
+            <properties>
+                <collections.db-kind>oracle</collections.db-kind>
+                <collections.client>quarkus-reactive-oracle-client</collections.client>
+            </properties>
+        </profile>
+    </profiles>
+    <build>
+        <resources><resource>
+            <directory>src/main/resources</directory><filtering>true</filtering>
+        </resource></resources>
+        <plugins>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version>
+            <configuration><useDefaultDelimiters>false</useDefaultDelimiters>
+                <delimiters><delimiter>@</delimiter></delimiters>
+            </configuration>
+        </plugin>
         <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.0</version>
             <configuration><parameters>true</parameters></configuration></plugin>
         <plugin><groupId>io.quarkus.platform</groupId><artifactId>quarkus-maven-plugin</artifactId><version>${quarkus.version}</version>

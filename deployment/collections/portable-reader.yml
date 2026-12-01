@@ -1,0 +1,13 @@
+# Add to portable.yml for true read routing in the same application process.
+services:
+  api:
+    image: tweebyte-collections-${COLLECTION_ENGINE:?}-reader:${COLLECTION_TAG:-local}
+    build:
+      args:
+        COLLECTION_READ_ROUTING: standby
+    environment:
+      QUARKUS_PROFILE: replica
+      COLLECTION_READER_URL: ${COLLECTION_READER_URL:?}
+      COLLECTION_READER_USER: ${COLLECTION_READER_USER:?}
+      COLLECTION_READER_PASSWORD: ${COLLECTION_READER_PASSWORD:?}
+      COLLECTION_READER_POOL: ${COLLECTION_READER_POOL:?}

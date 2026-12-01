@@ -9,6 +9,8 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.hibernate.LockMode;
@@ -28,6 +30,17 @@ public class CollectionsApi {
     public record Add(@NotEmpty @Size(max = 64) List<@NotNull UUID> tweetIds) {}
 
     @Inject Mutiny.SessionFactory sessions;
+    @Inject StorageRoutes storage;
+    @Context HttpHeaders headers;
+
+    private Mutiny.SessionFactory reads() {
+        return storage.forRead(headers.getHeaderString("X-Tweebyte-Read-Preference"));
+    }
+
+    @GET @Path("/diagnostics/storage")
+    public Uni<StorageRoutes.Evidence> databaseRole() {
+        return storage.probe(headers.getHeaderString("X-Tweebyte-Read-Preference"));
+    }
 
     private static ClientErrorException conflict() {
         return new ClientErrorException(Response.Status.CONFLICT);
@@ -46,7 +59,7 @@ public class CollectionsApi {
 
     @GET @Path("/shelves/{id}")
     public Uni<Header> one(@PathParam("id") UUID id) {
-        return sessions.withSession(s -> find(s, id).map(Shelf::header));
+        return reads().withSession(s -> find(s, id).map(Shelf::header));
     }
 
     private static final String ROOTS = "from Shelf s where s.ownerId=:owner and s.parentId is null order by s.id";
@@ -55,7 +68,7 @@ public class CollectionsApi {
     public Uni<List<Header>> page(@PathParam("owner") UUID owner,
             @QueryParam("offset") @DefaultValue("0") @Min(0) @Max(5000000) int offset,
             @QueryParam("limit") @DefaultValue("12") @Min(1) @Max(64) int limit) {
-        return sessions.withSession(s -> s.createSelectionQuery(ROOTS, Shelf.class).setParameter("owner", owner)
+        return reads().withSession(s -> s.createSelectionQuery(ROOTS, Shelf.class).setParameter("owner", owner)
                 .setFirstResult(offset).setMaxResults(limit).getResultList()
                 .map(rows -> rows.stream().map(Shelf::header).toList()));
     }
@@ -64,7 +77,7 @@ public class CollectionsApi {
     public Uni<List<Detail>> catalog(@PathParam("owner") UUID owner,
             @QueryParam("offset") @DefaultValue("0") @Min(0) @Max(5000000) int offset,
             @QueryParam("limit") @DefaultValue("12") @Min(1) @Max(64) int limit) {
-        return sessions.withTransaction((s, tx) -> s.createSelectionQuery("select s.id " + ROOTS, UUID.class)
+        return reads().withTransaction((s, tx) -> s.createSelectionQuery("select s.id " + ROOTS, UUID.class)
                 .setParameter("owner", owner).setFirstResult(offset).setMaxResults(limit).getResultList()
                 .flatMap(ids -> ids.isEmpty() ? Uni.createFrom().item(List.<Detail>of())
                         : s.createSelectionQuery("""
@@ -79,7 +92,7 @@ public class CollectionsApi {
     public Uni<List<Detail>> tree(@PathParam("id") UUID id,
             @QueryParam("depth") @DefaultValue("1") @Min(0) @Max(3) int depth,
             @QueryParam("width") @DefaultValue("4") @Min(1) @Max(5) int width) {
-        return sessions.withTransaction((s, tx) -> find(s, id).flatMap(root -> {
+        return reads().withTransaction((s, tx) -> find(s, id).flatMap(root -> {
             List<Detail> output = new ArrayList<>();
             return visit(s, root, depth, width, output).replaceWith(output);
         }));
