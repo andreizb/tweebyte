@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs inside one dedicated k6 container. Counters include startup and result collection.
 set -eu
+export K6_NO_USAGE_REPORT=true
 case "$WINDOW_LABEL" in warmup|measure) ;; *) exit 2 ;; esac
 out="/out/$WINDOW_LABEL"
 read_uptime() { cut -d' ' -f1 /proc/uptime; }

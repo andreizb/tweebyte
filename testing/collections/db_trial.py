@@ -255,7 +255,7 @@ def trial(args, case, fixture, contexts):
             write_json(path/"database-before.json",topology_sample(engine,standby))
             before=snapshot(case,contexts) if contexts else {}
             summary=path/"k6.json"
-            env={**os.environ,"BASE_URL":"http://"+case["listen"],"WORKLOAD":args.workload,"MODE":args.mode,
+            env={**os.environ,"K6_NO_USAGE_REPORT":"true","BASE_URL":"http://"+case["listen"],"WORKLOAD":args.workload,"MODE":args.mode,
                  "LEVEL":str(args.level),"WINDOW":str(seconds)+"s","OWNERS":str(fixture["owners"]),
                  "WRITERS":str(fixture["writers"]),"BATCH_SIZE":str(args.batch_size),"READ_PERCENT":str(args.read_percent),
                  "PAGE_SIZE":str(args.page_size),"TREE_WIDTH":str(args.tree_width),"TREE_DEPTH":str(args.tree_depth),

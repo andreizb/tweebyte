@@ -112,6 +112,8 @@ Promotion and failover require a separate experiment. Specify the failure, clien
 
 ## Run matched performance windows
 
+The workload launchers disable k6 usage reporting. Their measurements and summaries stay on the load host.
+
 Use a load host with the pinned k6 version, the matching SQL client for the writer and read access to the nginx request log. The source branch supplies k6 0.54.0 in the split-host Compose template. `db_trial.py` resets only the identified fixture's synthetic write destinations before each warmup and measurement. It checks every k6 window against the writer database, reconciles HTTP counts to each serving instance, and keeps raw k6 metrics and per-run receipts. Supply one Docker context per running app to collect CPU, heap, pool and memory evidence. A bounded `--functional-only` check omits application CPU admission.
 
 ```sh
