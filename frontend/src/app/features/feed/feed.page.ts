@@ -8,6 +8,7 @@ import {
   OnInit,
   viewChild
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TweetDto } from '../../core/api/models/tweet.model';
 import { UserSummaryDto } from '../../core/api/models/user.model';
 import { InteractionService } from '../../core/api/services/interaction.service';
@@ -31,68 +32,82 @@ import { FeedStore } from './feed.store';
   selector: 'tb-feed',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ComposeBoxComponent, TweetCardComponent],
+  imports: [ComposeBoxComponent, TweetCardComponent, RouterLink],
   providers: [FeedStore],
   host: { class: 'block' },
   template: `
-    <header class="sticky top-0 z-20 border-b border-border bg-background/80 px-4 py-3 backdrop-blur">
-      <h1 class="text-xl font-bold">Home</h1>
+    <header class="page-heading">
+      <h1>Home</h1>
     </header>
 
     <tb-compose-box (posted)="onPosted($event)" />
-    <div class="h-2 border-b border-border bg-secondary/20"></div>
 
-    @if (store.loading()) {
-      <div class="divide-y divide-border" data-testid="feed-skeletons">
-        @for (s of skeletonRows; track s) {
-          <div class="flex gap-3 px-4 py-3">
-            <div class="skeleton h-11 w-11 rounded-full"></div>
-            <div class="flex-1 space-y-2 py-1">
-              <div class="skeleton h-3 w-1/3"></div>
-              <div class="skeleton h-3 w-5/6"></div>
-              <div class="skeleton h-3 w-2/3"></div>
+    <section class="surface mt-5" aria-labelledby="timeline-heading">
+      <h2 id="timeline-heading" class="section-heading border-b border-border px-4 py-3.5 sm:px-5">Your timeline</h2>
+
+      @if (store.loading()) {
+        <div class="divide-y divide-border" role="status" aria-label="Loading timeline" data-testid="feed-skeletons">
+          @for (s of skeletonRows; track s) {
+            <div class="flex gap-3 px-4 py-5 sm:px-5" aria-hidden="true">
+              <div class="skeleton h-11 w-11 rounded-full"></div>
+              <div class="flex-1 space-y-2 py-1">
+                <div class="skeleton h-3 w-1/3"></div>
+                <div class="skeleton h-3 w-5/6"></div>
+                <div class="skeleton h-3 w-2/3"></div>
+              </div>
             </div>
+          }
+        </div>
+      } @else if (store.error()) {
+        <div class="empty-state" role="alert">
+          <p class="text-muted-foreground">{{ store.error() }}</p>
+          <button
+            type="button"
+            class="mt-1 min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-foreground"
+            (click)="loadTimeline()"
+          >
+            Try again
+          </button>
+        </div>
+      } @else if (store.isEmpty()) {
+        <div class="empty-state" data-testid="feed-empty">
+          <h2 class="section-heading">Welcome to Tweebyte</h2>
+          <p class="max-w-sm text-muted-foreground">
+            Find people to follow, or write your first post.
+          </p>
+          <a routerLink="/search" class="mt-1 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-brand hover:bg-accent">Find people</a>
+        </div>
+      } @else {
+        <ul data-testid="feed-list">
+          @for (tweet of store.tweets(); track tweet.id) {
+            <li>
+              <tb-tweet-card [tweet]="tweet" />
+            </li>
+          }
+        </ul>
+
+        @if (store.loadingMore()) {
+          <div class="flex justify-center py-6" role="status" aria-label="Loading more posts" data-testid="feed-loading-more">
+            <span class="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground border-r-transparent"></span>
+          </div>
+        } @else if (store.exhausted()) {
+          <p class="py-8 text-center text-sm text-muted-foreground">You're all caught up.</p>
+        } @else {
+          <div class="grid justify-items-center gap-2 px-4 py-4">
+            @if (store.paginationError()) {
+              <p class="text-sm text-muted-foreground" aria-live="polite">Couldn’t load more posts.</p>
+            }
+            <button type="button" class="min-h-11 rounded-lg px-4 text-sm font-semibold text-brand hover:bg-accent"
+                    (click)="loadMorePosts()">
+              {{ store.paginationError() ? 'Retry loading posts' : 'Load more posts' }}
+            </button>
           </div>
         }
-      </div>
-    } @else if (store.error()) {
-      <div class="flex flex-col items-center gap-3 px-4 py-16 text-center" role="alert">
-        <p class="text-muted-foreground">{{ store.error() }}</p>
-        <button
-          type="button"
-          class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground"
-          (click)="store.load()"
-        >
-          Try again
-        </button>
-      </div>
-    } @else if (store.isEmpty()) {
-      <div class="flex flex-col items-center gap-2 px-4 py-16 text-center" data-testid="feed-empty">
-        <h2 class="text-2xl font-bold">Welcome to Tweebyte</h2>
-        <p class="max-w-sm text-muted-foreground">
-          Your timeline is quiet for now. Follow a few people, or post your first thought above.
-        </p>
-      </div>
-    } @else {
-      <ul data-testid="feed-list">
-        @for (tweet of store.tweets(); track tweet.id) {
-          <li>
-            <tb-tweet-card [tweet]="tweet" />
-          </li>
-        }
-      </ul>
 
-      @if (store.loadingMore()) {
-        <div class="flex justify-center py-6" data-testid="feed-loading-more">
-          <span class="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground border-r-transparent"></span>
-        </div>
-      } @else if (store.exhausted()) {
-        <p class="py-8 text-center text-sm text-muted-foreground">You're all caught up.</p>
+        <!-- Infinite-scroll sentinel -->
+        <div #sentinel class="h-px w-full" aria-hidden="true"></div>
       }
-
-      <!-- Infinite-scroll sentinel -->
-      <div #sentinel class="h-px w-full" aria-hidden="true"></div>
-    }
+    </section>
   `
 })
 export class FeedPage implements OnInit {
@@ -110,14 +125,22 @@ export class FeedPage implements OnInit {
   readonly skeletonRows = Array.from({ length: 6 }, (_, i) => i);
 
   ngOnInit(): void {
+    this.loadTimeline();
+  }
+
+  loadTimeline(): void {
     void this.store.load().then(() => this.hydrate(this.store.tweets()));
+  }
+
+  loadMorePosts(): void {
+    void this.store.loadMore().then(() => this.hydrate(this.store.tweets()));
   }
 
   constructor() {
     this.observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          void this.store.loadMore().then(() => this.hydrate(this.store.tweets()));
+        if (!this.store.paginationError() && entries.some((entry) => entry.isIntersecting)) {
+          this.loadMorePosts();
         }
       },
       { rootMargin: '600px 0px' }

@@ -11,7 +11,7 @@ The two stacks ship the same four microservices on the same ports against the sa
 
 | Service | HTTP port (container/host) | Database (host port) | Async stack | Reactive stack |
 |---|---:|---|---|---|
-| **gateway-service** | 8080 | — | Spring Cloud Gateway Server MVC (Spring Boot 3.3.2, Java 21) | Spring Cloud Gateway (Spring Boot 3.3.2, Java 21) |
+| **gateway-service** | 8080 | — | Spring Cloud Gateway Server MVC (Spring Boot 4.2.0, Java 25) | Spring Cloud Gateway (Spring Boot 4.2.0, Java 25) |
 | **user-service** | 9091 | `user_service_db` (54321) | Spring Web + JPA, Keycloak-brokered auth | Spring WebFlux + R2DBC, Keycloak-brokered auth |
 | **tweet-service** | 9092 | `tweet_service_db` (54322) | Spring Web + JPA + Spring AI 1.0.1, Redis cache | Spring WebFlux + R2DBC + Spring AI 1.0.1, Redis cache |
 | **interaction-service** | 9093 | `interaction_service_db` (54323) | Spring Web + JPA, `RestClient`, Redis cache | Spring WebFlux + R2DBC, `WebClient`, Resilience4j, Redis cache |

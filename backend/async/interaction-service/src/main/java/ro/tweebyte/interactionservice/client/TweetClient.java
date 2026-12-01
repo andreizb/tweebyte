@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
+import io.github.resilience4j.bulkhead.annotation.Bulkhead.Type;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
@@ -52,7 +53,7 @@ public class TweetClient {
 
 	@CircuitBreaker(name = "tweetClient", fallbackMethod = "getTweetSummaryFallback")
 	@Retry(name = "tweetClient")
-	@Bulkhead(name = "tweetClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "tweetClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "tweetClient")
 	public CompletableFuture<TweetDto> getTweetSummary(UUID tweetId) {
 		return CompletableFuture.supplyAsync(() -> {
@@ -77,7 +78,7 @@ public class TweetClient {
 
 	@CircuitBreaker(name = "tweetClient", fallbackMethod = "getUserTweetsSummaryFallback")
 	@Retry(name = "tweetClient")
-	@Bulkhead(name = "tweetClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "tweetClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "tweetClient")
 	public CompletableFuture<List<TweetSummaryDto>> getUserTweetsSummary(UUID userId) {
 		return CompletableFuture.supplyAsync(() -> {
@@ -106,7 +107,7 @@ public class TweetClient {
 
 	@CircuitBreaker(name = "tweetClient", fallbackMethod = "getPopularHashtagsFallback")
 	@Retry(name = "tweetClient")
-	@Bulkhead(name = "tweetClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "tweetClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "tweetClient")
 	public CompletableFuture<List<TweetDto.HashtagDto>> getPopularHashtags() {
 		return CompletableFuture.supplyAsync(() -> {

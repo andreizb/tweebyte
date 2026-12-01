@@ -32,31 +32,31 @@ import { CompactNumberPipe } from '../../pipes/compact-number.pipe';
   host: { class: 'block' },
   template: `
     <article
-      class="flex gap-3 border-b border-border px-4 py-3 transition-colors hover:bg-accent/30"
-      [class.cursor-pointer]="clickable()"
+      class="flex gap-3 border-b border-border px-4 py-4 sm:gap-4 sm:px-5 sm:py-5"
+      [class.bg-background]="!clickable()"
     >
-      <a [routerLink]="['/profile', tweet().user_id]" class="shrink-0" (click)="$event.stopPropagation()">
+      <a [routerLink]="['/profile', tweet().user_id]" class="self-start rounded-full" [attr.aria-label]="'View profile for ' + displayName()" (click)="$event.stopPropagation()">
         <tb-avatar [mediaId]="avatarId()" [name]="handle()" size="md" />
       </a>
 
       <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-1.5 text-[15px]">
-          <a [routerLink]="['/profile', tweet().user_id]" class="truncate font-bold hover:underline" (click)="$event.stopPropagation()">
+        <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm">
+          <a [routerLink]="['/profile', tweet().user_id]" class="max-w-full truncate rounded-sm font-bold hover:underline" (click)="$event.stopPropagation()">
             {{ displayName() }}
           </a>
-          <span class="truncate text-muted-foreground">&#64;{{ handle() }}</span>
-          <span class="text-muted-foreground">·</span>
-          <a [routerLink]="['/tweet', tweet().id]" class="shrink-0 text-muted-foreground hover:underline" (click)="$event.stopPropagation()">
+          <span class="max-w-full truncate text-muted-foreground">&#64;{{ handle() }}</span>
+          <span class="text-muted-foreground" aria-hidden="true">·</span>
+          <a [routerLink]="['/tweet', tweet().id]" class="shrink-0 rounded-sm text-muted-foreground hover:underline" (click)="$event.stopPropagation()">
             {{ tweet().created_at | tbRelativeTime }}
           </a>
         </div>
 
-        <a [routerLink]="['/tweet', tweet().id]" class="mt-0.5 block whitespace-pre-wrap break-words text-[15px] leading-normal" (click)="$event.stopPropagation()">
+        <a [routerLink]="['/tweet', tweet().id]" class="mt-1.5 block rounded-sm whitespace-pre-wrap break-words text-[0.975rem] leading-relaxed hover:text-brand" (click)="$event.stopPropagation()">
           <span [innerHTML]="renderedContent()"></span>
         </a>
 
         @if (mediaIds().length) {
-          <div class="mt-2 grid gap-2 overflow-hidden rounded-2xl border border-border" [class.grid-cols-2]="mediaIds().length > 1">
+          <div class="mt-3 grid gap-px overflow-hidden rounded-lg border border-border bg-border" [class.grid-cols-2]="mediaIds().length > 1">
             @for (mid of mediaIds(); track mid) {
               <tb-media-thumb [mediaId]="mid" />
             }
@@ -64,31 +64,29 @@ import { CompactNumberPipe } from '../../pipes/compact-number.pipe';
         }
 
         <!-- Action bar -->
-        <div class="mt-2 flex max-w-md items-center justify-between text-muted-foreground">
-          <a [routerLink]="['/tweet', tweet().id]" class="group flex items-center gap-1.5" (click)="$event.stopPropagation()" aria-label="Reply">
-            <span class="grid h-9 w-9 place-items-center rounded-full transition-colors group-hover:bg-reply/10 group-hover:text-reply">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.6A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="-ml-2 mt-1 flex flex-wrap items-center gap-x-2 text-muted-foreground sm:gap-x-5">
+          <a [routerLink]="['/tweet', tweet().id]" class="group flex min-h-11 min-w-11 items-center gap-1 rounded-lg pr-1.5 transition-colors hover:bg-accent" (click)="$event.stopPropagation()" aria-label="Reply">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors group-hover:bg-reply/10 group-hover:text-reply">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.6A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
-            <span class="text-xs tabular-nums">{{ state().replies | tbCompactNumber }}</span>
+            <span class="text-[0.8125rem] tabular-nums">{{ state().replies | tbCompactNumber }}</span>
           </a>
 
-          <button type="button" class="group flex items-center gap-1.5" (click)="toggleRetweet($event)" [attr.aria-pressed]="state().retweeted" aria-label="Retweet">
-            <span class="grid h-9 w-9 place-items-center rounded-full transition-colors group-hover:bg-retweet/10 group-hover:text-retweet" [class.text-retweet]="state().retweeted">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7h11l-3-3M17 17H6l3 3" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 7v6M6 17v-6" stroke-linecap="round"/></svg>
+          <button type="button" class="group flex min-h-11 min-w-11 items-center gap-1 rounded-lg pr-1.5 transition-colors hover:bg-accent" (click)="toggleRetweet($event)" [attr.aria-pressed]="state().retweeted" aria-label="Retweet">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors group-hover:bg-retweet/10 group-hover:text-retweet" [class.text-retweet]="state().retweeted">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 7v6M6 17v-6" stroke-linecap="round"/></svg>
             </span>
-            <span class="text-xs tabular-nums" [class.text-retweet]="state().retweeted">{{ state().retweets | tbCompactNumber }}</span>
+            <span class="text-[0.8125rem] tabular-nums" [class.text-retweet]="state().retweeted">{{ state().retweets | tbCompactNumber }}</span>
           </button>
 
-          <button type="button" class="group flex items-center gap-1.5" (click)="toggleLike($event)" [attr.aria-pressed]="state().liked" aria-label="Like">
-            <span class="grid h-9 w-9 place-items-center rounded-full transition-colors group-hover:bg-like/10 group-hover:text-like" [class.text-like]="state().liked" [class.animate-like-burst]="burst()">
-              <svg width="18" height="18" viewBox="0 0 24 24" [attr.fill]="state().liked ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-9.6-9A5 5 0 0 1 12 6a5 5 0 0 1 9.6 6c-2.1 4.4-9.6 9-9.6 9Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <button type="button" class="group flex min-h-11 min-w-11 items-center gap-1 rounded-lg pr-1.5 transition-colors hover:bg-accent" (click)="toggleLike($event)" [attr.aria-pressed]="state().liked" aria-label="Like">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors group-hover:bg-like/10 group-hover:text-like" [class.text-like]="state().liked" [class.animate-like-burst]="burst()">
+              <svg width="18" height="18" viewBox="0 0 24 24" [attr.fill]="state().liked ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9A5 5 0 0 1 12 6a5 5 0 0 1 9.6 6c-2.1 4.4-9.6 9-9.6 9Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
-            <span class="text-xs tabular-nums" [class.text-like]="state().liked">{{ state().likes | tbCompactNumber }}</span>
+            <span class="text-[0.8125rem] tabular-nums" [class.text-like]="state().liked">{{ state().likes | tbCompactNumber }}</span>
           </button>
 
-          <span class="grid h-9 w-9 place-items-center rounded-full transition-colors hover:bg-brand/10 hover:text-brand" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </span>
+
         </div>
       </div>
     </article>
@@ -150,7 +148,7 @@ export class TweetCardComponent {
     this.store.setLiked(id, next);
     if (next) {
       this.burst.set(true);
-      setTimeout(() => this.burst.set(false), 420);
+      setTimeout(() => this.burst.set(false), 200);
     }
     const call$: Observable<unknown> = next
       ? this.interactions.likeTweet(me, id)

@@ -5,6 +5,8 @@
 
 package ro.tweebyte.equivalence.steps;
 
+import java.io.UncheckedIOException;
+import java.net.SocketTimeoutException;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -76,8 +78,8 @@ public class InteractionSteps {
 		try {
 			RestApi.postJson(path, jwt, "{}");
 		}
-		catch (RuntimeException ex) {
-			if (!String.valueOf(ex.getMessage()).contains("Read timed out")) {
+		catch (UncheckedIOException ex) {
+			if (!(ex.getCause() instanceof SocketTimeoutException)) {
 				throw ex;
 			}
 			RestApi.postJson(path, jwt, "{}");

@@ -104,7 +104,8 @@ public class LikeService {
 		// getTweetSummary surfaces TweetClient's TweetNotFoundException as 404 for a
 		// missing tweet, so the result is never null here.
 		return this.tweetService.getTweetSummary(tweetId)
-			.thenApply(tweet -> saveOrGetExisting(userId, tweetId, LikeEntity.LikeableType.TWEET))
+			.thenApplyAsync(tweet -> saveOrGetExisting(userId, tweetId, LikeEntity.LikeableType.TWEET),
+					this.executorService)
 			.thenApply(this.likeMapper::mapEntityToDto);
 	}
 

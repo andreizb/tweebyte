@@ -17,14 +17,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.security.reactive.ReactiveSecurityAutoConfiguration;
-import org.springframework.boot.autoconfigure.security.reactive.ReactiveUserDetailsServiceAutoConfiguration;
-import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
+import org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.web.reactive.ReactiveWebSecurityAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
@@ -44,7 +44,7 @@ import static org.mockito.Mockito.verify;
 
 @ExtendWith(SpringExtension.class)
 @WebFluxTest(controllers = AiController.class,
-		excludeAutoConfiguration = { ReactiveSecurityAutoConfiguration.class,
+		excludeAutoConfiguration = { ReactiveWebSecurityAutoConfiguration.class,
 				ReactiveUserDetailsServiceAutoConfiguration.class })
 @Import(AiControllerTests.MockConfig.class)
 class AiControllerTests {
@@ -61,13 +61,13 @@ class AiControllerTests {
 	@Autowired
 	private ChatClient chatClient;
 
-	@MockBean
+	@MockitoBean
 	private AiLatencyMetrics aiMetrics;
 
-	@MockBean
+	@MockitoBean
 	private PoolOccupancyMetrics poolMetrics;
 
-	@MockBean
+	@MockitoBean
 	private UserClient userClient;
 
 	@BeforeEach

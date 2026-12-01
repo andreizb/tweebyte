@@ -91,7 +91,7 @@ class TopReplyCacheTests {
 			.assertNext(dto -> assertThat(dto.getId()).isEqualTo(replyId))
 			.verifyComplete();
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), any(Duration.class));
 	}
 
 	@Test
@@ -106,7 +106,7 @@ class TopReplyCacheTests {
 			.assertNext(dto -> assertThat(dto.getId()).isNull())
 			.verifyComplete();
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), any(Duration.class));
 	}
 
 	@Test
@@ -180,7 +180,7 @@ class TopReplyCacheTests {
 			})
 			.verifyComplete();
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), any(Duration.class));
 	}
 
 	@Test

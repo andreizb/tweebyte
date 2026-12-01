@@ -55,14 +55,14 @@ public class ReplyService {
 		// getTweetSummary surfaces a 404 for a missing tweet, so it is never null here.
 		return this.tweetService.getTweetSummary(request.getTweetId())
 			.thenCompose(tweet -> validateMediaIds(request.getMediaIds()))
-			.thenApply(ignored -> {
+			.thenApplyAsync(ignored -> {
 				ReplyEntity reply = this.replyRepository.save(this.replyMapper.mapRequestToEntity(request));
 				// Delta after the row is confirmed persisted, mirroring reactive's
 				// flatMap(saved -> increment...). The conditional script only touches a
 				// key already cached; a cold key reseeds on the next read.
 				this.countCache.increment(replyCountKey(request.getTweetId()));
 				return reply;
-			})
+			}, this.executorService)
 			.thenApply(this.replyMapper::mapEntityToCreationDto);
 	}
 

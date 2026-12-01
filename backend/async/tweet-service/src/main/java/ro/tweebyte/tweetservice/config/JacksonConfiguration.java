@@ -11,11 +11,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registers Jackson's Blackbird module so the auto-configured ObjectMapper serializes and
- * deserializes DTOs through LambdaMetafactory-compiled accessors instead of reflection.
- * Spring Boot auto-registers every {@link Module} bean into the ObjectMapper that backs the
- * HTTP message codecs, so the cross-service request/response (de)serialization on the
- * user-profile fan-out — the JFR-measured Jackson/JSON slice — stops paying reflective cost.
+ * Registers the Jackson 2 Blackbird module for compatibility mappers. Boot 4's HTTP
+ * mapper uses Jackson 3; cache and explicit Jackson 2 mappers keep their existing format.
  *
  * @author Andrei Zbarcea
  */
