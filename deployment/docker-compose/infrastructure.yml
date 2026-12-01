@@ -89,7 +89,7 @@ services:
     command:
       - "sh"
       - "-c"
-      - "cp /tls/redis.crt /tls/redis.key /data/ && chown redis:redis /data/redis.crt /data/redis.key && chmod 600 /data/redis.key && exec docker-entrypoint.sh redis-server --port 6379 --tls-port 6380 --tls-cert-file /data/redis.crt --tls-key-file /data/redis.key --tls-ca-cert-file /tls/ca.crt --tls-auth-clients no"
+      - "cp /tls/redis.crt /tls/redis.key /tls/ca.crt /data/ && chown redis:redis /data/redis.crt /data/redis.key /data/ca.crt && chmod 600 /data/redis.key && exec docker-entrypoint.sh redis-server --port 6379 --tls-port 6380 --tls-cert-file /data/redis.crt --tls-key-file /data/redis.key --tls-ca-cert-file /data/ca.crt --tls-auth-clients no"
     healthcheck:
       test: ["CMD", "redis-cli", "-h", "localhost", "ping"]
       interval: 2s

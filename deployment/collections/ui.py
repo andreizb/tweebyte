@@ -80,7 +80,8 @@ def main():
         command(["docker","run","--rm","--user",env["TWEEBYTE_SERVICE_USER"],
                  "-e","TWEEBYTE_TLS_KEYSTORE_PASSWORD","-e","TWEEBYTE_TLS_TRUSTSTORE_PASSWORD",
                  "-v",str(tls)+":/tls","-v",str(COMPOSE/"tls/gen-certs.sh")+":/generator.sh:ro",
-                 JDK,"sh","-ec","umask 077; cp /generator.sh /tls/gen-certs.sh; sh /tls/gen-certs.sh"],env)
+                 "-v",str(ROOT/"deployment/collections/prepare-pki.sh")+":/prepare.sh:ro",
+                 JDK,"sh","/prepare.sh"],env)
         command(cmd+["up","-d","--build","--wait","frontend","keycloak"],env)
         print(f"http://127.0.0.1:{args.port}/shelves")
 

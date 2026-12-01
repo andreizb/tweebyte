@@ -55,9 +55,10 @@ services:
     environment:
       TWEEBYTE_TLS_KEYSTORE_PASSWORD: ${TWEEBYTE_TLS_KEYSTORE_PASSWORD:?}
       TWEEBYTE_TLS_TRUSTSTORE_PASSWORD: ${TWEEBYTE_TLS_TRUSTSTORE_PASSWORD:?}
-    entrypoint: ["sh", "-ec", "cp /generator.sh /tls/gen-certs.sh && cd /tls && umask 077 && sh ./gen-certs.sh && chown -R 10001:10001 /tls"]
+    entrypoint: ["sh", "-ec", "sh /prepare.sh && chown -R 10001:10001 /tls"]
     volumes:
       - pki:/tls
+      - ./deployment/collections/prepare-pki.sh:/prepare.sh:ro
       - ./deployment/docker-compose/tls/gen-certs.sh:/generator.sh:ro
   api:
     image: ${COLLECTION_IMAGE:?}
