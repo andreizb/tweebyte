@@ -122,7 +122,7 @@ test.describe('Feed', () => {
     // Fail the next feed LOAD's 3 attempts (the error interceptor retries 5xx twice), so
     // the error state surfaces. The counter is then exhausted, so Try-again succeeds.
     await mockFail(page, 'feed', 500, 3);
-    await page.locator('a[href="/home"]').first().click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
     await page.waitForURL('**/home');
 
     const retry = page.getByRole('button', { name: 'Try again' });

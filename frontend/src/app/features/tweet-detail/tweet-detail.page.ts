@@ -79,16 +79,15 @@ const MIN_REPLY = 1;
         <div class="flex gap-3 p-4 sm:gap-4 sm:p-5">
           <tb-avatar [name]="myHandle()" size="md" class="mt-1" />
           <div class="min-w-0 flex-1">
-            <label for="post-reply" class="mb-1.5 block text-sm font-bold">Write a reply</label>
+            <label for="post-reply" class="mb-1.5 block text-sm font-bold">Post your reply</label>
             <textarea
               id="post-reply"
               [(ngModel)]="replyText"
               (input)="onReplyInput()"
               rows="2"
-              placeholder="Post your reply"
+              placeholder="Add to the conversation"
               class="field min-h-[4.5rem] resize-y bg-background"
               aria-describedby="reply-hint"
-              aria-label="Post your reply"
             ></textarea>
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
               <p id="reply-hint" class="text-xs text-muted-foreground">At least {{ minReply }} characters</p>

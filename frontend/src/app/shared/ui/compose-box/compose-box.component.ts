@@ -32,7 +32,7 @@ const MAX_LEN = 280;
     <div class="surface flex gap-3 p-4 sm:gap-4 sm:p-5">
       <tb-avatar [name]="username()" size="md" class="mt-1" />
       <div class="min-w-0 flex-1">
-        <label class="mb-1.5 block text-sm font-bold" for="compose-post">Write a post</label>
+        <label class="mb-1.5 block text-sm font-bold" for="compose-post">Compose a new post</label>
         <textarea
           id="compose-post"
           [(ngModel)]="text"
@@ -42,7 +42,6 @@ const MAX_LEN = 280;
           class="field min-h-[4.5rem] resize-y bg-background"
           aria-describedby="compose-count"
           [attr.maxlength]="max + 40"
-          aria-label="Compose a new post"
         ></textarea>
 
         <div class="mt-2 flex items-center justify-end gap-3">

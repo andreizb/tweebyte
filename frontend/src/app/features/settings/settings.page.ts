@@ -46,7 +46,6 @@ import { ThemePreference, ThemeService } from '../../shared/ui/theme.service';
       cursor: pointer;
       font-size: 0.875rem;
       font-weight: 580;
-      transition: background-color var(--motion-quick), color var(--motion-quick);
     }
 
     .theme-option:hover {
