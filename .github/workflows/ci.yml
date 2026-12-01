@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  JAVA_VERSION: "21"
+  JAVA_VERSION: "25"
   JAVA_DISTRIBUTION: "temurin"
 
 jobs:
@@ -39,10 +39,10 @@ jobs:
           - backend/reactive/interaction-service
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
@@ -85,10 +85,10 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
@@ -119,6 +119,168 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  functional-equivalence-adapters:
+    name: functional equivalence (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    needs: [functional-equivalence-lint]
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [quarkus, micronaut, hibernate-stage, hibernate-mutiny]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Generate the isolated functional-equivalence TLS fixture
+        run: |
+          cp .env.example .env
+          set -a
+          source .env
+          set +a
+          ./deployment/docker-compose/tls/gen-certs.sh
+
+      - name: Run shared Cucumber contract against ${{ matrix.profile }}
+        run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml verify -P${{ matrix.profile }}
+
+      - name: Stop the functional-equivalence infrastructure
+        run: ./run.sh runtime down infra functional-equivalence
+
+      - name: Install PostgreSQL client for the existing workload seeder
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client redis-tools
+
+      - name: Smoke the shared k6 single-tweet workload
+        env:
+          TOPOLOGY: all-docker
+          CONCS_OVERRIDE: "1"
+          RUNS_OVERRIDE: "1"
+          WARMUP_OVERRIDE: 1s
+          DURATION_OVERRIDE: 5s
+        run: ./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack ${{ matrix.profile }}
+
+      - name: Upload adapter verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adapter-evidence-${{ matrix.profile }}
+          path: |
+            testing/functional-equivalence/target/failsafe-reports/
+            testing-results/functional-equivalence/jacoco/${{ matrix.profile }}/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  jooq-postgres:
+    name: jOOQ service persistence (PostgreSQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify SQL execution and rollback on service schemas
+        run: ./backend/reactive/jooq-persistence/run-postgres-check.sh
+
+      - name: Package the three jOOQ service variants
+        run: |
+          for service in user tweet interaction; do
+            (cd "backend/reactive/${service}-service" && ./mvnw -B -ntp -Pjooq -DskipTests package)
+          done
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-jooq
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  postgres-reference-fixtures:
+    name: Public PostgreSQL reference fixtures
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify native clients on real PostgreSQL
+        run: |
+          export MAVEN_USER_HOME="$HOME/.m2"
+          testing/rouse-consumer/native-quarkus/run.sh
+          testing/rouse-consumer/native-micronaut/run-native.sh
+          for provider in reference-jdbc native-jpa-criteria native-hibernate-stage native-hibernate-mutiny native-jooq-r2dbc native-hr-stage native-hr-mutiny; do
+            testing/rouse-consumer/run-contract.sh "$provider"
+          done
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reference
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  reactive-provider-maven:
+    name: reactive provider modules (Maven)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify the shared provider SPI, Spring bridge, and reactive engines
+        run: ./backend/reactive/verify-provider-modules.sh
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reactive-providers
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
   frontend:
     name: frontend (lint/test/build)
     runs-on: ubuntu-latest
@@ -129,12 +291,12 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -191,19 +353,19 @@ jobs:
   sonarcloud:
     name: SonarQube Cloud quality gate
     runs-on: ubuntu-latest
-    needs: [build-test-lint, frontend, integrations]
+    needs: [build-test-lint, frontend, integrations, reactive-provider-maven]
     permissions:
       contents: read
     if: needs.integrations.outputs.sonar == 'true'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
@@ -212,7 +374,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -232,33 +394,79 @@ jobs:
           npm ci
           npm test -- --coverage.reporter=lcov
 
+      - name: Generate jOOQ coverage and analysis classpath
+        run: |
+          ./backend/reactive/jooq-persistence/run-postgres-check.sh
+          ./testing/functional-equivalence/mvnw -B -ntp -f backend/reactive/jooq-persistence/pom.xml \
+            dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Generate reactive provider coverage and analysis classpaths
+        run: |
+          ./backend/reactive/verify-provider-modules.sh dependency:build-classpath \
+            -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Verify CI helpers and report Python coverage
+        run: |
+          tools_dir="$RUNNER_TEMP/tweebyte-sonar-python"
+          wheel="$RUNNER_TEMP/coverage-7.17.5-py3-none-any.whl"
+          curl --fail --show-error --silent --location --retry 3 \
+            --proto '=https' --proto-redir '=https' \
+            'https://files.pythonhosted.org/packages/6e/df/233499b340a1ddbd177ef662e3f98d20989b4ebe76e0ab676afc4541a400/coverage-7.17.5-py3-none-any.whl' \
+            --output "$wheel"
+          printf '%s  %s\n' '6365cc9f34508faeaaf59ff82b45f6bbda0c823c731039edabc2bd8e774879a7' "$wheel" \
+            | sha256sum --check --strict
+          python3 -m venv "$tools_dir"
+          "$tools_dir/bin/python" -m pip install --no-index --no-deps "$wheel"
+          mkdir -p testing-results/sonar
+          export COVERAGE_FILE="$RUNNER_TEMP/tweebyte-sonar-python.coverage"
+          for test_script in .github/scripts/test-*.py; do
+            "$tools_dir/bin/python" -m coverage run --timid --branch --parallel-mode \
+              --source=.github/scripts "$test_script"
+          done
+          "$tools_dir/bin/python" -m coverage combine
+          "$tools_dir/bin/python" -m coverage xml -o testing-results/sonar/python.xml
+
       - name: Prepare monorepo scanner properties and coverage
         run: python3 .github/scripts/prepare-sonar-coverage.py
 
       - name: Scan and enforce SonarQube Cloud quality gate
+        id: sonar-scan
         uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
+          scannerVersion: 8.4.0.16527
           args: >
             -Dproject.settings=testing-results/sonar/scan.properties
+            -Dsonar.scanner.autoconfig.enabled=false
+            -Dsonar.scanner.metadataFilePath=${{ github.workspace }}/testing-results/sonar/report-task.txt
             -Dsonar.qualitygate.wait=true
+
+      - name: Report failed Sonar gate conditions
+        if: "!cancelled() && steps.sonar-scan.outcome == 'failure'"
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/report-sonar-gate.py
 
   security:
     name: security (trivy + owasp + sbom)
     runs-on: ubuntu-latest
-    needs: [build-test-lint, functional-equivalence-lint]
+    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, postgres-reference-fixtures, reactive-provider-maven]
+    # Trivy requires the complete POM set. OWASP and Syft can still scan the
+    # source tree if a producer fails before uploading its artifact.
+    if: "!cancelled()"
     permissions:
       contents: read
       security-events: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
@@ -294,6 +502,21 @@ jobs:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
 
+      # A one-day summary keeps findings reviewable when the code-scanning API is
+      # unavailable. Secret-detection messages are omitted to avoid exposing matches.
+      - name: Prepare safe Trivy findings artifact
+        if: "!cancelled() && hashFiles('trivy-fs.sarif') != ''"
+        run: python3 .github/scripts/summarize-trivy-sarif.py trivy-fs.sarif "$RUNNER_TEMP/trivy-findings.json"
+
+      - name: Upload safe Trivy findings artifact
+        if: "!cancelled() && hashFiles('trivy-fs.sarif') != ''"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-findings-${{ github.run_id }}
+          path: ${{ runner.temp }}/trivy-findings.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Get UTC date
         if: "!cancelled()"
         id: owasp-date
@@ -302,7 +525,7 @@ jobs:
       - name: Restore OWASP vulnerability data
         if: "!cancelled()"
         id: owasp-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/dependency-check-data
           key: owasp-13.0.0-${{ secrets.NVD_API_KEY != '' && 'api' || 'mirror' }}-${{ runner.os }}-${{ steps.owasp-date.outputs.day }}
@@ -366,7 +589,7 @@ jobs:
 
       - name: Cache verified OWASP vulnerability data
         if: "!cancelled() && steps.owasp-update.outcome == 'success' && steps.owasp-cache.outputs.cache-hit != 'true'"
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/dependency-check-data
           key: owasp-13.0.0-${{ secrets.NVD_API_KEY != '' && 'api' || 'mirror' }}-${{ runner.os }}-${{ steps.owasp-date.outputs.day }}
@@ -414,7 +637,7 @@ jobs:
         service: [gateway-service, user-service, tweet-service, interaction-service]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -449,7 +672,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ steps.image.outputs.name }}
           labels: |

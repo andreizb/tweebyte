@@ -15,10 +15,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
@@ -46,7 +46,7 @@ import static org.mockito.Mockito.verify;
  * (Status.PENDING branch), - updateFollowRequest invalid-status branches (PENDING update,
  * follower-self ACCEPT).
  */
-@ExtendWith(SpringExtension.class)
+@ExtendWith(MockitoExtension.class)
 class FollowServiceBranchTests {
 
 	private FollowService followService;
@@ -78,7 +78,7 @@ class FollowServiceBranchTests {
 
 	@BeforeEach
 	void init() {
-		given(this.redisTemplate.opsForValue()).willReturn(this.valueOperations);
+		org.mockito.Mockito.lenient().when(this.redisTemplate.opsForValue()).thenReturn(this.valueOperations);
 		this.followService = new FollowService(this.userService, this.followRepository, this.followMapper,
 				this.redisTemplate, this.countCache, this.tweetInteractionsService);
 		ReflectionTestUtils.setField(this.followService, "self", this.followService);

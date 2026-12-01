@@ -8,6 +8,7 @@ package ro.tweebyte.tweetservice.controller;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -57,6 +58,7 @@ public class AiController {
 	public Flux<ServerSentEvent<String>> summarize(@RequestBody Map<String, String> body) {
 		String prompt = body.getOrDefault(PROMPT_KEY, "");
 		long start = System.nanoTime();
+		AtomicBoolean upstreamFailed = new AtomicBoolean();
 		AtomicLong firstTokenNanos = new AtomicLong(-1);
 		AtomicLong lastTokenNanos = new AtomicLong(-1);
 
@@ -64,6 +66,7 @@ public class AiController {
 			.user(prompt)
 			.stream()
 			.content()
+			.doOnError(error -> upstreamFailed.set(true))
 			.doOnSubscribe(s -> this.poolMetrics.onSubscribe())
 			.doOnNext(token -> {
 				long now = System.nanoTime();
@@ -83,7 +86,8 @@ public class AiController {
 				return event;
 			})
 			.doFinally(signalType -> {
-				this.aiMetrics.recordEndToEnd(Duration.ofNanos(System.nanoTime() - start), outcomeFor(signalType));
+				this.aiMetrics.recordEndToEnd(Duration.ofNanos(System.nanoTime() - start),
+						upstreamFailed.get() ? AiLatencyMetrics.OUTCOME_ERROR : outcomeFor(signalType));
 				this.poolMetrics.onTerminate(signalType);
 			});
 	}

@@ -65,7 +65,7 @@ class CountCacheTests {
 
 		StepVerifier.create(this.countCache.get(key, loader)).expectNext(42L).verifyComplete();
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), any(Duration.class));
 	}
 
 	@Test
@@ -127,7 +127,7 @@ class CountCacheTests {
 			.assertNext(counts -> assertThat(counts).containsEntry(idOne, 5L).containsEntry(idTwo, 9L))
 			.verifyComplete();
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), any(Duration.class));
 	}
 
 	@Test

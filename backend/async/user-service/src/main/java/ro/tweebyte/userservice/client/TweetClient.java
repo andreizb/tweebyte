@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
+import io.github.resilience4j.bulkhead.annotation.Bulkhead.Type;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
@@ -49,7 +50,7 @@ public class TweetClient {
 	// trimming one cross-service round-trip.
 	@CircuitBreaker(name = "tweetClient", fallbackMethod = "getUserProfileTweetsFallback")
 	@Retry(name = "tweetClient")
-	@Bulkhead(name = "tweetClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "tweetClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "tweetClient")
 	public CompletableFuture<List<TweetDto>> getUserProfileTweets(UUID userId) {
 		return CompletableFuture.supplyAsync(() -> this.restClient.get()
@@ -66,7 +67,7 @@ public class TweetClient {
 	// Cross-DB media references held by tweet-service, for the stale-media GC.
 	@CircuitBreaker(name = "tweetClient", fallbackMethod = "getReferencedMediaIdsFallback")
 	@Retry(name = "tweetClient")
-	@Bulkhead(name = "tweetClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "tweetClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "tweetClient")
 	public CompletableFuture<List<UUID>> getReferencedMediaIds() {
 		return CompletableFuture.supplyAsync(() -> this.restClient.get()
