@@ -1,0 +1,974 @@
+{
+  "applicationSource": "2d987b02fcfc397c77eb7bac30665b4516e2c3bf",
+  "closing": {
+    "appCount": 1,
+    "cleanupVerifiedOn": [
+      "writer"
+    ],
+    "engine": "postgresql",
+    "policy": "single",
+    "receiptSetSha256": "41092f00c1469a7b0b212a178acd0f56d487ac5046a6ff87dff936ce19efd20d",
+    "windows": {
+      "measure": {
+        "commits": 5,
+        "conflicts": 0,
+        "dropped": 0,
+        "failures": 0,
+        "generatorCpuMicros": 131365,
+        "http200": 22,
+        "latencyMs": {
+          "p50": 10,
+          "p95": 26.199999999999985,
+          "p99": 39.64,
+          "p999": 42.66400000000004
+        },
+        "nativeSides": 1,
+        "perJvmHttp": {
+          "r1": 22
+        },
+        "primaryGets": 17,
+        "reads": 12,
+        "standbyGets": 0,
+        "successfulOperations": 17
+      },
+      "warmup": {
+        "commits": 5,
+        "conflicts": 0,
+        "dropped": 0,
+        "failures": 0,
+        "generatorCpuMicros": 112974,
+        "http200": 22,
+        "latencyMs": {
+          "p50": 10,
+          "p95": 20,
+          "p99": 20,
+          "p999": 20
+        },
+        "nativeSides": 1,
+        "perJvmHttp": {
+          "r1": 22
+        },
+        "primaryGets": 17,
+        "reads": 12,
+        "standbyGets": 0,
+        "successfulOperations": 17
+      }
+    }
+  },
+  "closingSource": "ec9a3b7171af09111f5eb1c447e39998b798f569",
+  "communityPackages": {
+    "mariadb": {
+      "package": "mariadb-server-core_11.8.9+ds-0+deb13u1_amd64.deb",
+      "qualifiedDistribution": "MariaDB Community Server 11.8.9 (Debian)",
+      "sha256": "0d14ff7db4b97ba76ece9e1531f509ce9d82d7c8eba6c56bcb569d87d0481654",
+      "source": "Debian-signed package index"
+    },
+    "mysql": {
+      "package": "mysql-community-server-core_8.4.13.1-1debian13_amd64.deb",
+      "qualifiedDistribution": "MySQL Community Server 8.4.13 GPL",
+      "sha256": "f38975e7215abcb49af49492edbb0d93c054884510f88de9e52ce590cda21e92",
+      "source": "vendor-signed package index"
+    },
+    "postgresql": {
+      "embeddedArchive": "postgres-linux-x86_64.txz",
+      "embeddedSha256": "d24cafae863e1ba9502bdc27942661391748ce60345725e7a15429be637fc8b6",
+      "package": "embedded-postgres-binaries-linux-amd64-16.4.0.jar",
+      "qualifiedDistribution": "PostgreSQL 16.4 (Zonky embedded Linux distribution)",
+      "sha256": "14a5cf546aee7d327a2f5b46be6c571f2f724a2b485c270d46f3e44a1ac3df18",
+      "source": "Maven Central checksum; Zonky embedded PostgreSQL distribution"
+    }
+  },
+  "drivers": {
+    "mariadb": {
+      "jpa": {
+        "driverBuild": "3.5.11",
+        "driverName": "MariaDB Connector/J",
+        "jdbcIsolation": 2,
+        "primaryRole": "writable",
+        "serverEdition": "-- Please help get to 10k stars at https://github.com/MariaDB/Server",
+        "serverVersion": "11.8.9-MariaDB-0+deb13u1 from Debian-log",
+        "stack": "jpa",
+        "standbyRole": "read-only",
+        "virtualThread": false
+      },
+      "loom": {
+        "driverBuild": "3.5.11",
+        "driverName": "MariaDB Connector/J",
+        "jdbcIsolation": 2,
+        "primaryRole": "writable",
+        "serverEdition": "-- Please help get to 10k stars at https://github.com/MariaDB/Server",
+        "serverVersion": "11.8.9-MariaDB-0+deb13u1 from Debian-log",
+        "stack": "loom",
+        "standbyRole": "read-only",
+        "virtualThread": true
+      },
+      "quarkus-orm": {
+        "driverBuild": "4.5.35",
+        "driverName": "io.vertx.mysqlclient.spi.MySQLDriver",
+        "primaryRole": "writable",
+        "serverEdition": "-- Please help get to 10k stars at https://github.com/MariaDB/Server",
+        "serverVersion": "11.8.9-MariaDB-0+deb13u1 from Debian-log",
+        "stack": "quarkus-orm",
+        "standbyRole": "read-only"
+      },
+      "spring": {
+        "driverBuild": "1.4.2",
+        "driverName": "org.mariadb.r2dbc.MariadbConnectionFactory",
+        "primaryRole": "writable",
+        "serverEdition": "-- Please help get to 10k stars at https://github.com/MariaDB/Server",
+        "serverVersion": "11.8.9-MariaDB-0+deb13u1 from Debian-log",
+        "stack": "spring",
+        "standbyRole": "read-only"
+      }
+    },
+    "mysql": {
+      "jpa": {
+        "driverBuild": "mysql-connector-j-26.10.0 (Revision: fac9201148ebe3f84a5754cb86ebbacaf1cdce7f)",
+        "driverName": "MySQL Connector/J",
+        "jdbcIsolation": 2,
+        "primaryRole": "writable",
+        "serverEdition": "MySQL Community Server - GPL",
+        "serverVersion": "8.4.13",
+        "stack": "jpa",
+        "standbyRole": "read-only",
+        "virtualThread": false
+      },
+      "loom": {
+        "driverBuild": "mysql-connector-j-26.10.0 (Revision: fac9201148ebe3f84a5754cb86ebbacaf1cdce7f)",
+        "driverName": "MySQL Connector/J",
+        "jdbcIsolation": 2,
+        "primaryRole": "writable",
+        "serverEdition": "MySQL Community Server - GPL",
+        "serverVersion": "8.4.13",
+        "stack": "loom",
+        "standbyRole": "read-only",
+        "virtualThread": true
+      },
+      "quarkus-orm": {
+        "driverBuild": "4.5.35",
+        "driverName": "io.vertx.mysqlclient.spi.MySQLDriver",
+        "primaryRole": "writable",
+        "serverEdition": "MySQL Community Server - GPL",
+        "serverVersion": "8.4.13",
+        "stack": "quarkus-orm",
+        "standbyRole": "read-only"
+      },
+      "spring": {
+        "driverBuild": "1.4.3",
+        "driverName": "io.asyncer.r2dbc.mysql.MySqlConnectionFactory",
+        "primaryRole": "writable",
+        "serverEdition": "MySQL Community Server - GPL",
+        "serverVersion": "8.4.13",
+        "stack": "spring",
+        "standbyRole": "read-only"
+      }
+    },
+    "postgresql": {
+      "jpa": {
+        "driverBuild": "42.7.14",
+        "driverName": "PostgreSQL JDBC Driver",
+        "jdbcIsolation": 2,
+        "primaryRole": "primary",
+        "serverEdition": "PostgreSQL",
+        "serverVersion": "16.4",
+        "stack": "jpa",
+        "standbyRole": "standby",
+        "virtualThread": false
+      },
+      "loom": {
+        "driverBuild": "42.7.14",
+        "driverName": "PostgreSQL JDBC Driver",
+        "jdbcIsolation": 2,
+        "primaryRole": "primary",
+        "serverEdition": "PostgreSQL",
+        "serverVersion": "16.4",
+        "stack": "loom",
+        "standbyRole": "standby",
+        "virtualThread": true
+      },
+      "quarkus-orm": {
+        "driverBuild": "4.5.35",
+        "driverName": "io.vertx.pgclient.spi.PgDriver",
+        "primaryRole": "primary",
+        "serverEdition": "PostgreSQL",
+        "serverVersion": "PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+        "stack": "quarkus-orm",
+        "standbyRole": "standby"
+      },
+      "spring": {
+        "driverBuild": "1.1.3.RELEASE",
+        "driverName": "io.r2dbc.postgresql.PostgresqlConnectionFactory",
+        "primaryRole": "primary",
+        "serverEdition": "PostgreSQL",
+        "serverVersion": "PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+        "stack": "spring",
+        "standbyRole": "standby"
+      }
+    }
+  },
+  "failedAttempts": [
+    "An initial cloud dependency resolver reused an expired process-local proxy, and the Adoptium metadata endpoint returned 403. The pinned Temurin release and a fresh per-process Maven proxy completed every package.",
+    "ab51d7ee rejected all three MariaDB layouts when a boolean embedded in CONCAT returned OFF/ON. The published numeric conversion passed on 793a1a80.",
+    "Automatic approval review interrupted the superseded MySQL run when default k6 usage reporting attempted a request to Grafana. The interrupted run supplied no admitted measurement. All admitted 793a1a80 runs disabled reporting. At ec9a3b71 both public launchers set that flag; the closing real run observed it with no parent override."
+  ],
+  "limits": [
+    "Process-hosted functional windows use shared Cloud quotas. App cgroup CPU, memory admission, Docker peripheral behavior and capacity comparisons were outside this run.",
+    "Oracle and SQL Server driver packages built. There was no licensed engine or live HA verification for either.",
+    "One representative Spring R2DBC workload exercised each database layout; all four adapters independently exercised real routes. Other rate levels, sizes, workloads and unlisted topology/application-count combinations were not measured."
+  ],
+  "matrix": [
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer"
+      ],
+      "engine": "postgresql",
+      "policy": "single",
+      "receiptSetSha256": "40faf0a7ba7ca0b29e13b95145f2fe451938ef9254e2c8ee4906811d3e73a626",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 123663,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 10,
+            "p95": 21.799999999999997,
+            "p99": 24.36,
+            "p999": 24.936000000000007
+          },
+          "nativeSides": 1,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 132964,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 30.25,
+            "p99": 35.65,
+            "p999": 36.86500000000001
+          },
+          "nativeSides": 1,
+          "perJvmHttp": {
+            "r1": 21
+          },
+          "primaryGets": 16,
+          "reads": 11,
+          "standbyGets": 0,
+          "successfulOperations": 16
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "postgresql",
+      "policy": "passive",
+      "receiptSetSha256": "7d9affb05a1d9acceeac26623be74938d71a2bfec7f04c19621454160529b2de",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 131590,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 11,
+            "p95": 41.99999999999997,
+            "p99": 64.39999999999999,
+            "p999": 69.44000000000005
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 125577,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 16,
+            "p95": 33.599999999999994,
+            "p99": 41.92,
+            "p999": 43.79200000000002
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "postgresql",
+      "policy": "read",
+      "receiptSetSha256": "e6d74b5b4c9cbdaf858c32abffaeba42d4d5c630cc71cb2adbfebe92d87d5859",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 107039,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 11.5,
+            "p95": 32.75,
+            "p99": 39.349999999999994,
+            "p999": 40.835000000000015
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 21
+          },
+          "primaryGets": 8,
+          "reads": 11,
+          "standbyGets": 8,
+          "successfulOperations": 16
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 105663,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 11,
+            "p95": 47.25,
+            "p99": 81.44999999999999,
+            "p999": 89.14500000000007
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 21
+          },
+          "primaryGets": 8,
+          "reads": 11,
+          "standbyGets": 8,
+          "successfulOperations": 16
+        }
+      }
+    },
+    {
+      "appCount": 2,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "postgresql",
+      "policy": "read",
+      "receiptSetSha256": "f62b8846a84a0f3249d0458d45dca9f401ae2613182b0356f89da4d648d35ff8",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 121999,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 17,
+            "p95": 37.2,
+            "p99": 37.84,
+            "p999": 37.984
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 11,
+            "r2": 11
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 136697,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 29,
+            "p99": 29,
+            "p999": 29
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 11,
+            "r2": 10
+          },
+          "primaryGets": 8,
+          "reads": 11,
+          "standbyGets": 8,
+          "successfulOperations": 16
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer"
+      ],
+      "engine": "mysql",
+      "policy": "single",
+      "receiptSetSha256": "b2b3a63f91120e547a8594a581e9249d9b8ddbbeff18bc490d451cd13598feea",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 133736,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 13,
+            "p95": 51.799999999999955,
+            "p99": 95.96,
+            "p999": 105.89600000000013
+          },
+          "nativeSides": 1,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 129194,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 26.2,
+            "p99": 26.84,
+            "p999": 26.984
+          },
+          "nativeSides": 1,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "mysql",
+      "policy": "passive",
+      "receiptSetSha256": "e58393e5e4f40853f4d7e0f3a80ed8abd3d6e73af500310576d5da4f7fafebc0",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 121339,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 13,
+            "p95": 32.5,
+            "p99": 36.099999999999994,
+            "p999": 36.91000000000001
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 21
+          },
+          "primaryGets": 16,
+          "reads": 11,
+          "standbyGets": 0,
+          "successfulOperations": 16
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 103587,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 11,
+            "p95": 33,
+            "p99": 36.2,
+            "p999": 36.92000000000001
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "mysql",
+      "policy": "read",
+      "receiptSetSha256": "71893c9d899bc4adeeb13a2be058c853e9f5d276736777ddd368c06dc64cfd2c",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 113710,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 14,
+            "p95": 42,
+            "p99": 42,
+            "p999": 42
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 102997,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 36,
+            "p99": 39.2,
+            "p999": 39.92000000000001
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 2,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "mysql",
+      "policy": "read",
+      "receiptSetSha256": "5a2bbdc99b702b1dccecad09f5a8da57f7ad024a2826e21ebaad489f59939ccb",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 143592,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 16,
+            "p95": 65.99999999999993,
+            "p99": 130,
+            "p999": 144.40000000000018
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 11,
+            "r2": 11
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 125041,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 22,
+            "p95": 63.199999999999946,
+            "p99": 108.63999999999999,
+            "p999": 118.86400000000012
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 11,
+            "r2": 11
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer"
+      ],
+      "engine": "mariadb",
+      "policy": "single",
+      "receiptSetSha256": "69e6e17d73c66a4a47d694800a2067df46bea65c9b33c62ecb6fb62ab81e5ef5",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 176600,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 11,
+            "p95": 25,
+            "p99": 25,
+            "p999": 25
+          },
+          "nativeSides": 1,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 110845,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 23.799999999999997,
+            "p99": 26.36,
+            "p999": 26.936000000000007
+          },
+          "nativeSides": 1,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "mariadb",
+      "policy": "passive",
+      "receiptSetSha256": "21692b4c22f90562856758e5a912cd61ac6184d928a78088e3583d1288c85bec",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 112972,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 10.5,
+            "p95": 21,
+            "p99": 23.4,
+            "p999": 23.940000000000005
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 21
+          },
+          "primaryGets": 16,
+          "reads": 11,
+          "standbyGets": 0,
+          "successfulOperations": 16
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 104974,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 22.999999999999996,
+            "p99": 26.2,
+            "p999": 26.92000000000001
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 17,
+          "reads": 12,
+          "standbyGets": 0,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 1,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "mariadb",
+      "policy": "read",
+      "receiptSetSha256": "f64ec7e0dd531577de3a4d04d50c31d5ac2bdb0adbcbb532797b0b7d1d667335",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 94966,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 9,
+            "p95": 33.2,
+            "p99": 33.84,
+            "p999": 33.984
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 103499,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 9,
+            "p95": 17.4,
+            "p99": 18.68,
+            "p999": 18.968000000000004
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 22
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        }
+      }
+    },
+    {
+      "appCount": 2,
+      "cleanupVerifiedOn": [
+        "writer",
+        "standby"
+      ],
+      "engine": "mariadb",
+      "policy": "read",
+      "receiptSetSha256": "45ec4628739e9d2b24e6209e64b196793671ba0a253d37ca1933db105af93ada",
+      "windows": {
+        "measure": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 126961,
+          "http200": 22,
+          "latencyMs": {
+            "p50": 13,
+            "p95": 32.599999999999994,
+            "p99": 40.92,
+            "p999": 42.79200000000002
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 11,
+            "r2": 11
+          },
+          "primaryGets": 8,
+          "reads": 12,
+          "standbyGets": 9,
+          "successfulOperations": 17
+        },
+        "warmup": {
+          "commits": 5,
+          "conflicts": 0,
+          "dropped": 0,
+          "failures": 0,
+          "generatorCpuMicros": 104143,
+          "http200": 21,
+          "latencyMs": {
+            "p50": 12,
+            "p95": 26,
+            "p99": 26,
+            "p999": 26
+          },
+          "nativeSides": 2,
+          "perJvmHttp": {
+            "r1": 11,
+            "r2": 10
+          },
+          "primaryGets": 8,
+          "reads": 11,
+          "standbyGets": 8,
+          "successfulOperations": 16
+        }
+      }
+    }
+  ],
+  "matrixSource": "793a1a80c7637dfe03fc5a461c97858b140396c2",
+  "matrixTotals": {
+    "measure": {
+      "commits": 60,
+      "conflicts": 0,
+      "dropped": 0,
+      "failures": 0,
+      "http200": 261,
+      "primaryGets": 148,
+      "reads": 141,
+      "standbyGets": 53,
+      "successfulOperations": 201
+    },
+    "warmup": {
+      "commits": 60,
+      "conflicts": 0,
+      "dropped": 0,
+      "failures": 0,
+      "http200": 260,
+      "primaryGets": 149,
+      "reads": 140,
+      "standbyGets": 51,
+      "successfulOperations": 200
+    }
+  },
+  "modulePackageSha256": {
+    "jpa": "ff6dbcf72eaa88a2ad5313d714bfbbce14847aae890ce7493874b0710a1c4979",
+    "native-mariadb": "9e38727de8d5b3ff75e2cec1a2c0b8f23b2066226ec51016046476b3666051ad",
+    "native-mariadb-replica": "ff0815924fcc32952fb7b990351134ed91bd12b7ab027c1a4bc4a220a7f2b3f3",
+    "native-mysql": "c0ccf8c1e484006c30a5821288af278a98e9b585a3bc6c5fb64058998929b5f5",
+    "native-mysql-replica": "13240681aff8aca7f4ddff8dd369f40e8d95108c6d37339bbb69b792811958f3",
+    "native-oracle": "4e374d33408880f0321d5cd38d8b8233930d03ecef6075521cff2299529654ec",
+    "native-postgresql": "eea23673e3308e71014238143d3675d8f59f5bfa11ac85749e38ec0dd0000bbd",
+    "native-postgresql-replica": "30eb0c70985f561dc57b8054295bdcb5d5849150b525065e97ae6a292d109c36",
+    "native-sqlserver": "518b6d5f7eed8f50b0453f8f6beb5d0dd88a1523a52993ddc8ee4e1ac853f37b",
+    "r2dbc": "ba41cb49eab4675b5d5a30aabf17004a4ced9b2bf2ebceefa7bbc7f55d88d95d"
+  },
+  "priorReceiptsCleaned": 4,
+  "program": {
+    "admission": "functional-only",
+    "arrivalRate": 8,
+    "controlledStandbyReadPercent": 60,
+    "measurementSeconds": 2,
+    "mode": "open",
+    "owners": 4,
+    "readPercent": 70,
+    "repeats": 1,
+    "warmupSeconds": 2,
+    "workload": "mixed",
+    "writers": 1024
+  },
+  "pythonTests": {
+    "793a1a80": 24,
+    "ab51d7ee": 23,
+    "dc247d58": 21,
+    "ec9a3b71": 24
+  },
+  "sourceTreeDataset": {
+    "reading_shelf": {
+      "rows": 1593,
+      "sha256": "584ce6a4cd36a08e466dad78bbaa4529bdcaf04b1509fc7b2143c6405bd8255a"
+    },
+    "shelf_entry": {
+      "rows": 1140,
+      "sha256": "6e9b15a0c1ee898e737d9da57609d8cf56e403c3f9240b0da161aaae8bb379ed"
+    },
+    "tweets": {
+      "rows": 1024,
+      "sha256": "9c8ff5d7658d8d84a2c914dfb10b9556fa290e713589fccc042389340d03d623"
+    }
+  },
+  "toolchain": {
+    "java": "Eclipse Temurin 25.0.5.1+2",
+    "k6": "0.54.0",
+    "maven": "3.9.16",
+    "nginx": "1.30.8",
+    "os": "Debian 13 linux/amd64"
+  }
+}
