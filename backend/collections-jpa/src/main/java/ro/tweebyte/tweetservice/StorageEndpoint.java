@@ -45,7 +45,7 @@ class StorageEndpoint {
                 case "mysql" -> "select case when @@global.read_only=1 then 'read-only' else 'writable' end,@@version_comment";
                 case "mssql" -> "select coalesce(case sys.fn_hadr_is_primary_replica(db_name()) "
                         + "when 1 then 'primary' when 0 then 'standby' end,'standalone'), cast(serverproperty('Edition') as varchar(200))";
-                default -> "select d.database_role,v.banner from v$database d cross join v$version v where v.banner like 'Oracle Database%'";
+                default -> "select d.database_role,v.banner from v$database d cross join v$version v where (v.banner like 'Oracle Database%' or v.banner like 'Oracle AI Database%')";
             };
             try (ResultSet row = query.executeQuery(sql)) {
                 if (!row.next()) throw new IllegalStateException("Missing database role");

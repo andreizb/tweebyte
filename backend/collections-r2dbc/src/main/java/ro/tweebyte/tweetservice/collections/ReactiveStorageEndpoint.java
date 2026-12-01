@@ -25,7 +25,7 @@ class ReactiveStorageEndpoint {
             case "mssql" -> "SELECT coalesce(case sys.fn_hadr_is_primary_replica(db_name()) when 1 then 'primary' "
                     +"when 0 then 'standby' end,'standalone'), cast(serverproperty('ProductVersion') as varchar(100)), "
                     +"cast(serverproperty('Edition') as varchar(200))";
-            case "oracle" -> "SELECT d.database_role,v.banner,v.banner FROM v$database d CROSS JOIN v$version v WHERE v.banner LIKE 'Oracle Database%'";
+            case "oracle" -> "SELECT d.database_role,v.banner,v.banner FROM v$database d CROSS JOIN v$version v WHERE (v.banner LIKE 'Oracle Database%' OR v.banner LIKE 'Oracle AI Database%')";
             default -> throw new IllegalArgumentException("Unknown engine");
         };
         return Mono.deferContextual(ctx -> {

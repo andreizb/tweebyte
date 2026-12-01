@@ -77,7 +77,7 @@ public class StorageRoutes {
                     + "when 0 then 'standby' end,'standalone'), cast(serverproperty('ProductVersion') as varchar(100)), "
                     + "cast(serverproperty('Edition') as varchar(200))";
             case "oracle" -> "select d.database_role,v.banner,v.banner from v$database d cross join v$version v "
-                    + "where v.banner like 'Oracle Database%'";
+                    + "where (v.banner like 'Oracle Database%' or v.banner like 'Oracle AI Database%')";
             default -> throw new IllegalStateException("Unsupported evidence query");
         };
         return forRead(route).withSession(s -> s.createNativeQuery(sql, Object[].class).getSingleResult())
