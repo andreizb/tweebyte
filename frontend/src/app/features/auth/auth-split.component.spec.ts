@@ -14,10 +14,8 @@ describe('AuthSplitComponent', () => {
   it('renders the branded hero copy', async () => {
     await render(HostComponent);
     const text = document.body.textContent ?? '';
-    expect(text).toContain('Happening now.');
-    expect(text).toContain('Join');
-    expect(text).toContain('Tweebyte');
-    expect(text).toContain('today.');
+    expect(text).toContain('A place for good conversation.');
+    expect(text).toContain('Follow people you’re curious about.');
   });
 
   it('projects the slotted form content via <ng-content>', async () => {

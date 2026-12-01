@@ -20,7 +20,7 @@ const MAX_LEN = 280;
 
 /**
  * ComposeBox — posts a tweet (POST /tweets/{uid}). Enforces the backend's >=10 char
- * minimum client-side and a 280 ceiling, with a live ring counter. Emits the created
+ * minimum client-side and a 280 ceiling, with a live character count. Emits the created
  * tweet so the feed can optimistically prepend it.
  */
 @Component({
@@ -29,32 +29,37 @@ const MAX_LEN = 280;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, AvatarComponent, ButtonComponent],
   template: `
-    <div class="flex gap-3 px-4 py-3">
+    <div class="surface flex gap-3 p-4 sm:gap-4 sm:p-5">
       <tb-avatar [name]="username()" size="md" class="mt-1" />
       <div class="min-w-0 flex-1">
+        <label class="mb-1.5 block text-sm font-bold" for="compose-post">Write a post</label>
         <textarea
+          id="compose-post"
           [(ngModel)]="text"
           (input)="onInput()"
           [placeholder]="placeholder()"
           rows="2"
-          class="w-full resize-none border-0 bg-transparent py-2 text-xl outline-none placeholder:text-muted-foreground"
+          class="field min-h-[4.5rem] resize-y bg-background"
+          aria-describedby="compose-count"
           [attr.maxlength]="max + 40"
           aria-label="Compose a new post"
         ></textarea>
 
-        <div class="flex items-center justify-between border-t border-border pt-2">
-          <span class="text-xs text-muted-foreground">
-            {{ tooShort() ? (min - len()) + ' more to post' : '' }}
-          </span>
+        <div class="mt-2 flex items-center justify-end gap-3">
+          <p id="compose-count" class="mr-auto text-xs leading-normal text-muted-foreground">
+            @if (tooShort()) {
+              {{ min - len() }} more to post
+            } @else {
+              {{ min }}–{{ max }} characters
+            }
+          </p>
           <div class="flex items-center gap-3">
             @if (len() > 0) {
-              <span
-                class="text-xs tabular-nums"
-                [class.text-muted-foreground]="remaining() > 20"
+              <span class="text-xs tabular-nums text-muted-foreground"
                 [class.text-warn]="remaining() <= 20 && remaining() >= 0"
                 [class.text-destructive]="remaining() < 0"
-                >{{ remaining() }}</span
-              >
+                [attr.aria-label]="remaining() < 0 ? -remaining() + ' characters over the limit' : remaining() + ' characters remaining'"
+              >{{ len() }}/{{ max }}</span>
             }
             <button tbButton variant="brand" size="md" [loading]="posting()" [disabled]="!canPost()" (click)="post()">
               Post
@@ -66,7 +71,7 @@ const MAX_LEN = 280;
   `
 })
 export class ComposeBoxComponent {
-  readonly placeholder = input('What is happening?!');
+  readonly placeholder = input('What’s on your mind?');
   readonly posted = output<TweetDto>();
 
   private readonly tweets = inject(TweetService);

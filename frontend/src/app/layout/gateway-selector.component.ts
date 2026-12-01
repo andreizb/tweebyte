@@ -20,13 +20,13 @@ import { HealthDotComponent } from './health-dot.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [HealthDotComponent],
   template: `
-    <div class="flex flex-col gap-2 rounded-2xl border border-border bg-secondary/40 p-3">
+    <div class="surface flex flex-col gap-2 p-4">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span class="text-sm font-bold">
           Connection
         </span>
         @if (showLatency()) {
-          <span class="font-mono text-[11px] text-muted-foreground" title="Last request round-trip">
+          <span class="font-mono text-xs text-muted-foreground" title="Last request round-trip">
             {{ latencyLabel() }}
           </span>
         }
@@ -36,7 +36,7 @@ import { HealthDotComponent } from './health-dot.component';
         <div
           role="radiogroup"
           aria-label="Active gateway"
-          class="grid gap-1 rounded-full bg-background p-1"
+          class="grid gap-1 rounded-lg bg-background p-1"
           [style.gridTemplateColumns]="'repeat(' + registry.gateways().length + ', minmax(0, 1fr))'"
         >
           @for (gw of registry.gateways(); track gw.id) {
@@ -45,7 +45,7 @@ import { HealthDotComponent } from './health-dot.component';
               role="radio"
               [attr.aria-checked]="registry.activeId() === gw.id"
               (click)="select(gw.id)"
-              class="relative z-10 flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              class="relative z-10 flex min-h-11 items-center justify-center gap-2 rounded-md px-2 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               [class.bg-brand]="registry.activeId() === gw.id"
               [class.text-brand-foreground]="registry.activeId() === gw.id"
               [class.text-muted-foreground]="registry.activeId() !== gw.id"
@@ -62,7 +62,7 @@ import { HealthDotComponent } from './health-dot.component';
         </div>
       }
 
-      <p class="truncate px-1 font-mono text-[11px] leading-snug text-muted-foreground" [attr.title]="registry.activeBaseUrl()">
+      <p class="break-all px-1 font-mono text-xs leading-snug text-muted-foreground" [attr.title]="registry.activeBaseUrl()">
         {{ registry.activeBaseUrl() }}
       </p>
     </div>

@@ -64,7 +64,7 @@ test.describe('Feed', () => {
     await expect(page.getByText("You're all caught up.")).toBeVisible({ timeout: 10_000 });
   });
 
-  test('a failed page-2 load is non-fatal: keeps page 1, no error state, retries on next scroll', async ({
+  test('a failed page-2 load is non-fatal: keeps page 1 and offers a retry', async ({
     page
   }) => {
     await login(page);
@@ -77,13 +77,14 @@ test.describe('Feed', () => {
     await mockFail(page, 'feed', 403);
     await feed.locator('li').last().scrollIntoViewIfNeeded();
     // The page-2 spinner clears and the list is unchanged — no global error state.
+    const retry = page.getByRole('button', { name: 'Retry loading posts' });
+    await expect(retry).toBeVisible();
     await expect(page.getByTestId('feed-loading-more')).toHaveCount(0);
     await expect(feed).toBeVisible();
     expect(await feed.locator('li').count()).toBe(firstPage);
 
-    // Clear the failure and scroll again — the sentinel can fire once more and page 2 loads.
     await mockReset(page, 'feed');
-    await feed.locator('li').last().scrollIntoViewIfNeeded();
+    await retry.click();
     await expect.poll(() => feed.locator('li').count()).toBeGreaterThan(firstPage);
     await expect(page.getByText("You're all caught up.")).toBeVisible({ timeout: 10_000 });
   });

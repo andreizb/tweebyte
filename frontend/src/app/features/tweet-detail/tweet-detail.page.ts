@@ -44,22 +44,22 @@ const MIN_REPLY = 1;
   ],
   host: { class: 'block' },
   template: `
-    <header class="sticky top-0 z-20 flex items-center gap-4 border-b border-border bg-background/80 px-4 py-3 backdrop-blur">
+    <header class="page-heading">
       <button
         type="button"
-        class="grid h-9 w-9 place-items-center rounded-full hover:bg-accent"
+        class="icon-control"
         (click)="back()"
         aria-label="Back"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-      <h1 class="text-xl font-bold">Post</h1>
+      <h1>Post</h1>
     </header>
 
     @if (loading()) {
-      <div class="flex gap-3 px-4 py-4" data-testid="detail-skeleton">
+      <div class="surface flex gap-3 p-5" role="status" aria-label="Loading post" data-testid="detail-skeleton">
         <div class="skeleton h-11 w-11 rounded-full"></div>
         <div class="flex-1 space-y-2 py-1">
           <div class="skeleton h-3 w-1/3"></div>
@@ -67,37 +67,44 @@ const MIN_REPLY = 1;
         </div>
       </div>
     } @else if (notFound()) {
-      <div class="flex flex-col items-center gap-2 px-4 py-16 text-center" data-testid="detail-notfound">
+      <div class="surface empty-state" data-testid="detail-notfound">
         <h2 class="text-xl font-bold">Post not found</h2>
         <p class="text-muted-foreground">It may have been deleted.</p>
       </div>
     } @else if (tweet()) {
-      <tb-tweet-card [tweet]="tweet()!" [clickable]="false" />
+      <div class="surface overflow-hidden">
+        <tb-tweet-card [tweet]="tweet()!" [clickable]="false" />
 
-      <!-- Reply composer -->
-      <div class="flex gap-3 border-b border-border px-4 py-3">
-        <tb-avatar [name]="myHandle()" size="md" class="mt-1" />
-        <div class="min-w-0 flex-1">
-          <textarea
-            [(ngModel)]="replyText"
-            (input)="onReplyInput()"
-            rows="2"
-            placeholder="Post your reply"
-            class="w-full resize-none border-0 bg-transparent py-2 text-lg outline-none placeholder:text-muted-foreground"
-            aria-label="Post your reply"
-          ></textarea>
-          <div class="flex justify-end">
-            <button tbButton variant="brand" size="md" [loading]="posting()" [disabled]="!canReply()" (click)="postReply()">
-              Reply
-            </button>
+        <!-- Reply composer -->
+        <div class="flex gap-3 p-4 sm:gap-4 sm:p-5">
+          <tb-avatar [name]="myHandle()" size="md" class="mt-1" />
+          <div class="min-w-0 flex-1">
+            <label for="post-reply" class="mb-1.5 block text-sm font-bold">Write a reply</label>
+            <textarea
+              id="post-reply"
+              [(ngModel)]="replyText"
+              (input)="onReplyInput()"
+              rows="2"
+              placeholder="Post your reply"
+              class="field min-h-[4.5rem] resize-y bg-background"
+              aria-describedby="reply-hint"
+              aria-label="Post your reply"
+            ></textarea>
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p id="reply-hint" class="text-xs text-muted-foreground">At least {{ minReply }} characters</p>
+              <button tbButton variant="brand" size="md" [loading]="posting()" [disabled]="!canReply()" (click)="postReply()">
+                Reply
+              </button>
+            </div>
           </div>
         </div>
+
       </div>
 
-      <!-- Thread -->
-      <section aria-label="Replies">
+      <section class="surface mt-5" aria-labelledby="replies-heading">
+        <h2 id="replies-heading" class="section-heading border-b border-border px-4 py-3.5 sm:px-5">Replies</h2>
         @if (repliesLoading()) {
-          <div class="px-4 py-6 text-center" data-testid="replies-loading">
+          <div class="px-4 py-6 text-center" role="status" aria-label="Loading replies" data-testid="replies-loading">
             <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-muted-foreground border-r-transparent"></span>
           </div>
         } @else if (replies().length === 0) {
@@ -107,10 +114,10 @@ const MIN_REPLY = 1;
         } @else {
           <ul data-testid="replies-list">
             @for (r of replies(); track r.id) {
-              <li class="flex gap-3 border-b border-border px-4 py-3">
+              <li class="flex gap-3 border-b border-border px-4 py-4 last:border-b-0 sm:px-5">
                 <tb-avatar [name]="r.user_name ?? '?'" size="md" />
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-1.5 text-[15px]">
+                  <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm">
                     <span class="truncate font-bold">{{ r.user_name }}</span>
                     <span class="truncate text-muted-foreground">&#64;{{ r.user_name }}</span>
                     <span class="text-muted-foreground">·</span>
@@ -149,6 +156,7 @@ export class TweetDetailPage {
 
   replyText = '';
   readonly replyLen = signal(0);
+  readonly minReply = MIN_REPLY;
 
   readonly myHandle = computed(() => this.session.username() ?? 'you');
   readonly canReply = computed(() => this.replyLen() >= MIN_REPLY && !this.posting());
