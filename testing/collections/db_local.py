@@ -65,7 +65,8 @@ def stage(area, info):
     for path in paths:
         if not path.exists():
             with path.open("x") as stream:
-                stream.write(secrets.token_hex(32))
+                size=16 if info["engine"]=="mysql" and path.name=="stream-password" else 32
+                stream.write(secrets.token_hex(size))
     sql="CREATE TABLE coll_fixture_identity (fixture_id varchar(36) NOT NULL PRIMARY KEY);\n"
     if info["engine"]=="postgresql":
         secret=password.read_text()
@@ -93,8 +94,9 @@ def stage(area, info):
         bootstrap.chmod(0o755)
         stream=(area/"stream-password").read_text()
         reader=(area/"reader-password").read_text()
-        if not all(re.fullmatch(r"[a-f0-9]{64}",v) for v in (stream,reader)):
-            raise ValueError("invalid project credential file")
+        stream_length=32 if info["engine"]=="mysql" else 64
+        if not re.fullmatch(r"[a-f0-9]{"+str(stream_length)+"}",stream) or not re.fullmatch(r"[a-f0-9]{64}",reader):
+            raise ValueError("invalid streaming credential length for this engine; use a fresh disposable project")
         role=bootstrap/"01-stream.sql"
         role.write_text(f"CREATE USER 'collections_stream'@'%' IDENTIFIED BY '{stream}';\n"
                         "GRANT REPLICATION SLAVE ON *.* TO 'collections_stream'@'%';\n")

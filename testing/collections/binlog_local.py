@@ -8,7 +8,8 @@ from target import ROOT
 
 def client(compose, env, engine, service, *, sql=None, path=None, headings=False):
     key="MARIADB_ROOT_PASSWORD" if engine=="mariadb" else "MYSQL_ROOT_PASSWORD"
-    args="--batch --raw"+("" if headings else " --skip-column-names")
+    # The CLI must escape embedded newlines in GTID sets to preserve one row per channel.
+    args="--batch" if headings else "--batch --raw --skip-column-names"
     script='export MYSQL_PWD="$'+key+'"; exec '+engine+' --protocol=socket -uroot '+args+' collections'
     cmd=compose+["exec","-T",service,"sh","-ec",script]
     if path:
@@ -48,7 +49,7 @@ def bootstrap(compose, env, engine, init, area):
             raise ValueError("bootstrapping a new channel requires two empty project databases")
         name,position=writer_position(compose,env,engine)
         stream=(area/"stream-password").read_text()
-        if not re.fullmatch(r"[a-f0-9]{64}",stream):
+        if not re.fullmatch(r"[a-f0-9]{64}" if maria else r"[a-f0-9]{32}",stream):
             raise ValueError("invalid project streaming credential")
         if maria:
             change=(f"CHANGE MASTER TO MASTER_HOST='db',MASTER_USER='collections_stream',MASTER_PASSWORD='{stream}',"

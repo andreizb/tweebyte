@@ -23,8 +23,9 @@ def command(engine, *, headings=False):
         database = os.environ["COLLECTION_DATABASE"]
         if not re.fullmatch(r"[a-zA-Z0-9_]+",database):
             raise ValueError("use a simple fixture database identifier")
-        flags = [] if headings else ["--skip-column-names"]
-        return [engine, "--defaults-extra-file="+settings,"--batch",*flags,"--raw",database], ""
+        # Headed output can contain multiline GTID sets. Keep the client's tabular escaping for those rows.
+        flags = [] if headings else ["--skip-column-names","--raw"]
+        return [engine, "--defaults-extra-file="+settings,"--batch",*flags,database], ""
     if engine == "sqlserver":
         return ["sqlcmd","-S",os.environ["SQLCMDSERVER"],"-d",os.environ["SQLCMDDBNAME"],
                 "-b","-h","-1","-W"], "SET NOCOUNT ON;\n"
