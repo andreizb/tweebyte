@@ -86,7 +86,7 @@ export class ShelvesPage implements OnInit {
   readonly shelves = signal<ShelfDetail[]>([]);
   readonly tree = signal<ShelfDetail[]>([]);
   readonly selected = signal<Shelf | null>(null);
-  readonly recent = signal<TweetDto[]>([]);
+  readonly recent = signal<(TweetDto & { id: string })[]>([]);
   readonly chosen = signal<string[]>(this.incoming ? [this.incoming] : []);
   readonly message = signal('');
   readonly busy = signal(false);
@@ -97,7 +97,10 @@ export class ShelvesPage implements OnInit {
     void this.run(async () => {
       await this.list();
       const owner = this.session.userId();
-      if (owner) this.recent.set(await firstValueFrom(this.tweets.byUser(owner, 0, 12, false)));
+      if (owner) {
+        const rows = await firstValueFrom(this.tweets.byUser(owner, 0, 12, false));
+        this.recent.set(rows.filter((row): row is TweetDto & { id: string } => typeof row.id === 'string'));
+      }
     });
   }
 
