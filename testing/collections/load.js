@@ -11,6 +11,13 @@ const levels = Number(__ENV.LEVEL || 1);
 const owners = Number(__ENV.OWNERS || 4);
 const writers = Number(__ENV.WRITERS || 1024);
 const pageSize = Number(__ENV.PAGE_SIZE || 3);
+const replicaIds = (__ENV.REPLICA_IDS || '').split(',').filter(Boolean);
+const replicaWindow = __ENV.REPLICA_WINDOW || '';
+if ((replicaIds.length > 0) !== (replicaWindow !== '') || new Set(replicaIds).size !== replicaIds.length ||
+    replicaIds.some(id => !/^r[1-9][0-9]*$/.test(id)) ||
+    (replicaWindow && !/^[a-zA-Z0-9_-]{1,64}$/.test(replicaWindow))) {
+  throw new Error('Supply distinct REPLICA_IDS and a unique REPLICA_WINDOW together');
+}
 const depth = Number(__ENV.TREE_DEPTH || 2);
 const width = Number(__ENV.TREE_WIDTH || 2);
 const batchSize = Number(__ENV.BATCH_SIZE || 4);
@@ -28,12 +35,16 @@ const failure = new Rate('operation_failed');
 const commits = new Counter('committed_writes');
 const reads = new Counter('completed_reads');
 const conflicts = new Counter('stale_attempts');
+const routed = replicaIds.length ? new Counter('replica_http_requests') : null;
+const routingThresholds = {};
+for (const id of replicaIds) routingThresholds['replica_http_requests{instance:'+id+'}'] = ['count>0'];
 export const options = {
   scenarios: { work: mode === 'open' ?
     {executor:'constant-arrival-rate', rate:levels, timeUnit:'1s', duration,
      preAllocatedVUs:Number(__ENV.VUS || Math.max(8, levels)), maxVUs:Number(__ENV.MAX_VUS || Math.max(32, levels*4))} :
     {executor:'constant-vus', vus:levels, duration} },
-  thresholds: {operation_failed:['rate==0'], ...(mode === 'open' ? {dropped_iterations:['count==0']} : {})},
+  thresholds: {operation_failed:['rate==0'], ...routingThresholds,
+    ...(mode === 'open' ? {dropped_iterations:['count==0']} : {})},
   summaryTrendStats: ['avg','med','p(95)','p(99)','p(99.9)','max'],
   systemTags: ['method','status','name','scenario','expected_response']
 };
@@ -66,8 +77,14 @@ function same(got,want) {
 }
 function request(method,path,body,name,allowConflict=false){
   const params={headers:{'Content-Type':'application/json'},tags:{name}};
+  if(routed) params.headers['X-Tweebyte-Window']=replicaWindow;
   if(allowConflict) params.responseCallback=http.expectedStatuses(200,409);
   const response=http.request(method,api+path,body===undefined?null:JSON.stringify(body),params);
+  if(routed){
+    const instance=response.headers['X-Tweebyte-Replica'];
+    if(!replicaIds.includes(instance)) throw new Error('Missing or unexpected serving replica');
+    routed.add(1,{instance});
+  }
   if(allowConflict && response.status===409) return null;
   if(response.status!==200) throw new Error(name+' returned '+response.status);
   return response.json();

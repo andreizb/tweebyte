@@ -9,10 +9,11 @@ from pathlib import Path
 import re
 import stat
 import time
+from uuid import UUID
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from target import Platform, PRESETS, ROOT, STACKS, positive
+from target import Platform, PRESETS, ROOT, STACKS, positive, run, write_json
 
 
 def address(raw):
@@ -25,7 +26,11 @@ def address(raw):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("role",choices=("data","service"))
-    p.add_argument("verb",choices=("up","down","reset-writes","verify-writes"))
+    p.add_argument("verb",choices=("up","down","reset-writes","verify-writes","verify-replica","snapshot"))
+    p.add_argument("--output",type=Path)
+    p.add_argument("--receipt",type=Path)
+    p.add_argument("--cpus",type=positive)
+    p.add_argument("--memory-mib",type=positive)
     p.add_argument("--workload",choices=("bookmark","edit","mixed"))
     p.add_argument("--commits",type=int)
     p.add_argument("--batch",type=positive,default=4)
@@ -59,7 +64,13 @@ def main():
         p.error("choose ports in the usable range")
     os.umask(0o077)
     a.project+="-"+a.role
-    if a.verb in ("reset-writes","verify-writes") and a.role!="data":
+    if bool(a.cpus) != bool(a.memory_mib) or (a.cpus and a.role != "service"):
+        p.error("--cpus and --memory-mib apply together to a service")
+    if a.verb == "snapshot" and a.output is None:
+        p.error("--output is required for snapshot")
+    if a.verb == "verify-replica" and a.receipt is None:
+        p.error("--receipt is required for verify-replica")
+    if a.verb in ("reset-writes","verify-writes","verify-replica") and a.role!="data":
         p.error("The data host owns write fixtures")
     if a.verb=="verify-writes" and (a.workload is None or a.commits is None or a.commits<0):
         p.error("Supply --workload and the acknowledged --commits count")
@@ -74,10 +85,41 @@ def main():
                                 COLLECTION_PORT=str(a.port),COLLECTION_CACHE_PORT=str(a.port+1))
         layer="data-host.yml" if a.role=="data" else "service-host.yml"
         target.base+=["-f",str(ROOT/"deployment"/"collections"/layer)]
+        if a.cpus:
+            target.base += ["-f",str(ROOT/"deployment/collections/replica-limits.yml")]
+            target.variables.update(REPLICA_CPUS=str(a.cpus),REPLICA_MEMORY_MIB=str(a.memory_mib))
         if a.verb=="down":
             target.compose("down")
+        elif a.verb=="snapshot":
+            snapshot = {"source":target.settings["source"],"stack":target.settings["stack"],"timeNs":time.time_ns(),
+                        "role":a.role,"project":a.project,"proxy":f"{a.data_ip}:{a.proxy_port}"}
+            if a.role=="service":
+                cid = target.compose("ps","-q","api",capture=True)
+                values = run(["docker","inspect","--format",
+                              "{{.Image}} {{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.State.StartedAt}}",cid],
+                             capture=True).split()
+                cpu = target.compose("exec","-T","api","cat","/sys/fs/cgroup/cpu.stat",capture=True)
+                snapshot.update(container=cid,image=values[0],nanoCpus=int(values[1]),memoryBytes=int(values[2]),
+                                startedAt=values[3],pool=target.settings["pool"],java=target.settings["java"],
+                                endpoint=f"{a.service_ip}:{a.port}",cpuMicros=int(dict(s.split() for s in cpu.splitlines())["usage_usec"]))
+            else:
+                snapshot["database"] = json.loads(target.psql("""select json_build_object(
+                    'isPrimary',not pg_is_in_recovery(), 'maxConnections',current_setting('max_connections')::int,
+                    'clients',count(*),'activeClients',count(*) filter(where state='active'))
+                    from pg_stat_activity where datname=current_database() and backend_type='client backend'
+                    and pid<>pg_backend_pid();"""))
+            write_json(a.output,snapshot)
         elif a.verb=="reset-writes":
             target.psql((ROOT/"testing/collections/reset-writes.sql").read_text())
+        elif a.verb=="verify-replica":
+            record = json.loads(a.receipt.read_text())
+            if record["kind"] != "replica-check-v1" or record["status"] != "passed":
+                raise ValueError("A passed replica check is required")
+            state = record["stored"]
+            result = target.psql((ROOT/"testing/collections/replica-oracle.sql").read_text(),
+                                 shelf=UUID(state["id"]),reader=UUID(state["ownerId"]),
+                                 revision=int(state["revision"]),title=state["title"])
+            print(result)
         elif a.verb=="verify-writes":
             target.psql((ROOT/"testing/collections/write-oracle.sql").read_text(),workload=a.workload,
                          commits=a.commits,batch=a.batch)

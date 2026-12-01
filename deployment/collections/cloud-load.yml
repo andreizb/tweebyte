@@ -21,6 +21,8 @@ services:
       BATCH_SIZE: ${BATCH_SIZE:-4}
       READ_PERCENT: ${READ_PERCENT:-80}
       WINDOW_LABEL: ${WINDOW_LABEL:-measure}
+      REPLICA_IDS: ${REPLICA_IDS:-}
+      REPLICA_WINDOW: ${REPLICA_WINDOW:-}
     volumes:
       - ./testing/collections:/scripts:ro
       - ${RUN_DIR:?}:/out

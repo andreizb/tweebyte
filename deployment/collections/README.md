@@ -107,6 +107,10 @@ python3 testing/collections/target.py --project cachetest up --stack jpa --entit
 python3 testing/collections/target.py --project cachetest cache-check
 ```
 
+### One and two application instances
+
+The optional replica fixture splits a fixed CPU, memory, JVM heap and connection budget across one or two application instances behind the same private router. It checks cross-instance write visibility, concurrent edits and per-instance delivery against a single PostgreSQL primary. [Replica deployment and verification](replicas.md).
+
 ### Portable deployment on private hosts
 
 `cloud-init.yaml` starts a single-VM target on an existing Docker-equipped Linux image. Supply a reviewed 40-character Git revision in the template, choose the application or fixture entry point, and use an SSH tunnel to its loopback port. The template creates no provider-specific billable resources. Use private network access rules on split hosts.

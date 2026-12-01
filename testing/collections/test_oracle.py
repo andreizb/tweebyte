@@ -13,7 +13,7 @@ from oracle import detail, shelf, tree, uid
 
 class FixtureModel(unittest.TestCase):
     def test_direct_cli_entry_points(self):
-        for name in ("target.py", "smoke.py", "paired.py", "node.py"):
+        for name in ("target.py", "smoke.py", "paired.py", "node.py", "replicas.py"):
             cmd = [sys.executable, str(Path(__file__).with_name(name)), "--help"]
             subprocess.run(cmd, check=True, capture_output=True, text=True)
 
