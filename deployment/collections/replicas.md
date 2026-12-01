@@ -1,5 +1,7 @@
 # Compare one and two Collections API instances
 
+To vary the database engine, enable physical replication or send a declared share of reads to a standby, use the [database and replica runbook](databases.md).
+
 This optional fixture changes the number of application processes serving one PostgreSQL primary. It tests whether separate processes affect response time and throughput at a fixed total resource budget, and whether concurrent writes remain consistent across processes. Run the existing single-instance smoke first. Use a disposable fixture and private addresses reachable from the router and load generator.
 
 ## Prepare matched cases

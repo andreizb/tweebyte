@@ -34,7 +34,7 @@ cd backend/async/tweet-service && mvn test
 
 Run `./run.sh --help` for the current command tree. Deployment profiles and local topologies are documented in [`deployment/README.md`](deployment/README.md).
 
-Start the authenticated application with `python3 deployment/collections/ui.py up`. The Collections runbook also covers the dedicated PostgreSQL fixtures, interchangeable persistence targets, correctness checks and private-host deployments. [Collections deployment and workloads](deployment/collections/README.md).
+Start the authenticated application with `python3 deployment/collections/ui.py up`. Collections includes a nine-target PostgreSQL fixture and portable Hibernate and Spring Data targets for PostgreSQL, MySQL, MariaDB, Oracle Database and SQL Server. The database guide covers the one-command local targets and the independent application and database replica controls. [Collections deployment](deployment/collections/README.md) · [Database and replica workloads](deployment/collections/databases.md).
 
 ## Documentation responsibilities
 

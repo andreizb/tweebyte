@@ -2,10 +2,14 @@
 """Start the authenticated Tweebyte SPA and its required services on loopback."""
 import argparse
 import fcntl
+import ipaddress
+import json
 import os
 from pathlib import Path
 import secrets
 import subprocess
+import sys
+from urllib.parse import urlsplit
 from uuid import UUID
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -13,6 +17,21 @@ STATE=ROOT/"testing-results"/"collections-ui"
 COMPOSE=ROOT/"deployment"/"docker-compose"
 STACKS=("async","loom","reactive","jooq","micronaut","quarkus","quarkus-orm","hibernate-stage","hibernate-mutiny")
 JDK="eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:c7eef3dfeb81468533ea48c67bddaa8c7ca916454259e4d0d734d12bcff8e125"
+
+
+def private_target(raw):
+    url=urlsplit(raw)
+    if (url.scheme not in ("http","https") or url.path not in ("","/") or url.query or url.fragment or
+            not url.hostname or url.username or url.password or not url.port):
+        raise argparse.ArgumentTypeError("use a private HTTP(S) origin with an explicit port")
+    if url.hostname!="host.docker.internal":
+        try:
+            ip=ipaddress.ip_address(url.hostname)
+        except ValueError:
+            raise argparse.ArgumentTypeError("use a private IP or host.docker.internal") from None
+        if not (ip.is_private and not ip.is_unspecified and not ip.is_multicast):
+            raise argparse.ArgumentTypeError("use a private service address reachable by the gateway")
+    return raw.rstrip("/")+"/"
 
 
 def command(argv, env):
@@ -39,9 +58,18 @@ def main():
     parser.add_argument("--preset",choices=presets,default="sample")
     parser.add_argument("--stack",choices=STACKS,default="reactive")
     parser.add_argument("--port",type=int,default=8180)
+    parser.add_argument("--collections-url",type=private_target,help="private portable Collections origin reachable from the gateway")
+    parser.add_argument("--collections-fixture",type=Path,help="portable manifest directory used for demo seeding")
+    parser.add_argument("--fixture-id",type=UUID,help="custody UUID of the portable UI fixture")
     args=parser.parse_args()
     if args.action=="seed" and args.owner is None:
         parser.error("seed requires the UUID of a registered demo account in --owner")
+    if args.collections_url and args.stack=="quarkus-orm":
+        parser.error("choose either the embedded Quarkus service or an external Collections URL")
+    if args.action=="seed" and args.collections_url and (not args.collections_fixture or not args.fixture_id):
+        parser.error("portable UI seed requires --collections-fixture and --fixture-id")
+    if (args.collections_fixture or args.fixture_id) and (not args.collections_url or args.action!="seed"):
+        parser.error("portable fixture arguments apply to seed with --collections-url")
     if not 1 <= args.port <= 65535:
         parser.error("choose a port from 1 to 65535")
     os.umask(0o077)
@@ -74,12 +102,22 @@ def main():
             services.append("collections-native")
         elif args.stack not in ("async","loom","reactive"):
             cmd+=["-f",str(COMPOSE/(args.stack+".yml"))]
+        if args.collections_url:
+            env["TWEEBYTE_COLLECTIONS_TARGET"]=args.collections_url
+            cmd+=["-f",str(ROOT/"deployment/collections/ui-external-collections.yml")]
         cmd+=["-f",str(COMPOSE/"frontend.yml"),"-f",str(ROOT/"deployment/collections/ui-private.yml")]
         if args.action=="down":
             command(cmd+["down","--remove-orphans"],env)
             return
         if args.action=="seed":
+            if args.collections_url:
+                manifest = json.loads((args.collections_fixture/"manifest.json").read_text())
+                if manifest["preset"]!=args.preset:
+                    parser.error("the UI preset and the portable fixture must agree")
             seed(cmd, env, args.owner, presets[args.preset])
+            if args.collections_url:
+                command([sys.executable,str(ROOT/"testing/collections/db_demo.py"),"--fixture",str(args.collections_fixture),
+                         "--fixture-id",str(args.fixture_id),"--owner",str(args.owner)],env)
             return
         command(["docker","run","--rm","--user",env["TWEEBYTE_SERVICE_USER"],
                  "-e","TWEEBYTE_TLS_KEYSTORE_PASSWORD","-e","TWEEBYTE_TLS_TRUSTSTORE_PASSWORD",

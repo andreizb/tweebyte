@@ -1,5 +1,7 @@
 # Deploy Tweebyte Collections
 
+For portable Hibernate and Spring Data targets, deterministic schemas, local launchers, application replicas and database replication, see the [database and replica runbook](databases.md). For multiple app processes using the broader PostgreSQL stack selection, see [application replicas](replicas.md).
+
 Collections lets a signed-in Tweebyte user save several posts together, group collections inside one another and rename a collection. The ordinary browser application uses the existing gateway, identity provider and service-owned databases. A separate, disposable PostgreSQL target runs the collection routes with selectable persistence implementations.
 
 ## Run the application
