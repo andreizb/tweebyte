@@ -21,6 +21,22 @@ Six provider test suites passed all 58 tests. The pass-through, local Caffeine a
 
 The frontend at Git tree `4d7ad36642371aa2b2ebe8d2c84d44a754699ca9` passed the production Angular build and 364 tests in 52 files. Line coverage was 97.12% and branch coverage was 91%. The Docker daemon was unavailable in this environment. Container startup, volume recovery and multi-host network behavior require a Docker-capable host. See the [deployment and workload instructions](../deployment/collections/README.md).
 
+### Collections database and replica dry run
+
+The managed Linux dry run used synthetic fixtures and process-hosted services. PostgreSQL 16.4, MySQL Community 8.4.13 and MariaDB Community 11.8.9 each passed the same independently generated HTTP expectations for Hibernate Reactive, Spring Data R2DBC and Spring JPA on platform and virtual workers. The JDBC diagnostic observed the actual worker kind and READ COMMITTED isolation. The sample on each engine contained 1,024 tweets, 1,593 collection rows and 1,140 bookmark rows before the write checks. Rechecking the nine original PostgreSQL modes after the shared SQL change also passed. The affected reactive tweet module passed 403 tests.
+
+| Source revision | Bounded evidence |
+| --- | --- |
+| `b4f6c5962803` | One and two native app instances, the same nginx router and one PostgreSQL primary. Every one of 80 HTTP requests in four k6 windows reconciled to its servicing instance. Concurrent edits produced one winner and one conflict. |
+| `50da0163543d` | Hibernate Reactive passed all three community engines, including the MariaDB-specific lock syntax. SQL fixture install, reset, acknowledgement checks and database-local row checks passed on all three. Fourteen short k6 windows across primary and readable-standby configurations completed without dropped arrivals or failed operations. |
+| `16410865770a`, `8deae053233f`, `70f12b1` | Portable JDBC platform/virtual and Spring R2DBC WebFlux workload and route checks. On real PostgreSQL and MariaDB replication pairs, suspending apply exposed stale reads, forced-primary reads saw committed changes, and resuming apply restored agreement with native SQL. |
+| `16925474741b` | Real Chromium registration and fresh-session sign-in through Keycloak and the Spring gateway. Saving an existing feed post reached MariaDB-backed Spring Data Collections and native SQL verified its ID. Thirteen Collections responses succeeded. An anonymous write received 401 and a foreign-owner write received 403. The original UI seed and three portable engines matched on all 1,024 posts, 28 shelves and 84 bookmarks across two seed invocations. |
+| `761de0f` | The published MySQL and MariaDB binlog bootstrap each ran twice through native processes and real SQL clients. The replica caught up to the recorded position and both database sides had the expected custody and cardinalities. All 36 community Compose configurations rendered, the PostgreSQL standby shell was syntax-checked, and 17 Python tests passed. |
+
+The final MySQL and MariaDB runs exercised platform JPA, virtual JPA and WebFlux during paused replay. For each combination both 0% and 50% standby-read windows reconciled against nginx and native SQL. At `17cec39feb06`, Spring's actual Oracle dialect rendered an unquoted parameterized SELECT against the portable mapping and all five driver families were present in the R2DBC package.
+
+The Oracle and SQL Server client profiles packaged successfully. Runtime SQL, API, isolation, performance and replica behavior for those two engines require access to suitable database instances. Docker daemon access and the container CPU controller were unavailable on the verifier. Native processes, the real databases and independently checked HTTP windows ran in that environment. Container startup, cgroup resource admission, private multi-host deployment, larger presets, failover and comparative performance runs remain open. [Portable deployment and workload procedures](../deployment/collections/databases.md).
+
 ### 1.1 Unit tests — current state
 
 Counts are exact `@Test`-annotated method counts in the service modules. Each row is one Maven module. JaCoCo line + branch are unit-only (`./testing/functional-equivalence/coverage-gate.sh unit`). `@ParameterizedTest` is not included in this count, matching the maintenance grep below.
