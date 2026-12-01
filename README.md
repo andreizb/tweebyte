@@ -34,6 +34,8 @@ cd backend/async/tweet-service && mvn test
 
 Run `./run.sh --help` for the current command tree. Deployment profiles and local topologies are documented in [`deployment/README.md`](deployment/README.md).
 
+Start the authenticated application with `python3 deployment/collections/ui.py up`. The Collections runbook also covers the dedicated PostgreSQL fixtures, interchangeable persistence targets, correctness checks and private-host deployments. [Collections deployment and workloads](deployment/collections/README.md).
+
 ## Documentation responsibilities
 
 | Document | Owns |

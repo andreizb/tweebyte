@@ -25,7 +25,11 @@ def address(raw):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("role",choices=("data","service"))
-    p.add_argument("verb",choices=("up","down"))
+    p.add_argument("verb",choices=("up","down","reset-writes","verify-writes"))
+    p.add_argument("--workload",choices=("bookmark","edit"))
+    p.add_argument("--commits",type=int)
+    p.add_argument("--batch",type=positive,default=4)
+    p.add_argument("--cpuset")
     p.add_argument("--project",required=True)
     p.add_argument("--data-ip",required=True,type=address)
     p.add_argument("--service-ip",type=address)
@@ -55,6 +59,10 @@ def main():
         p.error("choose ports in the usable range")
     os.umask(0o077)
     a.project+="-"+a.role
+    if a.verb in ("reset-writes","verify-writes") and a.role!="data":
+        p.error("The data host owns write fixtures")
+    if a.verb=="verify-writes" and (a.workload is None or a.commits is None or a.commits<0):
+        p.error("Supply --workload and the acknowledged --commits count")
     a.action=a.verb
     target=Platform(a)
     target.area.mkdir(parents=True,exist_ok=True)
@@ -68,6 +76,11 @@ def main():
         target.base+=["-f",str(ROOT/"deployment"/"collections"/layer)]
         if a.verb=="down":
             target.compose("down")
+        elif a.verb=="reset-writes":
+            target.psql((ROOT/"testing/collections/reset-writes.sql").read_text())
+        elif a.verb=="verify-writes":
+            target.psql((ROOT/"testing/collections/write-oracle.sql").read_text(),workload=a.workload,
+                         commits=a.commits,batch=a.batch)
         elif a.role=="data":
             target.compose("up","-d","--wait","db")
             target.compose("exec","-T","db","sh","/collections/migrate.sh")

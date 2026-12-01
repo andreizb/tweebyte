@@ -13,6 +13,14 @@ The current FE sign-off rests on three repo-local checks:
 | Cucumber coverage | `coverage-gate.sh cucumber` clears 0.90 line + branch on all 8 modules using the FE black-box boundary denominator. |
 | Runtime path isolation | FE uses the `functional-equivalence` compose profile; `prod` and `benchmark` paths do not load the JaCoCo overlay. |
 
+### Collections application dry run
+
+A disposable Codex Cloud environment ran the public HTTP contract against nine process-hosted targets at `474b66899721d6d74380e7dc1df022479bdebb49` with Java 25.0.5.1 and PostgreSQL 16.4. Every target passed the same independent value and transaction checks, including rollback of an invalid batch and exactly one successful writer in a two-client edit. Each target also completed three short k6 windows for catalog, bookmark and edit, with the acknowledged writes checked in PostgreSQL. Across those 27 windows there were no reported dropped iterations or operation failures. These runs establish correctness on the sample fixture. Their short durations do not support performance comparisons.
+
+Six provider test suites passed all 58 tests. The pass-through, local Caffeine and Redis HTTP configurations passed the API checks. Dedicated probes observed hits in each enabled cache and verified read-after-write and eventual visibility of an external SQL update. The probes observed 6 local Caffeine hits, 7 Redis hits and 7 Hibernate entity-cache hits at a configured 100 ms lifetime.
+
+The frontend at Git tree `4d7ad36642371aa2b2ebe8d2c84d44a754699ca9` passed the production Angular build and 364 tests in 52 files. Line coverage was 97.12% and branch coverage was 91%. The Docker daemon was unavailable in this environment. Container startup, volume recovery and multi-host network behavior require a Docker-capable host. See the [deployment and workload instructions](../deployment/collections/README.md).
+
 ### 1.1 Unit tests — current state
 
 Counts are exact `@Test`-annotated method counts in the service modules. Each row is one Maven module. JaCoCo line + branch are unit-only (`./testing/functional-equivalence/coverage-gate.sh unit`). `@ParameterizedTest` is not included in this count, matching the maintenance grep below.

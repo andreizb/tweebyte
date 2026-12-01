@@ -19,7 +19,8 @@ services:
       TREE_DEPTH: ${TREE_DEPTH:-2}
       TREE_WIDTH: ${TREE_WIDTH:-2}
       BATCH_SIZE: ${BATCH_SIZE:-4}
+      WINDOW_LABEL: ${WINDOW_LABEL:-measure}
     volumes:
-      - ./testing/collections/load.js:/scripts/load.js:ro
+      - ./testing/collections:/scripts:ro
       - ${RUN_DIR:?}:/out
-    command: [run, --quiet, --summary-export=/out/summary.json, /scripts/load.js]
+    entrypoint: [sh, /scripts/k6-window.sh]

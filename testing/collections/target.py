@@ -70,28 +70,34 @@ class Platform:
         old = json.loads(self.config.read_text()) if self.config.exists() else {}
         if self.args.action == "up":
             stack = self.args.stack or old.get("stack", "spring")
-            settings = {"stack":stack, "oneWayMs":self.args.latency, "pool":self.args.pool,
+            settings = {"stack":stack, "source":self.commit(), "oneWayMs":self.args.latency, "pool":self.args.pool,
                         "port":self.args.port, "java":self.args.java, "cache":self.args.cache, "ttl":self.args.ttl,
-                        "fetchBatch":self.args.fetch_batch, "l2":self.args.entity_cache}
+                        "fetchBatch":self.args.fetch_batch, "l2":self.args.entity_cache,
+                        "cpuSet":getattr(self.args,"cpuset",None)}
         elif old:
             settings = old
         else:
             raise ValueError("Target has no recorded deployment")
+        if settings.get("cpuSet"):
+            if not re.fullmatch(r"[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*",settings["cpuSet"]):
+                raise ValueError("Invalid CPU set")
+            self.base += ["-f",str(ROOT/"deployment/collections/cpu-set.yml")]
         self.settings = settings
         if settings.get("cache","direct") != "direct":
             self.base += ["--profile","cache"]
-        if self.args.action == "up":
-            pending = self.config.with_suffix(".tmp")
-            pending.write_text(json.dumps(settings))
-            pending.replace(self.config)
         stack = settings["stack"]
         context, dockerfile, profiles = STACKS[stack]
         if settings.get("l2",False):
             if stack not in ("jpa","loom"):
                 raise ValueError("The entity-cache profile is supplied by the JPA targets")
             profiles += ",shelf-l2"
+        if self.args.action == "up":
+            pending = self.config.with_suffix(".tmp")
+            pending.write_text(json.dumps(settings))
+            pending.replace(self.config)
+        source = settings.get("source") or self.commit()
         self.variables = {**os.environ, **generated,
-                          "COLLECTION_IMAGE":"tweebyte-collections-"+stack+":"+self.commit()[:12],
+                          "COLLECTION_IMAGE":"tweebyte-collections-"+stack+":"+source[:12],
                           "COLLECTION_CONTEXT":context, "COLLECTION_DOCKERFILE":dockerfile,
                           "COLLECTION_PROFILES":profiles,"COLLECTION_PROVIDER":stack,
                           "COLLECTION_ONE_WAY_MS":str(settings["oneWayMs"]),
@@ -99,9 +105,10 @@ class Platform:
                           "COLLECTION_PORT":str(settings["port"] if settings.get("cache","direct")=="direct" else 0),
                           "COLLECTION_CACHE_PORT":str(settings["port"]),
                           "COLLECTION_CACHE_MODE":settings.get("cache","direct"),
-                          "COLLECTION_CACHE_IMAGE":"tweebyte-collections-cache:"+self.commit()[:12],
+                          "COLLECTION_CACHE_IMAGE":"tweebyte-collections-cache:"+source[:12],
                           "COLLECTION_TTL_MS":str(settings.get("ttl",100)),
                           "COLLECTION_FETCH_BATCH":str(settings.get("fetchBatch",1)),
+                          "COLLECTION_CPUSET":settings.get("cpuSet") or "",
                           "COLLECTION_JAVA_OPTIONS":settings["java"]}
 
     @staticmethod
@@ -155,10 +162,31 @@ class Platform:
             raise ValueError("The existing fixture has a different dataset. Use reset to replace its synthetic rows.")
         self.compose("up","-d","--build","--remove-orphans",self.endpoint())
         self.wait_api()
-        # target.json is written before provisioning so down also works after a partial startup.
+        identity = {"source":self.commit(),"stack":self.settings["stack"],"images":self.image_ids()}
+        temp = self.area/"ready.tmp"
+        temp.write_text(json.dumps(identity))
+        temp.replace(self.area/"ready.json")
         print(self.url())
 
+    def image_ids(self):
+        images = {}
+        for service in dict.fromkeys(("api","db","proxy","redis","vault",self.endpoint())):
+            container = self.compose("ps","-q",service,capture=True)
+            if not container:
+                raise ValueError("Container missing from the running fixture: "+service)
+            images[service] = run(["docker","inspect","--format","{{.Image}}",container],capture=True)
+        return images
+
+    def verified_images(self):
+        ready = json.loads((self.area/"ready.json").read_text())
+        images = self.image_ids()
+        if (ready["images"] != images or ready["source"] != self.commit()
+                or ready["source"] != self.settings.get("source") or ready["stack"] != self.settings["stack"]):
+            raise ValueError("The running images or source changed; run up at the intended commit")
+        return images
+
     def smoke(self):
+        self.verified_images()
         data = self.dataset()
         self.wait_api()
         outcome = exercise(self.url(), data["owners"])
@@ -167,6 +195,7 @@ class Platform:
         print(directory)
 
     def cache_check(self):
+        self.verified_images()
         if self.endpoint() == "api" and not self.settings.get("l2"):
             raise ValueError("Select an entity or service cache before running cache-check")
         client = Api(self.url())
@@ -239,11 +268,12 @@ class Platform:
                   "OWNERS":dataset["owners"],"WRITERS":dataset["writers"],"BATCH_SIZE":a.batch,
                   "PAGE_SIZE":a.page_size,"TREE_DEPTH":a.depth,"TREE_WIDTH":a.width,
                   "VUS":a.vus,"MAX_VUS":a.max_vus}
-        cmd = ["run","--rm","--no-deps","-T","--user",f"{os.getuid()}:{os.getgid()}",
+        cmd = ["run","--rm","--no-deps","-T","--entrypoint","/bin/sh","-e","WINDOW_LABEL="+label,
+               "--user",f"{os.getuid()}:{os.getgid()}",
                "-v",str(directory)+":/out"]
         for key, value in params.items():
             cmd += ["-e", f"{key}={value}"]
-        self.compose(*cmd,"load","run","--quiet","--summary-export=/out/"+label+".json","/scripts/load.js")
+        self.compose(*cmd,"load","/scripts/k6-window.sh")
 
     def trial(self):
         a = self.args
@@ -251,11 +281,7 @@ class Platform:
             raise ValueError("max-vus must cover preallocated VUs")
         data = self.dataset()
         directory = self.receipt(a.workload)
-        images = {}
-        for service in dict.fromkeys(("api","db","proxy","redis","vault",self.endpoint())):
-            container = self.compose("ps","-q",service,capture=True)
-            if container:
-                images[service] = run(["docker","inspect","--format","{{.Image}}",container],capture=True)
+        images = self.verified_images()
         metadata = {"source":self.commit(),"stack":self.settings,"dataset":data,
                     "release":platform.release(),"architecture":platform.machine(),"runningImages":images,
                     "compose":run(["docker","compose","version","--short"],capture=True),
@@ -277,6 +303,9 @@ class Platform:
                 begin = self.snapshot()
                 self.workload(out,"measure",a.seconds,data)
                 end = self.snapshot()
+                generator = generator_usage(out,"measure")
+                if generator["capacityFraction"] > a.max_generator_cpu:
+                    raise ValueError("Load generator exceeded the configured CPU headroom")
                 metrics = json.loads((out/"measure.json").read_text())["metrics"]
                 commits = int(metrics.get("committed_writes",{}).get("count",0))
                 total = int(metrics.get("iterations",{}).get("count",0))
@@ -288,13 +317,33 @@ class Platform:
                 self.psql((TOOLS/"write-oracle.sql").read_text(), workload=a.workload, commits=commits,batch=a.batch)
                 write_json(out/"observations.json",{"before":begin,"after":end,"commits":commits,"completed":total,
                            "cpuMicrosPerOperation":(end["serviceCpuMicros"]-begin["serviceCpuMicros"])/total,
-                           "databaseCallsDelta":end["database"]["calls"]-begin["database"]["calls"]})
+                           "databaseCallsDelta":end["database"]["calls"]-begin["database"]["calls"],
+                           "generator":generator})
             write_json(directory/"finished.json",{"status":"passed","repetitions":a.repeats})
         except Exception as err:
             write_json(directory/"failed.json",{"status":"failed","type":type(err).__name__})
             raise
         finally:
             print(directory)
+
+
+def generator_usage(directory, label):
+    def read(suffix):
+        return (directory/(label+"-"+suffix)).read_text().strip()
+    def micros(suffix):
+        return int(dict(line.split() for line in read(suffix).splitlines())["usage_usec"])
+    cpus = set()
+    for interval in read("cpuset.txt").split(","):
+        ends = [int(part) for part in interval.split("-")]
+        cpus.update(range(ends[0], ends[-1]+1))
+    quota, period = read("cpu.max").split()
+    cores = len(cpus) if quota=="max" else min(len(cpus),int(quota)/int(period))
+    elapsed = float(read("uptime-after.txt"))-float(read("uptime-before.txt"))
+    used = micros("cpu-after.stat")-micros("cpu-before.stat")
+    if cores <= 0 or elapsed <= 0 or used < 0:
+        raise ValueError("Invalid generator CPU observation")
+    return {"cpuMicros":used,"elapsedSeconds":elapsed,"availableCores":cores,
+            "capacityFraction":used/(1_000_000*elapsed*cores)}
 
 
 def file_hash(path):
@@ -316,6 +365,7 @@ def main():
     up.add_argument("--stack",choices=STACKS)
     up.add_argument("--latency",type=int,choices=range(0,1001),metavar="ONE_WAY_MS",default=0)
     up.add_argument("--pool",type=positive,default=16)
+    up.add_argument("--cpuset",help="Docker CPU indices for the API, for example 0-1")
     up.add_argument("--cache",choices=("direct","pass","local","redis"),default="direct")
     up.add_argument("--ttl",type=positive,default=100)
     up.add_argument("--entity-cache",action="store_true")
@@ -335,9 +385,12 @@ def main():
                          ("batch",4),("page-size",3),("width",2)):
         trial.add_argument("--"+name,type=positive,default=default)
     trial.add_argument("--depth",type=int,choices=range(4),default=2)
+    trial.add_argument("--max-generator-cpu",type=float,default=0.9)
     a=p.parse_args()
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,29}",a.project):
         p.error("project must be a short lowercase name")
+    if a.action == "trial" and not 0 < a.max_generator_cpu <= 1:
+        p.error("max-generator-cpu must be in (0, 1]")
     if a.action == "up" and not 0 <= a.port <= 65535:
         p.error("port must be 0 through 65535")
     os.umask(0o077)

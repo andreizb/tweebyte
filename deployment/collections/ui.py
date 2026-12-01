@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+from uuid import UUID
 
 ROOT=Path(__file__).resolve().parents[2]
 STATE=ROOT/"testing-results"/"collections-ui"
@@ -18,12 +19,31 @@ def command(argv, env):
     subprocess.run(argv,cwd=ROOT,env=env,check=True)
 
 
+def seed(cmd, env, viewer, owners):
+    source = ROOT / "testing" / "collections"
+    preamble = (source / "demo-functions.sql").read_text()
+    for service, script in (("user", "users"), ("tweet", "tweets"), ("interaction", "follows")):
+        sql = preamble + "\n" + (source / f"demo-{script}.sql").read_text()
+        psql = ["exec", "-T", service + "-service-db", "psql", "-Xq", "-U", "postgres",
+                "-d", service + "_service_db", "-v", "ON_ERROR_STOP=1",
+                "-v", f"viewer={viewer}", "-v", f"owners={owners}"]
+        subprocess.run(cmd + psql, input=sql, text=True, cwd=ROOT, env=env, check=True)
+    print(f"Seeded {owners} readers, {owners * 256} posts and {owners * 7} collections for {viewer}.")
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=("up","down"))
+    parser.add_argument("action",choices=("up","down","seed"))
+    parser.add_argument("--owner",type=UUID,help="Registered demo account's profile UUID for seed")
+    presets = {"sample":4, "community":800, "archive":8000}
+    parser.add_argument("--preset",choices=presets,default="sample")
     parser.add_argument("--stack",choices=STACKS,default="reactive")
     parser.add_argument("--port",type=int,default=8180)
     args=parser.parse_args()
+    if args.action=="seed" and args.owner is None:
+        parser.error("seed requires the UUID of a registered demo account in --owner")
+    if not 1 <= args.port <= 65535:
+        parser.error("choose a port from 1 to 65535")
     os.umask(0o077)
     STATE.mkdir(parents=True,exist_ok=True)
     tls=STATE/"tls"
@@ -33,6 +53,8 @@ def main():
         conf=STATE/"fixture.env"
         if not conf.exists():
             if args.action=="down": return
+            if args.action=="seed":
+                parser.error("start the UI and register a demo account before seeding")
             with conf.open("x") as output:
                 for name in ("VAULT_TOKEN","TWEEBYTE_DB_PASSWORD","TWEEBYTE_ACTUATOR_PASSWORD","TWEEBYTE_TLS_KEYSTORE_PASSWORD",
                              "TWEEBYTE_TLS_TRUSTSTORE_PASSWORD","TWEEBYTE_KC_CLIENT_SECRET","KEYCLOAK_ADMIN_PASSWORD",
@@ -51,6 +73,9 @@ def main():
         cmd+=["-f",str(COMPOSE/"frontend.yml"),"-f",str(ROOT/"deployment/collections/ui-private.yml")]
         if args.action=="down":
             command(cmd+["down","--remove-orphans"],env)
+            return
+        if args.action=="seed":
+            seed(cmd, env, args.owner, presets[args.preset])
             return
         command(["docker","run","--rm","--user",env["TWEEBYTE_SERVICE_USER"],
                  "-e","TWEEBYTE_TLS_KEYSTORE_PASSWORD","-e","TWEEBYTE_TLS_TRUSTSTORE_PASSWORD",
