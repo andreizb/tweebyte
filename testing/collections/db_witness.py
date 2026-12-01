@@ -107,7 +107,7 @@ def identity(engine, env=None):
         names = ("readOnly","cluster","senders","streaming","receivers")
     elif engine in ("mysql", "mariadb"):
         server = "@@global.server_uuid" if engine == "mysql" else "@@global.server_id"
-        sql = f"""SELECT concat(@@global.read_only,'|',@@global.server_id,'|',{server},'|',
+        sql = f"""SELECT concat(if(@@global.read_only,1,0),'|',@@global.server_id,'|',{server},'|',
                     (SELECT count(*) FROM information_schema.processlist WHERE command LIKE 'Binlog Dump%'),'|',
                     (SELECT count(*) FROM information_schema.user_privileges WHERE privilege_type='PROCESS'
                      AND grantee=concat(quote(substring_index(current_user(),'@',1)),'@',

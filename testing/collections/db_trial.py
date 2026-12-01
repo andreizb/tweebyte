@@ -212,27 +212,38 @@ def trial(args, case, fixture, contexts):
     write_json(args.out/"database-preflight.json",topology_sample(engine,standby))
     sql("reset-writes",args.out/"initial-reset.json")
     dataset = sql("verify-dataset",args.out/"dataset.json")["tables"]
-    visibility = {"engine":engine,"status":"failed","maxStalenessMs":args.max_staleness_ms}
-    try:
-        qualify(case,args.max_staleness_ms,visibility)
-        clients = driver_evidence(case,visibility["databaseEndpoints"])
-        package = distribution(engine,clients,args.distribution_proof,bool(contexts))
-        write_json(args.out/"distribution.json",package)
-        visibility["status"] = "passed"
-    finally:
-        write_json(args.out/"visibility.json",visibility)
-    sql("verify-row",args.out/"visible-on-writer.json","--receipt",str(args.out/"visibility.json"))
-    # Bind the fresh HTTP write to the native standby. A closed AG or Data Guard standby uses its recovery views.
-    if standby and (case["policy"]=="read" or engine in ("postgresql","mysql","mariadb")):
+    visibility = {"engine":engine,"status":"failed","maxStalenessMs":args.max_staleness_ms,
+                  "probe":"collections-visibility-v1"}
+    receipt = args.out/"visibility.json"
+    readable_standby = bool(standby) and (case["policy"]=="read" or engine in ("postgresql","mysql","mariadb"))
+    def standby_row(action, file):
         deadline = time.monotonic()+args.max_staleness_ms/1000
         while True:
             try:
-                sql("verify-row",args.out/"visible-on-standby.json","--receipt",str(args.out/"visibility.json"),env=standby)
-                break
+                sql(action,args.out/file,"--receipt",str(receipt),env=standby)
+                return
             except subprocess.CalledProcessError:
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.05)
+    try:
+        try:
+            qualify(case,args.max_staleness_ms,visibility)
+            clients = driver_evidence(case,visibility["databaseEndpoints"])
+            package = distribution(engine,clients,args.distribution_proof,bool(contexts))
+            write_json(args.out/"distribution.json",package)
+            visibility["status"] = "passed"
+        finally:
+            write_json(receipt,visibility)
+        sql("verify-row",args.out/"visible-on-writer.json","--receipt",str(receipt))
+        if readable_standby:
+            standby_row("verify-row","visible-on-standby.json")
+    finally:
+        if visibility.get("stored"):
+            sql("remove-probe",args.out/"removed-on-writer.json","--receipt",str(receipt))
+            if readable_standby:
+                standby_row("verify-probe-removed","removed-on-standby.json")
+    sql("verify",args.out/"ready-for-load.json")
     measures=[]
     for rep in range(1,args.repeats+1):
         for label,seconds in (("warmup",args.warmup),("measure",args.seconds)):

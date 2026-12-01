@@ -9,7 +9,7 @@ import re
 import subprocess
 from uuid import UUID
 
-from portable import TYPES, uuid_literal
+from portable import TYPES, encoded_uuid, uuid_literal
 from target import positive
 
 
@@ -136,8 +136,9 @@ def main():
     window.add_argument("--summary",type=Path,required=True)
     window.add_argument("--workload",choices=("lookup","page","catalog","tree","edit","bookmark","mixed"),required=True)
     window.add_argument("--batch-size",type=positive,default=4)
-    state = actions.add_parser("verify-row")
-    state.add_argument("--receipt",type=Path,required=True)
+    for name in ("verify-row", "remove-probe", "verify-probe-removed"):
+        state = actions.add_parser(name)
+        state.add_argument("--receipt",type=Path,required=True)
     args = parser.parse_args()
     manifest = contents(args.fixture)
     engine = manifest["engine"]
@@ -152,7 +153,9 @@ def main():
     execute(engine,scalar(engine,fence),1)
     if args.action == "verify-dataset":
         from db_dataset import verify
+        execute(engine,(args.fixture/"verify.sql").read_text(),1)
         observed["tables"] = verify(manifest)
+        observed["totalRows"] = manifest["initialRows"]
     if args.action == "verify":
         execute(engine,(args.fixture/"verify.sql").read_text(),1)
     if args.action == "reset-writes":
@@ -169,22 +172,30 @@ def main():
         assertion = write_condition(engine,args.workload,writes,args.batch_size,manifest["writers"])
         execute(engine,scalar(engine,assertion),1)
         observed = {"workload":args.workload,"batchSize":args.batch_size,"committedWrites":writes}
-    if args.action == "verify-row":
-        receipt=json.loads(args.receipt.read_text())
-        if receipt["status"]!="passed" or receipt.get("engine",engine)!=engine:
-            raise ValueError("expected a passing receipt for this engine")
-        row=receipt["stored"]
-        def key(raw):
-            value=str(UUID(raw))
-            if engine in ("mysql","mariadb"):
-                return "UNHEX('"+value.replace("-","")+"')"
-            if engine=="oracle":
-                return "HEXTORAW('"+value.replace("-","")+"')"
-            return "'"+value+"'"
-        title=row["title"].replace("'","''")
-        revision=int(row["revision"])
-        execute(engine,scalar(engine,f"(SELECT count(*) FROM reading_shelf WHERE id={key(row['id'])} "
-                f"AND owner_id={key(row['ownerId'])} AND parent_id IS NULL AND revision={revision} AND title='{title}')=1"),1)
+    if args.action in ("verify-row","remove-probe","verify-probe-removed"):
+        receipt = json.loads(args.receipt.read_text())
+        cleanup = args.action != "verify-row"
+        if receipt.get("engine",engine) != engine or (receipt["status"]!="passed" and
+                not (cleanup and receipt.get("probe")=="collections-visibility-v1")):
+            raise ValueError("unexpected visibility receipt or database")
+        row = receipt["stored"]
+        key = encoded_uuid(engine,str(UUID(row["id"])))
+        owner = UUID(row["ownerId"])
+        title = row["title"].replace("'","''")
+        revision = int(row["revision"])
+        matches = (f"id={key} AND owner_id={encoded_uuid(engine,str(owner))} AND parent_id IS NULL "
+                   f"AND revision={revision} AND title='{title}'")
+        if not cleanup:
+            execute(engine,scalar(engine,f"(SELECT count(*) FROM reading_shelf WHERE {matches})=1"),1)
+        else:
+            if owner.version != 4 or revision < 0 or title != f"Visibility {revision}":
+                raise ValueError("only a generated visibility probe can be removed")
+            if args.action == "remove-probe":
+                # Preserve newer values and any collection that has acquired bookmarks or children.
+                empty = (f"NOT EXISTS (SELECT 1 FROM shelf_entry WHERE shelf_id={key})")
+                execute(engine,transaction(engine,[f"DELETE FROM reading_shelf WHERE {matches} AND {empty} AND {fence};"]))
+            execute(engine,scalar(engine,f"NOT EXISTS (SELECT 1 FROM reading_shelf WHERE id={key})"),1)
+            observed = {"probeId":row["id"],"absent":True}
     print(json.dumps({"action":args.action,"engine":engine,"fixtureId":str(args.fixture_id),"status":"passed",**observed}))
 
 

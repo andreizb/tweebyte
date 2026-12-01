@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID
 
-from db_client import custody, validate_summary, write_condition
+from db_client import custody, main as db_client_main, validate_summary, write_condition
 from db_demo import demo_id
 from db_dataset import verify as verify_dataset
 from db_topology import budget, prepare, selected_cases
@@ -180,6 +180,27 @@ class Databases(unittest.TestCase):
             package.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 distribution("mariadb",rows,proof,True)
+
+    def test_probe_removal_fences_the_fixture_owner_value_and_bookmarks(self):
+        with TemporaryDirectory() as tmp:
+            receipt = Path(tmp)/"visibility.json"
+            fixture_id = "00000000-0000-4000-8000-000000000001"
+            owner = "10000000-0000-4000-8000-000000000123"
+            row = {"id":"20000000-0000-4000-8000-000000000123","ownerId":owner,
+                   "revision":1,"title":"Visibility 1"}
+            args = ["db_client","--fixture",tmp,"--fixture-id",fixture_id,"remove-probe","--receipt",str(receipt)]
+            with patch("sys.argv",args), patch("db_client.contents",return_value={"engine":"postgresql"}), \
+                    patch("db_client.execute") as native, patch("builtins.print"):
+                receipt.write_text(json.dumps({"status":"passed","stored":row}))
+                db_client_main()
+                statement = native.call_args_list[1].args[1]
+                for field in (fixture_id,owner,"title='Visibility 1'","revision=1","NOT EXISTS","shelf_entry"):
+                    self.assertIn(field, statement)
+                native.reset_mock()
+                receipt.write_text(json.dumps({"status":"passed","stored":{**row,"title":"Other collection"}}))
+                with self.assertRaises(ValueError):
+                    db_client_main()
+                self.assertFalse(any("DELETE" in call.args[1] for call in native.call_args_list))
 
     def test_matching_row_counts_cannot_hide_modified_data(self):
         fixture = {"engine":"postgresql","dataSha256":{"tweets":"expected"},"initialRows":{"tweets":10}}

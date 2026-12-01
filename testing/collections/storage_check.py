@@ -88,6 +88,7 @@ def qualify(case, limit_ms, result):
         wanted = {"id":key,"ownerId":owner,"parentId":None,"revision":index,"title":title}
         if actual != wanted:
             raise ValueError("incorrect acknowledged write")
+        result["stored"] = wanted
         sample = {"writer":name, "revision":index, "readers":{}}
         samples.append(sample)
         with ThreadPoolExecutor(max_workers=len(member_items)*len(preferences)) as pool:
@@ -97,7 +98,6 @@ def qualify(case, limit_ms, result):
             for (label,pref), task in jobs.items():
                 sample["readers"][label+"/"+(pref or "default")] = task.result()
         before = wanted
-    result["stored"] = before
 
 
 def main():
