@@ -73,10 +73,10 @@ describe('NavRailComponent', () => {
   });
 
   describe('mobile bottom bar (mobileBar true)', () => {
-    it('renders a nav with a Compose link', async () => {
+    it('renders a nav with a Post link', async () => {
       await renderRail({ mobileBar: true });
       expect(document.querySelector('nav')).toBeTruthy();
-      expect(screen.getByLabelText('Compose')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Post' })).toBeTruthy();
     });
   });
 

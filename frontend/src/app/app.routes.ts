@@ -41,6 +41,7 @@ export const routes: Routes = [
       },
       {
         path: 'explore',
+        data: { page: 'explore' },
         loadComponent: () =>
           import('./features/m0/m0-placeholder.page').then((m) => m.M0PlaceholderPage)
       },
@@ -50,13 +51,13 @@ export const routes: Routes = [
       },
       {
         path: 'ai',
+        data: { page: 'ai' },
         loadComponent: () =>
           import('./features/m0/m0-placeholder.page').then((m) => m.M0PlaceholderPage)
       },
       {
         path: 'settings',
-        loadComponent: () =>
-          import('./features/m0/m0-placeholder.page').then((m) => m.M0PlaceholderPage)
+        loadComponent: () => import('./features/settings/settings.page').then((m) => m.SettingsPage)
       }
     ]
   },

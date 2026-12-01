@@ -1,28 +1,36 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   effect,
   inject,
   input,
   signal
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MediaService } from '../../../core/api/services/media.service';
 
 /**
  * Bearer-aware media tile for tweet attachments. Same blob strategy as Avatar
- * (GET /media/{id} needs the Authorization header). Shows a shimmer until loaded.
+ * (GET /media/{id} needs the Authorization header). Reserves space while loading and shows a fallback for unreadable media.
  */
 @Component({
   selector: 'tb-media-thumb',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (url()) {
-      <img [src]="url()!" alt="Attached media" class="h-full max-h-[510px] w-full object-cover" loading="lazy" />
+    @if (unavailable()) {
+      <div class="grid aspect-video place-items-center bg-secondary px-2 text-center text-xs text-muted-foreground">
+        Attachment unavailable
+      </div>
+    } @else if (url()) {
+      <img
+        [src]="url()!"
+        alt="Attached media"
+        class="aspect-video w-full bg-secondary object-cover"
+        loading="lazy"
+        (error)="unavailable.set(true)"
+      />
     } @else {
-      <div class="skeleton aspect-video w-full"></div>
+      <div class="skeleton aspect-video w-full" aria-hidden="true"></div>
     }
   `
 })
@@ -30,36 +38,26 @@ export class MediaThumbComponent {
   readonly mediaId = input.required<string>();
 
   private readonly media = inject(MediaService);
-  private readonly destroyRef = inject(DestroyRef);
   readonly url = signal<string | null>(null);
-
-  /** Media id currently held via media.acquire(); released on change/destroy so the URL is revoked. */
-  private heldId: string | null = null;
+  readonly unavailable = signal(false);
 
   constructor() {
-    effect(
-      () => {
-        const id = this.mediaId();
-        this.releaseHeld();
-        this.url.set(null);
-        if (!id) {
-          return;
-        }
-        this.heldId = id;
-        this.media
-          .acquire(id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({ next: (u) => this.url.set(u), error: () => this.url.set(null) });
-      },
-      { allowSignalWrites: true }
-    );
-    this.destroyRef.onDestroy(() => this.releaseHeld());
-  }
+    effect((onCleanup) => {
+      const id = this.mediaId();
+      this.url.set(null);
+      this.unavailable.set(false);
+      if (!id) {
+        return;
+      }
 
-  private releaseHeld(): void {
-    if (this.heldId) {
-      this.media.release(this.heldId);
-      this.heldId = null;
-    }
+      const subscription = this.media.acquire(id).subscribe({
+        next: (url) => this.url.set(url),
+        error: () => this.unavailable.set(true)
+      });
+      onCleanup(() => {
+        subscription.unsubscribe();
+        this.media.release(id);
+      });
+    });
   }
 }

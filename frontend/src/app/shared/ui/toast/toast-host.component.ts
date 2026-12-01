@@ -20,12 +20,12 @@ const KIND_DOT: Record<ToastKind, string> = {
   selector: 'tb-toast-host',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2' },
+  host: { class: 'pointer-events-none fixed bottom-[calc(var(--mobile-nav-height)+0.75rem)] right-4 min-[800px]:bottom-4 z-[100] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2' },
   template: `
     <div aria-live="polite" aria-atomic="false" class="contents">
       @for (t of toasts.toasts(); track t.id) {
         <div
-          class="pointer-events-auto flex items-start gap-3 rounded-xl border p-3 shadow-lg backdrop-blur animate-fade-in"
+          class="pointer-events-auto flex items-start gap-3 rounded-lg border py-2 pl-3 pr-1.5 shadow-lg animate-fade-in"
           [class]="kindClass(t.kind)"
           role="status"
         >
@@ -38,7 +38,7 @@ const KIND_DOT: Record<ToastKind, string> = {
           </div>
           <button
             type="button"
-            class="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="icon-control"
             (click)="toasts.dismiss(t.id)"
             aria-label="Dismiss notification"
           >
