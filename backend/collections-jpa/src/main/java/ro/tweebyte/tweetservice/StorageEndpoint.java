@@ -24,8 +24,8 @@ class StorageEndpoint {
         this.workers = workers;
     }
 
-    record Evidence(String engine, String route, String serverRole, String serverVersion,
-                    boolean virtualThread, int jdbcIsolation) {}
+    record Evidence(String stack, String engine, String route, String serverRole, String serverVersion,
+                    String serverEdition, String driverName, String driverBuild, boolean virtualThread, int jdbcIsolation) {}
 
     @GetMapping("/collections/diagnostics/storage")
     CompletableFuture<Evidence> role() { return CompletableFuture.supplyAsync(this::sample, workers); }
@@ -41,16 +41,19 @@ class StorageEndpoint {
                 default -> throw new IllegalStateException("Unsupported JDBC engine " + product);
             };
             String sql = switch (engine) {
-                case "postgresql" -> "select case when pg_is_in_recovery() then 'standby' else 'primary' end";
-                case "mysql" -> "select case when @@global.read_only=1 then 'read-only' else 'writable' end";
+                case "postgresql" -> "select case when pg_is_in_recovery() then 'standby' else 'primary' end,split_part(version(),' ',1)";
+                case "mysql" -> "select case when @@global.read_only=1 then 'read-only' else 'writable' end,@@version_comment";
                 case "mssql" -> "select coalesce(case sys.fn_hadr_is_primary_replica(db_name()) "
-                        + "when 1 then 'primary' when 0 then 'standby' end,'standalone')";
-                default -> "select database_role from v$database";
+                        + "when 1 then 'primary' when 0 then 'standby' end,'standalone'), cast(serverproperty('Edition') as varchar(200))";
+                default -> "select d.database_role,v.banner from v$database d cross join v$version v where v.banner like 'Oracle Database%'";
             };
             try (ResultSet row = query.executeQuery(sql)) {
                 if (!row.next()) throw new IllegalStateException("Missing database role");
-                return new Evidence(engine,ReadPreference.active(),row.getString(1),db.getMetaData().getDatabaseProductVersion(),
-                        Thread.currentThread().isVirtual(),db.getTransactionIsolation());
+                boolean virtual = Thread.currentThread().isVirtual();
+                var meta = db.getMetaData();
+                return new Evidence(virtual ? "loom" : "jpa",engine,ReadPreference.active(),row.getString(1),
+                        meta.getDatabaseProductVersion(),row.getString(2),meta.getDriverName(),meta.getDriverVersion(),
+                        virtual,db.getTransactionIsolation());
             }
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to read database role", ex);
