@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -107,6 +108,36 @@ def driver_evidence(case, endpoints):
     return result
 
 
+def distribution(engine, clients, proof, measured):
+    rows = [row for member in clients.values() for row in member.values()]
+    banners = sorted({row["serverEdition"] for row in rows})
+    if proof is None:
+        if engine in ("oracle","sqlserver") or all(re.search(r"community|enterprise",b,re.I) for b in banners):
+            return {"source":"server","editions":banners}
+        if measured:
+            raise ValueError("the server banner is ambiguous; supply the database distribution proof")
+        return {"source":"server","editionUnresolved":True,"banners":banners}
+    data = json.loads(proof.read_text())
+    kind, edition, version = (data[key] for key in ("kind","edition","version"))
+    digest = data["sha256"]
+    if (data["engine"] != engine or kind not in ("package","source","image-manifest","provider-inventory")
+            or not isinstance(edition,str) or not edition.strip() or len(edition)>160
+            or not isinstance(version,str) or not re.fullmatch(r"[0-9][0-9A-Za-z._+-]*",version)
+            or not re.fullmatch(r"[0-9a-f]{64}",digest)):
+        raise ValueError("invalid database distribution metadata")
+    # Vendor APIs can report a numeric version or a longer build banner.
+    token = r"(?<![0-9.])"+re.escape(version)+r"(?![0-9.])"
+    if any(not re.search(token, row["serverVersion"]) for row in rows):
+        raise ValueError("distribution version differs from the live database")
+    observed = sha256()
+    with (proof.parent/data["artifact"]).open("rb") as src:
+        for block in iter(lambda:src.read(1024*1024),b""):
+            observed.update(block)
+    if observed.hexdigest() != digest:
+        raise ValueError("distribution artifact digest differs from its manifest")
+    return {"source":kind,"edition":edition,"version":version,"artifactSha256":digest,"serverBanners":banners}
+
+
 def sql_receipt(db, action, file, fixture, fixture_id, *options, env=None):
     observed = json.loads(subprocess.check_output(db+[action,*options],env=env,text=True))
     if (observed.get("status"),observed.get("action"),observed.get("engine"),observed.get("fixtureId")) != (
@@ -116,25 +147,38 @@ def sql_receipt(db, action, file, fixture, fixture_id, *options, env=None):
     return observed
 
 
-def measurements(metrics, router):
+def measurements(metrics, router, *, require_conflicts=True):
     def count(name):
         return int(metrics.get(name,{}).get("count",0))
-    iterations = metrics["iterations"]
+    iterations = metrics.get("iterations",{"count":0,"rate":0})
     successful = count("completed_reads") + count("committed_writes")
     # k6 assigns the same interval to all counters, excluding CLI setup.
-    seconds = iterations["count"]/iterations["rate"]
+    seconds = iterations["count"]/iterations["rate"] if iterations["rate"] else None
     conflicts = count("stale_attempts")
     statuses = router["httpStatuses"]
-    if conflicts != statuses.get("409",0):
+    if require_conflicts and conflicts != statuses.get("409",0):
         raise ValueError("the optimistic conflict count differs between the client and the router")
-    latency = metrics["successful_operation_ms"]
-    return {"successfulOperations":successful,"successfulOperationsPerSecond":successful/seconds,
+    latency = metrics.get("successful_operation_ms",{})
+    return {"successfulOperations":successful,"successfulOperationsPerSecond":successful/seconds if seconds else 0,
             "completedReads":count("completed_reads"),"commits":count("committed_writes"),
             "conflicts":conflicts,"failedOperations":iterations["count"]-successful,
-            "failedRate":metrics["operation_failed"]["value"],"droppedArrivals":count("dropped_iterations"),
+            "failedRate":metrics.get("operation_failed",{}).get("value"),"droppedArrivals":count("dropped_iterations"),
+            "conflictsAtRouter":statuses.get("409",0),"httpStatuses":statuses,
             "unexpectedHttpResponses":sum(n for status,n in statuses.items() if status not in ("200","409")),
-            "p50":latency["med"],"p95":latency["p(95)"],"p99":latency["p(99)"],"p999":latency["p(99.9)"],
+            "p50":latency.get("med"),"p95":latency.get("p(95)"),"p99":latency.get("p(99)"),"p999":latency.get("p(99.9)"),
             "operationsPerSecond":iterations["rate"]}
+
+
+def rejected_window(path, log, window, summary):
+    statuses = Counter()
+    with log.open() as stream:
+        for line in stream:
+            event = json.loads(line)
+            if event["window"] == window:
+                statuses[str(event["status"])] += 1
+    metrics = json.loads(summary.read_text())["metrics"] if summary.is_file() else {}
+    result = measurements(metrics,{"httpStatuses":dict(statuses)},require_conflicts=False)
+    write_json(path/"failed-window.json",{"status":"failed","window":window,"summaryAvailable":summary.is_file(),**result})
 
 
 def generator_cpu():
@@ -172,6 +216,8 @@ def trial(args, case, fixture, contexts):
     try:
         qualify(case,args.max_staleness_ms,visibility)
         clients = driver_evidence(case,visibility["databaseEndpoints"])
+        package = distribution(engine,clients,args.distribution_proof,bool(contexts))
+        write_json(args.out/"distribution.json",package)
         visibility["status"] = "passed"
     finally:
         write_json(args.out/"visibility.json",visibility)
@@ -214,7 +260,9 @@ def trial(args, case, fixture, contexts):
             write_json(path/"generator.json",{"exitCode":run.returncode,"hasSummary":summary.is_file(),
                        "window":window,"kind":label,"wallSeconds":elapsed})
             write_json(path/"database-after.json",topology_sample(engine,standby))
-            run.check_returncode()
+            if run.returncode:
+                rejected_window(path,args.router_log,window,summary)
+                run.check_returncode()
             routed=audit(case,args.router_log.parent,summary,window,args.max_share_spread)
             sql("verify-window",path/"sql.json","--summary",str(summary),"--workload",args.workload,
                 "--batch-size",str(args.batch_size))
@@ -231,7 +279,7 @@ def trial(args, case, fixture, contexts):
             write_json(path/"observations.json",result)
             if label=="measure":
                 measures.append(result)
-    return {"status":"passed",**design,"clients":clients,"dataset":dataset,"latency":summarize(measures,args.seed),
+    return {"status":"passed",**design,"clients":clients,"distribution":package,"dataset":dataset,"latency":summarize(measures,args.seed),
             "measurements":measures,"successfulOperationsPerSecond":[s["successfulOperationsPerSecond"] for s in measures],
             "operationsPerSecond":[s["operationsPerSecond"] for s in measures],
             "appCpuMicrosPerOperation":[s["appCpuMicrosPerOperation"] for s in measures],
@@ -247,6 +295,7 @@ def main():
     parser.add_argument("--router-log",type=Path,required=True,help="readable path to nginx requests.ndjson")
     parser.add_argument("--standby-client",type=Path,help="private JSON with native standby connection selectors")
     parser.add_argument("--max-staleness-ms",type=positive,default=2000)
+    parser.add_argument("--distribution-proof",type=Path,help="bind a package, image or inventory digest to the observed database version")
     parser.add_argument("--workload",choices=CASES,required=True)
     parser.add_argument("--mode",choices=("open","closed"),default="open")
     parser.add_argument("--seed",type=int,default=1,help="bootstrap seed for per-run latency summaries")

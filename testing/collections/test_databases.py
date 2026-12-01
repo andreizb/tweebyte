@@ -1,3 +1,4 @@
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,7 @@ from db_client import custody, validate_summary, write_condition
 from db_demo import demo_id
 from db_dataset import verify as verify_dataset
 from db_topology import budget, prepare, selected_cases
-from db_trial import case_axes, driver_evidence, measurements, read_shares
+from db_trial import case_axes, distribution, driver_evidence, measurements, read_shares, rejected_window
 from db_witness import require_topology, snapshot, standby_environment
 from portable import TYPES
 from storage_check import observe, verify_role
@@ -148,6 +149,37 @@ class Databases(unittest.TestCase):
                          row["unexpectedHttpResponses"],row["conflicts"]))
         with self.assertRaises(ValueError):
             measurements(m, {"httpStatuses":{"409":2}})
+
+    def test_threshold_failure_retains_errors_and_zero_success_without_a_latency_series(self):
+        with TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            (out/"log").write_text(json.dumps({"window":"w","status":503})+"\n")
+            (out/"k6").write_text(json.dumps({"metrics":{"iterations":{"count":2,"rate":2},
+                       "operation_failed":{"value":1},"dropped_iterations":{"count":3}}}))
+            rejected_window(out,out/"log","w",out/"k6")
+            row=json.loads((out/"failed-window.json").read_text())
+            self.assertEqual((0,2,3,1,None),(row["successfulOperationsPerSecond"],row["failedOperations"],
+                             row["droppedArrivals"],row["unexpectedHttpResponses"],row["p99"]))
+
+    def test_ambiguous_distribution_needs_matching_binary_digest_and_live_version(self):
+        rows = {"r1":{"primary":{"serverEdition":"upstream comment","serverVersion":"11.8.9-MariaDB"}}}
+        self.assertTrue(distribution("mariadb",rows,None,False)["editionUnresolved"])
+        with self.assertRaises(ValueError):
+            distribution("mariadb",rows,None,True)
+        with TemporaryDirectory() as tmp:
+            package, proof = Path(tmp)/"artifact", Path(tmp)/"proof.json"
+            package.write_bytes(b"synthetic distribution evidence")
+            meta = {"engine":"mariadb","edition":"MariaDB Community","version":"11.8.9","kind":"package",
+                    "sha256":sha256(package.read_bytes()).hexdigest(),"artifact":package.name}
+            proof.write_text(json.dumps(meta))
+            self.assertEqual("MariaDB Community",distribution("mariadb",rows,proof,True)["edition"])
+            proof.write_text(json.dumps({**meta,"version":"1.8.9"}))
+            with self.assertRaises(ValueError):
+                distribution("mariadb",rows,proof,True)
+            proof.write_text(json.dumps(meta))
+            package.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                distribution("mariadb",rows,proof,True)
 
     def test_matching_row_counts_cannot_hide_modified_data(self):
         fixture = {"engine":"postgresql","dataSha256":{"tweets":"expected"},"initialRows":{"tweets":10}}
