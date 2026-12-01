@@ -8,6 +8,8 @@
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <collections.db-kind>postgresql</collections.db-kind>
+        <collections.dialect-config></collections.dialect-config>
+        <collections.reader-dialect-config></collections.reader-dialect-config>
         <collections.client>quarkus-reactive-pg-client</collections.client>
     </properties>
     <dependencyManagement><dependencies><dependency>
@@ -33,6 +35,10 @@
         <profile>
             <id>collections-mariadb</id>
             <properties>
+                <collections.dialect-config>quarkus.hibernate-orm.dialect=org.hibernate.dialect.MariaDBDialect
+quarkus.hibernate-orm.unsupported-properties."hibernate.type.preferred_uuid_jdbc_type"=BINARY</collections.dialect-config>
+                <collections.reader-dialect-config>quarkus.hibernate-orm."reader".dialect=org.hibernate.dialect.MariaDBDialect
+quarkus.hibernate-orm."reader".unsupported-properties."hibernate.type.preferred_uuid_jdbc_type"=BINARY</collections.reader-dialect-config>
                 <collections.db-kind>mysql</collections.db-kind>
                 <collections.client>quarkus-reactive-mysql-client</collections.client>
             </properties>
