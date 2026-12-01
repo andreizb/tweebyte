@@ -482,7 +482,7 @@
                                 <phase>generate-sources</phase>
                                 <goals><goal>add-source</goal></goals>
                                 <configuration>
-                                    <sources><source>${project.basedir}/../jooq-persistence/src/main/java</source></sources>
+                                    <sources><source>${project.basedir}/../jooq-persistence/src/main/java</source><source>${project.basedir}/src/jooq/java</source></sources>
                                 </configuration>
                             </execution>
                             <execution>

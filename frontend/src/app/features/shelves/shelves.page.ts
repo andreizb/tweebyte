@@ -1,0 +1,177 @@
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { SessionStore } from '../../core/state/session.store';
+import { TweetApiService } from '../../core/api/services/tweet.service';
+import { TweetDto } from '../../core/api/models/tweet.model';
+
+interface Shelf { id: string; ownerId: string; parentId?: string; title: string; revision: number; }
+interface ShelfDetail { shelf: Shelf; cards: { id: string; content: string }[]; }
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <header class="page-heading"><h1>Reading shelves</h1></header>
+    <p role="status" aria-live="polite" class="px-4 py-2">{{ message() }}</p>
+    <fieldset class="space-y-5 px-4 pb-8" [disabled]="busy()">
+      <legend class="sr-only">Manage reading shelves</legend>
+      <form class="surface grid gap-2 p-4" (ngSubmit)="create(false)">
+        <label for="new-shelf" class="font-bold">New shelf</label>
+        <input id="new-shelf" name="shelfTitle" maxlength="120" required [(ngModel)]="title" class="rounded border p-2" />
+        <div class="flex flex-wrap gap-3">
+          <button type="submit" [disabled]="!title.trim()">Create shelf</button>
+          @if (selected()) {
+            <button type="button" (click)="create(true)" [disabled]="!title.trim()">Create inside {{ selected()?.title }}</button>
+          }
+        </div>
+      </form>
+      <section class="surface space-y-3 p-4" aria-label="Your shelves">
+        @for (item of shelves(); track item.shelf.id) {
+          <button type="button" class="block text-left" (click)="open(item.shelf.id)">
+            <strong>{{ item.shelf.title }}</strong> · {{ item.cards.length }} saved
+          </button>
+        } @empty { <p>No shelves on this page.</p> }
+        <div class="flex gap-4">
+          <button type="button" [disabled]="offset() === 0" (click)="turn(-1)">Previous</button>
+          <button type="button" [disabled]="shelves().length < pageSize" (click)="turn(1)">Next</button>
+        </div>
+      </section>
+      @if (selected(); as shelf) {
+        <section class="surface space-y-3 p-4">
+          <h2 class="font-bold">{{ shelf.title }}</h2>
+          <form (ngSubmit)="rename()" class="flex flex-wrap gap-2">
+            <label for="rename-shelf">Shelf name</label>
+            <input id="rename-shelf" name="newTitle" [(ngModel)]="newTitle" maxlength="120" required class="rounded border px-2" />
+            <button type="submit" [disabled]="!newTitle.trim()">Rename</button>
+          </form>
+          @for (detail of tree(); track detail.shelf.id) {
+            <article class="border-t py-2">
+              @if (detail.shelf.id !== shelf.id) {
+                <button type="button" (click)="open(detail.shelf.id)" class="font-bold">{{ detail.shelf.title }}</button>
+              }
+              @for (card of detail.cards; track card.id) {
+                <a class="block py-1 underline" [routerLink]="['/tweet', card.id]">{{ card.content }}</a>
+              }
+            </article>
+          }
+          @if (incoming || recent().length) {
+            <h3 class="font-bold">Save posts to this shelf</h3>
+            @if (incoming) {
+              <label class="block"><input type="checkbox" [checked]="chosen().includes(incoming)" (change)="toggle(incoming)" /> Selected post</label>
+            }
+            @for (post of recent(); track post.id) {
+              @if (post.id !== incoming) {
+                <label class="block"><input type="checkbox" [checked]="chosen().includes(post.id)" (change)="toggle(post.id)" /> {{ post.content }}</label>
+              }
+            }
+            <button type="button" [disabled]="!chosen().length" (click)="save()">Save selected posts</button>
+          }
+        </section>
+      }
+    </fieldset>
+  `
+})
+export class ShelvesPage implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionStore);
+  private readonly tweets = inject(TweetApiService);
+  private readonly base = '/tweet-service/collections';
+  readonly incoming = inject(ActivatedRoute).snapshot.queryParamMap.get('save');
+  readonly pageSize = 12;
+  readonly offset = signal(0);
+  readonly shelves = signal<ShelfDetail[]>([]);
+  readonly tree = signal<ShelfDetail[]>([]);
+  readonly selected = signal<Shelf | null>(null);
+  readonly recent = signal<TweetDto[]>([]);
+  readonly chosen = signal<string[]>(this.incoming ? [this.incoming] : []);
+  readonly message = signal('');
+  readonly busy = signal(false);
+  title = '';
+  newTitle = '';
+
+  ngOnInit(): void {
+    void this.run(async () => {
+      await this.list();
+      const owner = this.session.userId();
+      if (owner) this.recent.set(await firstValueFrom(this.tweets.byUser(owner, 0, 12, false)));
+    });
+  }
+
+  private get ownerPath(): string { return this.base + '/owners/' + this.session.userId(); }
+
+  private async run(action: () => Promise<void>): Promise<void> {
+    if (this.busy() || !this.session.userId()) return;
+    this.busy.set(true);
+    this.message.set('');
+    try {
+      await action();
+    } catch (e: unknown) {
+      if (e instanceof HttpErrorResponse && e.status === 409) {
+        const id = this.selected()?.id;
+        if (id) {
+          try { await this.inspect(id); } catch { this.selected.set(null); this.tree.set([]); }
+        }
+        this.message.set('The shelf has changed or already contains this post. Review it and try again.');
+      } else {
+        this.message.set('Could not load or save the shelf. Try again.');
+      }
+    } finally { this.busy.set(false); }
+  }
+
+  private async list(): Promise<void> {
+    const params = { offset: this.offset(), limit: this.pageSize };
+    this.shelves.set(await firstValueFrom(this.http.get<ShelfDetail[]>(this.ownerPath + '/catalog', { params })));
+  }
+
+  private async inspect(id: string): Promise<void> {
+    const rows = await firstValueFrom(this.http.get<ShelfDetail[]>(this.base + '/shelves/' + id + '/tree'));
+    this.tree.set(rows);
+    this.selected.set(rows[0].shelf);
+    this.newTitle = rows[0].shelf.title;
+  }
+
+  open(id: string): void { void this.run(() => this.inspect(id)); }
+
+  turn(step: number): void {
+    void this.run(async () => { this.offset.update(n => Math.max(0, n + step * this.pageSize)); await this.list(); });
+  }
+
+  create(nested: boolean): void {
+    void this.run(async () => {
+      const body = { title: this.title, parentId: nested ? this.selected()?.id : null };
+      const row = await firstValueFrom(this.http.post<Shelf>(this.ownerPath + '/shelves', body));
+      this.title = '';
+      await this.list();
+      await this.inspect(row.id);
+    });
+  }
+
+  rename(): void {
+    const shelf = this.selected();
+    if (shelf) void this.run(async () => {
+      await firstValueFrom(this.http.put<Shelf>(this.ownerPath + '/shelves/' + shelf.id,
+        { title: this.newTitle, revision: shelf.revision }));
+      await this.list();
+      await this.inspect(shelf.id);
+    });
+  }
+
+  toggle(id: string): void {
+    this.chosen.update(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]);
+  }
+
+  save(): void {
+    const shelf = this.selected();
+    if (shelf) void this.run(async () => {
+      await firstValueFrom(this.http.post<Shelf>(this.ownerPath + '/shelves/' + shelf.id + '/cards', { tweetIds: this.chosen() }));
+      this.chosen.set([]);
+      await this.list();
+      await this.inspect(shelf.id);
+      this.message.set('Posts saved.');
+    });
+  }
+}

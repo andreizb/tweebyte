@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ReplyDto } from '../../core/api/models/interaction.model';
 import { TweetDto } from '../../core/api/models/tweet.model';
 import { InteractionService } from '../../core/api/services/interaction.service';
@@ -36,6 +37,7 @@ const MIN_REPLY = 1;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     AvatarComponent,
     ButtonComponent,
     TweetCardComponent,
@@ -74,6 +76,7 @@ const MIN_REPLY = 1;
     } @else if (tweet()) {
       <div class="surface overflow-hidden">
         <tb-tweet-card [tweet]="tweet()!" [clickable]="false" />
+        <a class="mx-4 inline-block py-2 underline" routerLink="/shelves" [queryParams]="{ save: tweet()!.id }">Save to a shelf</a>
 
         <!-- Reply composer -->
         <div class="flex gap-3 p-4 sm:gap-4 sm:p-5">

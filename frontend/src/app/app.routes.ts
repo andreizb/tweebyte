@@ -22,6 +22,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'home' },
+      { path: 'shelves', loadComponent: () => import('./features/shelves/shelves.page').then((m) => m.ShelvesPage) },
       {
         path: 'home',
         loadComponent: () => import('./features/feed/feed.page').then((m) => m.FeedPage)

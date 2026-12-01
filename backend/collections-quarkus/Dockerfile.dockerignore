@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/reactive/
+!backend/reactive/tweet-service/
+!backend/reactive/tweet-service/.mvn/
+!backend/reactive/tweet-service/.mvn/**
+!backend/reactive/tweet-service/mvnw
+!backend/collections-quarkus/
+!backend/collections-quarkus/pom.xml
+!backend/collections-quarkus/src/
+!backend/collections-quarkus/src/**

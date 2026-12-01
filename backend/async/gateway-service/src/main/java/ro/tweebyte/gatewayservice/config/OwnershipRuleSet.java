@@ -49,6 +49,8 @@ public final class OwnershipRuleSet {
 				List.of(parser.parse("/interaction-service/follows/{userId}/profile-interactions")));
 		this.ownerPatternsByMethod = Map.of("POST",
 				List.of(parser.parse("/tweet-service/tweets/{userId}"),
+						parser.parse("/tweet-service/collections/owners/{userId}/shelves"),
+						parser.parse("/tweet-service/collections/owners/{userId}/shelves/{shelfId}/cards"),
 						parser.parse("/tweet-service/tweets/ai/users/{userId}/conversations/{conversationId}/summarize"),
 						parser.parse("/tweet-service/tweets/ai/users/{userId}/conversations/{conversationId}/buffered"),
 						parser.parse(
@@ -60,6 +62,7 @@ public final class OwnershipRuleSet {
 						parser.parse("/interaction-service/retweets/{userId}")),
 				"PUT",
 				List.of(parser.parse("/user-service/users/{userId}"),
+						parser.parse("/tweet-service/collections/owners/{userId}/shelves/{shelfId}"),
 						parser.parse("/tweet-service/tweets/{userId}/{tweetId}"),
 						parser.parse("/interaction-service/replies/{userId}/{replyId}"),
 						parser.parse("/interaction-service/follows/{userId}/{followRequestId}/{status}"),
