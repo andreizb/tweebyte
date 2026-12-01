@@ -14,6 +14,12 @@ python3 testing/collections/db_local.py down --engine mariadb --project maria-de
 
 The API and database bind to loopback. `--port` and `--db-port` change the default 9192 and 25433. The project keeps its volume, credential files and fixture identity between starts. Use a fresh project for a different engine or dataset. The three presets use 4, 800 and 8,000 owners. Each owner has 256 posts, 142 collection nodes and 285 bookmarked posts. `--writers` separately controls the number of unshared write destinations.
 
+For a local replicated database, add `--topology passive` or `--topology read` when creating a fresh project. The first sends all API traffic to the primary. The second builds separate application pools and gives eligible GETs a readable standby. The replica binds to loopback port 25434 by default. PostgreSQL takes a physical base backup and starts WAL recovery. MySQL and MariaDB start an empty second server with a distinct ID, attach one row-binlog channel before installing any application rows and wait for the primary's recorded log position. These launchers retain both volumes across stops. You can alternate `passive` and `read` on the same pair.
+
+```sh
+python3 testing/collections/db_local.py up --engine mysql --stack spring --project mysql-pair --topology read
+```
+
 ## Use existing servers on a laptop or on private cloud hosts
 
 Use a dedicated empty database or Oracle schema per fixture. For SQL Server and Oracle, supply a server and edition available to the operator. Generate the same data model and install it on the writer using a native client. The installer checks the hashes, creates a fixture identity and requires the expected row counts. Schema creation uses the engine's DDL transaction semantics. After an interrupted first install, inspect the dedicated schema or retry with a fresh empty one.

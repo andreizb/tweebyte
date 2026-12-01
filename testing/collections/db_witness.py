@@ -23,7 +23,8 @@ SQLSERVER = """SELECT ar.replica_server_name,ars.role_desc,drs.synchronization_s
                FROM sys.dm_hadr_database_replica_states drs
                JOIN sys.availability_replicas ar ON ar.replica_id=drs.replica_id
                JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id=drs.replica_id
-               WHERE drs.database_id=DB_ID() ORDER BY ar.replica_server_name;"""
+               WHERE drs.group_database_id=(SELECT group_database_id FROM sys.databases WHERE database_id=DB_ID())
+               ORDER BY ar.replica_server_name;"""
 ORACLE = {
     "primary": """SELECT dest_id,status,type,recovery_mode,synchronization_status,archived_seq#,applied_seq#
                   FROM v$archive_dest_status WHERE type='PHYSICAL' AND status='VALID';""",

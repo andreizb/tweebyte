@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Warm up and repeat a portable Collections workload, checking every window against the writer database."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -61,6 +62,20 @@ def cpu_delta(start, end):
     return total
 
 
+def read_shares(log, window, metrics):
+    routed=Counter()
+    with log.open() as stream:
+        for line in stream:
+            event=json.loads(line)
+            if event["window"]==window and event["method"]=="GET":
+                routed[event["readPreference"]]+=1
+    selected={key:int(metrics.get("selected_read_route{route:"+key+"}",{}).get("count",0))
+              for key in ("primary","standby")}
+    if routed!=Counter(selected) or sum(routed.values())!=int(metrics.get("selected_read_route",{}).get("count",0)):
+        raise ValueError(f"database route selection differed at k6 and nginx: {selected} vs {dict(routed)}")
+    return selected
+
+
 def trial(args, case, fixture, contexts):
     if case["engine"] != fixture["engine"] or (case["policy"]!="read" and args.standby_read_percent):
         raise ValueError("fixture engine and read policy must match the case")
@@ -98,7 +113,8 @@ def trial(args, case, fixture, contexts):
             metrics=json.loads(summary.read_text())["metrics"]
             total=routed["completedOperations"]
             latency=metrics["successful_operation_ms"]
-            result={"window":window,"kind":label,"router":routed,"wallSeconds":elapsed,"commits":validate_summary(summary),
+            result={"window":window,"kind":label,"router":routed,"readRequestsByRoute":read_shares(args.router_log,window,metrics),
+                    "wallSeconds":elapsed,"commits":validate_summary(summary),
                     "p95":latency["p(95)"],"p99":latency["p(99)"],"operationsPerSecond":metrics["iterations"]["rate"],
                     "failedRate":metrics["operation_failed"]["value"],
                     "appCpuMicrosPerOperation":cpu_delta(before,after)/total if contexts else None,

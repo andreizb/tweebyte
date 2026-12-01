@@ -9,6 +9,7 @@ from uuid import UUID
 from db_client import custody, validate_summary, write_condition
 from db_demo import demo_id
 from db_topology import budget, prepare
+from db_trial import read_shares
 from db_witness import snapshot
 from portable import TYPES
 from storage_check import observe, verify_role
@@ -80,6 +81,18 @@ class Databases(unittest.TestCase):
             self.assertIn("e.slot<>2",write_condition(engine,"bookmark",2,3,8))
             with self.assertRaises(ValueError):
                 write_condition(engine,"lookup",2,3,8)
+
+    def test_read_route_counts_reconcile_zero_and_nonzero_shares(self):
+        with TemporaryDirectory() as tmp:
+            log=Path(tmp)/"requests.ndjson"
+            events=[{"window":"w","method":"GET","readPreference":"primary"},
+                    {"window":"w","method":"PUT","readPreference":""}]
+            log.write_text("".join(json.dumps(e)+"\n" for e in events))
+            metrics={"selected_read_route":{"count":1},"selected_read_route{route:primary}":{"count":1}}
+            self.assertEqual({"primary":1,"standby":0},read_shares(log,"w",metrics))
+            metrics["selected_read_route{route:standby}"]={"count":1}
+            with self.assertRaises(ValueError):
+                read_shares(log,"w",metrics)
 
     def test_demo_ids_are_stable_across_engines_and_are_scoped_to_the_owner(self):
         a,b = UUID(int=1),UUID(int=2)

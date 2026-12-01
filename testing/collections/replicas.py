@@ -50,6 +50,7 @@ http {
 %s
     }
     log_format replicas escape=json '{"window":"$http_x_tweebyte_window","replica":"$replica",'
+        '"method":"$request_method","readPreference":"$http_x_tweebyte_read_preference",'
         '"status":$status,"seconds":$request_time,"upstream":"$upstream_response_time"}';
     access_log requests.ndjson replicas;
     upstream api {

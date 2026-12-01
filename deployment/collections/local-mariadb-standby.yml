@@ -1,0 +1,27 @@
+# The launcher attaches the fresh replica before it installs the synthetic data on the primary.
+services:
+  db:
+    command: ["--server-id=1","--log-bin=collections-bin","--binlog-format=ROW"]
+  standby:
+    image: mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
+    command: ["--server-id=2","--log-bin=collections-bin","--relay-log=collections-relay","--binlog-format=ROW","--read-only=ON"]
+    environment:
+      MARIADB_DATABASE: collections
+      MARIADB_USER: collections
+      MARIADB_PASSWORD: ${DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${COLLECTION_ADMIN_PASSWORD:?}
+    volumes:
+      - standby:/var/lib/mysql
+    ports:
+      - "127.0.0.1:${COLLECTION_STANDBY_PORT:?}:3306"
+    healthcheck:
+      test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+  api:
+    depends_on:
+      standby: {condition: service_healthy}
+volumes:
+  standby:

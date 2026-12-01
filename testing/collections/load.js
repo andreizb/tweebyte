@@ -50,6 +50,8 @@ const routed = replicaIds.length ? new Counter('replica_http_requests') : null;
 const selectedRoute = standbyPercent === null ? null : new Counter('selected_read_route');
 const routingThresholds = {};
 for (const id of replicaIds) routingThresholds['replica_http_requests{instance:'+id+'}'] = ['count>0'];
+if (selectedRoute) for (const route of ['primary','standby'])
+  routingThresholds['selected_read_route{route:'+route+'}'] = ['count>=0'];
 export const options = {
   scenarios: { work: mode === 'open' ?
     {executor:'constant-arrival-rate', rate:levels, timeUnit:'1s', duration,
