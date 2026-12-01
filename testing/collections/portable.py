@@ -53,8 +53,11 @@ CREATE INDEX coll_entry_tweet_ix ON shelf_entry(tweet_id);
 """
 
 
-def uuid_literal(engine, kind, n):
-    value = f"{kind}0000000-0000-4000-8000-{n:012d}"
+def uuid_text(kind, n):
+    return f"{kind}0000000-0000-4000-8000-{n:012d}"
+
+
+def encoded_uuid(engine, value):
     if engine in ("mariadb","mysql"):
         return "UNHEX('"+value.replace("-","")+"')"
     if engine=="oracle":
@@ -62,31 +65,69 @@ def uuid_literal(engine, kind, n):
     return "'"+value+"'"
 
 
-def rows_for(engine, owners, writers):
-    def uid(kind,n):
-        return uuid_literal(engine,kind,n)
+def uuid_literal(engine, kind, n):
+    return encoded_uuid(engine, uuid_text(kind, n))
+
+
+# Columns and UUID positions in canonical fixture order. Every table has a unique sort key.
+TABLES = {
+    "tweets": (("id", "content"), {0}),
+    "reading_shelf": (("id", "owner_id", "parent_id", "title", "revision"), {0, 1, 2}),
+    "shelf_entry": (("shelf_id", "tweet_id", "slot"), {0, 1}),
+}
+
+
+def model(owners, writers):
     def posts():
         for n in range(1,owners*256+1):
-            yield uid(3,n)+",'Post "+str(n)+"'"
+            yield uuid_text(3,n), f"Post {n}"
     def graph():
         for o in range(1,owners+1):
             for r in range(1,73):
                 offset=(o-1)*1080+(r-1)*15
                 for n in range(1,16 if r<=5 else 2):
-                    parent=uid(2,offset+n//2) if n>1 else "NULL"
-                    yield ",".join((uid(2,offset+n),uid(1,o),parent,f"'Shelf {o}.{r}.{n}'","0"))
+                    parent=uuid_text(2,offset+n//2) if n>1 else None
+                    yield uuid_text(2,offset+n), uuid_text(1,o), parent, f"Shelf {o}.{r}.{n}", 0
         for n in range(1,writers+1):
-            yield ",".join((uid(4,n),uid(1,0),"NULL",f"'Inbox {n}'","0"))
-        yield ",".join((uid(5,1),uid(1,0),"NULL","'Shared reading'","0"))
+            yield uuid_text(4,n), uuid_text(1,0), None, f"Inbox {n}", 0
+        yield uuid_text(5,1), uuid_text(1,0), None, "Shared reading", 0
     def bookmarks():
         for o in range(1,owners+1):
             for r in range(1,73):
                 for n in range(1,16 if r<=5 else 2):
                     for slot in range((r+n)%5):
                         post=(o-1)*256+1+(29*r+7*n+slot)%256
-                        yield ",".join((uid(2,(o-1)*1080+(r-1)*15+n),uid(3,post),str(slot)))
-    return (("tweets(id,content)",posts()),("reading_shelf(id,owner_id,parent_id,title,revision)",graph()),
-            ("shelf_entry(shelf_id,tweet_id,slot)",bookmarks()))
+                        yield uuid_text(2,(o-1)*1080+(r-1)*15+n), uuid_text(3,post), slot
+    return (("tweets", posts()), ("reading_shelf", graph()), ("shelf_entry", bookmarks()))
+
+
+def sql_values(engine, table, row):
+    values = []
+    for index, value in enumerate(row):
+        if value is None:
+            values.append("NULL")
+        elif index in TABLES[table][1]:
+            values.append(encoded_uuid(engine, value))
+        elif isinstance(value, str):
+            values.append("'"+value.replace("'", "''")+"'")
+        else:
+            values.append(str(value))
+    return ",".join(values)
+
+
+def canonical_line(table, row):
+    return "|".join("~" if value is None else value.replace("-", "") if i in TABLES[table][1]
+                    else str(value) for i, value in enumerate(row)) + "\n"
+
+
+def model_digests(owners, writers):
+    result = {}
+    for table, records in model(owners, writers):
+        digest = sha256()
+        for row in records:
+            digest.update(canonical_line(table, row).encode("ascii"))
+        result[table] = digest.hexdigest()
+    return result
 
 
 def generate(engine, preset, writers, dest):
@@ -102,13 +143,20 @@ def generate(engine, preset, writers, dest):
             begin={"postgresql":"BEGIN;","mysql":"START TRANSACTION;","mariadb":"START TRANSACTION;",
                    "sqlserver":"SET XACT_ABORT ON; BEGIN TRANSACTION;","oracle":"WHENEVER SQLERROR EXIT FAILURE ROLLBACK"}
             seed.write(begin[engine]+"\n")
-            for table, rows in rows_for(engine,owners,writers):
-                while batch := list(islice(rows,80)):
+            data_hashes = {}
+            for name, rows in model(owners,writers):
+                table = name+"("+",".join(TABLES[name][0])+")"
+                digest = sha256()
+                while records := list(islice(rows,80)):
+                    for row in records:
+                        digest.update(canonical_line(name, row).encode("ascii"))
+                    batch = [sql_values(engine, name, row) for row in records]
                     if engine=="oracle":
                         seed.write("INSERT ALL\n"+"\n".join(f" INTO {table} VALUES ({v})" for v in batch)
                                    +"\nSELECT 1 FROM dual;\n")
                     else:
                         seed.write(f"INSERT INTO {table} VALUES\n"+",\n".join("("+v+")" for v in batch)+";\n")
+                data_hashes[name] = digest.hexdigest()
             seed.write("COMMIT;\n")
         # A zero result is an explicit verification failure on every dialect.
         extra=" FROM dual" if engine=="oracle" else ""
@@ -122,7 +170,7 @@ def generate(engine, preset, writers, dest):
                 for block in iter(lambda:f.read(1024*1024),b""):
                     digest.update(block)
             hashes[name]=digest.hexdigest()
-        (out/"manifest.json").write_text(json.dumps({"format":1,"engine":engine,"preset":preset,
+        (out/"manifest.json").write_text(json.dumps({"format":2,"dataSha256":data_hashes,"engine":engine,"preset":preset,
             "owners":owners,"writers":writers,"initialRows":counts,"sha256":hashes},indent=2,sort_keys=True)+"\n")
         out.rename(dest)
 

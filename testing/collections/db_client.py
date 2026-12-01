@@ -13,33 +13,34 @@ from portable import TYPES, uuid_literal
 from target import positive
 
 
-def command(engine, *, headings=False):
+def command(engine, *, headings=False, environ=None):
+    environ = os.environ if environ is None else environ
     if engine == "postgresql":
-        if not os.environ.get("PGSERVICE") and not os.environ.get("PGDATABASE"):
+        if not environ.get("PGSERVICE") and not environ.get("PGDATABASE"):
             raise ValueError("set PGSERVICE or PGDATABASE for the dedicated database")
         return ["psql","-X","-qAt","-v","ON_ERROR_STOP=1"], ""
     if engine in ("mysql","mariadb"):
-        settings = os.environ["COLLECTION_CLIENT_CNF"]
-        database = os.environ["COLLECTION_DATABASE"]
+        settings = environ["COLLECTION_CLIENT_CNF"]
+        database = environ["COLLECTION_DATABASE"]
         if not re.fullmatch(r"[a-zA-Z0-9_]+",database):
             raise ValueError("use a simple fixture database identifier")
         # Headed output can contain multiline GTID sets. Keep the client's tabular escaping for those rows.
         flags = [] if headings else ["--skip-column-names","--raw"]
         return [engine, "--defaults-extra-file="+settings,"--batch",*flags,database], ""
     if engine == "sqlserver":
-        return ["sqlcmd","-S",os.environ["SQLCMDSERVER"],"-d",os.environ["SQLCMDDBNAME"],
+        return ["sqlcmd","-S",environ["SQLCMDSERVER"],"-d",environ["SQLCMDDBNAME"],
                 "-b","-h","-1","-W"], "SET NOCOUNT ON;\n"
-    alias = os.environ["COLLECTION_ORACLE_WALLET_ALIAS"]
+    alias = environ["COLLECTION_ORACLE_WALLET_ALIAS"]
     if not re.fullmatch(r"[a-zA-Z0-9_.-]+",alias):
         raise ValueError("use an Oracle wallet TNS alias")
     return ["sqlplus","-L","-S","/@"+alias], ("WHENEVER OSERROR EXIT FAILURE ROLLBACK\n"
-            "WHENEVER SQLERROR EXIT FAILURE ROLLBACK\nSET HEADING OFF FEEDBACK OFF PAGESIZE 0 VERIFY OFF\n")
+            "WHENEVER SQLERROR EXIT FAILURE ROLLBACK\nSET HEADING OFF FEEDBACK OFF PAGESIZE 0 VERIFY OFF LINESIZE 32767\n")
 
 
-def execute(engine, sql, expected=None, *, headings=False):
-    cmd, prefix = command(engine,headings=headings)
+def execute(engine, sql, expected=None, *, headings=False, environ=None):
+    cmd, prefix = command(engine,headings=headings,environ=environ)
     tail = "\nEXIT SUCCESS\n" if engine == "oracle" else "\n"
-    completed = subprocess.run(cmd,input=prefix+sql+tail,text=True,stdout=subprocess.PIPE,check=True)
+    completed = subprocess.run(cmd,input=prefix+sql+tail,text=True,stdout=subprocess.PIPE,env=environ,check=True)
     if expected is not None:
         lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
         if lines != [str(expected)]:
@@ -129,7 +130,7 @@ def main():
     parser.add_argument("--fixture",required=True,type=Path)
     parser.add_argument("--fixture-id",required=True,type=UUID,help="unique UUID chosen when installing this fixture")
     actions=parser.add_subparsers(dest="action",required=True)
-    for name in ("install","verify","reset-writes"):
+    for name in ("install","verify","reset-writes","verify-dataset"):
         actions.add_parser(name)
     window = actions.add_parser("verify-window")
     window.add_argument("--summary",type=Path,required=True)
@@ -141,6 +142,7 @@ def main():
     manifest = contents(args.fixture)
     engine = manifest["engine"]
     fence = custody(args.fixture_id)
+    observed = {}
     if args.action == "install":
         run_file(engine,args.fixture/"schema.sql")
         execute(engine,"CREATE TABLE coll_fixture_identity (fixture_id varchar(36) NOT NULL PRIMARY KEY);")
@@ -148,6 +150,9 @@ def main():
         execute(engine,(args.fixture/"verify.sql").read_text(),1)
         execute(engine,transaction(engine,["INSERT INTO coll_fixture_identity VALUES ('"+str(args.fixture_id)+"');"]))
     execute(engine,scalar(engine,fence),1)
+    if args.action == "verify-dataset":
+        from db_dataset import verify
+        observed["tables"] = verify(manifest)
     if args.action == "verify":
         execute(engine,(args.fixture/"verify.sql").read_text(),1)
     if args.action == "reset-writes":
@@ -158,10 +163,12 @@ def main():
             f"UPDATE reading_shelf SET title='Shared reading' WHERE id={shared} AND {fence};"]))
         execute(engine,scalar(engine,write_condition(engine,"bookmark",0,1,manifest["writers"])),1)
         execute(engine,scalar(engine,write_condition(engine,"edit",0,1,manifest["writers"])),1)
+        observed = {"emptyInboxes":manifest["writers"],"initialSharedRevision":0,"initialSharedTitle":"Shared reading"}
     if args.action == "verify-window":
         writes = validate_summary(args.summary)
         assertion = write_condition(engine,args.workload,writes,args.batch_size,manifest["writers"])
         execute(engine,scalar(engine,assertion),1)
+        observed = {"workload":args.workload,"batchSize":args.batch_size,"committedWrites":writes}
     if args.action == "verify-row":
         receipt=json.loads(args.receipt.read_text())
         if receipt["status"]!="passed" or receipt.get("engine",engine)!=engine:
@@ -178,7 +185,7 @@ def main():
         revision=int(row["revision"])
         execute(engine,scalar(engine,f"(SELECT count(*) FROM reading_shelf WHERE id={key(row['id'])} "
                 f"AND owner_id={key(row['ownerId'])} AND parent_id IS NULL AND revision={revision} AND title='{title}')=1"),1)
-    print(json.dumps({"action":args.action,"engine":engine,"fixtureId":str(args.fixture_id),"status":"passed"}))
+    print(json.dumps({"action":args.action,"engine":engine,"fixtureId":str(args.fixture_id),"status":"passed",**observed}))
 
 
 if __name__ == "__main__":

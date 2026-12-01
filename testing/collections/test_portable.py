@@ -20,10 +20,12 @@ class PortableFixture(unittest.TestCase):
 
     def test_each_engine_produces_the_same_model_and_repeatable_digest(self):
         with TemporaryDirectory() as temp:
+            semantic_hashes = []
             for engine in TYPES:
                 folder = Path(temp)/engine
                 generate(engine,"sample",2,folder)
                 receipt=json.loads((folder/"manifest.json").read_text())
+                semantic_hashes.append(receipt["dataSha256"])
                 self.assertEqual({"tweets":1024,"reading_shelf":571,"shelf_entry":1140},receipt["initialRows"])
                 seed=(folder/"seed.sql").read_text()
                 self.assertIn("'Post 1024'",seed)
@@ -35,3 +37,4 @@ class PortableFixture(unittest.TestCase):
                 second=Path(temp)/(engine+"-other")
                 generate(engine,"sample",2,second)
                 self.assertEqual(receipt["sha256"],json.loads((second/"manifest.json").read_text())["sha256"])
+            self.assertTrue(all(digests == semantic_hashes[0] for digests in semantic_hashes))

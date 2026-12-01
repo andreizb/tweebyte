@@ -8,9 +8,10 @@ from uuid import UUID
 
 from db_client import custody, validate_summary, write_condition
 from db_demo import demo_id
-from db_topology import budget, prepare
-from db_trial import read_shares
-from db_witness import snapshot
+from db_dataset import verify as verify_dataset
+from db_topology import budget, prepare, selected_cases
+from db_trial import case_axes, driver_evidence, measurements, read_shares
+from db_witness import require_topology, snapshot, standby_environment
 from portable import TYPES
 from storage_check import observe, verify_role
 
@@ -93,6 +94,65 @@ class Databases(unittest.TestCase):
             metrics["selected_read_route{route:standby}"]={"count":1}
             with self.assertRaises(ValueError):
                 read_shares(log,"w",metrics)
+
+    def test_independent_inputs_preserve_legacy_cases_and_reject_inconsistent_manifests(self):
+        args = SimpleNamespace(applications=[1], database_topology="primary-standby", read_policy="primary-only")
+        self.assertEqual([("passive", 1)], selected_cases(args))
+        args.database_topology, args.read_policy = "single-primary", "controlled"
+        with self.assertRaises(ValueError):
+            selected_cases(args)
+        row = {"policy":"read","members":{"r1":"a","r2":"b"}}
+        self.assertEqual({"applications":2,"databaseTopology":"primary-standby","readPolicy":"controlled"}, case_axes(row))
+        with self.assertRaises(ValueError):
+            case_axes({**row,"applications":1})
+
+    def test_native_pair_requires_linked_roles_and_standalone_has_no_sender(self):
+        examples = (
+            ("postgresql", {"readOnly":"0","cluster":"a","senders":"1","streaming":"1"},
+             {"readOnly":"1","cluster":"a","receivers":"1"}, {}, "cluster"),
+            ("mysql", {"readOnly":"0","serverId":"11","serverUuid":"u","senders":"1","canSeeSenders":"1"},
+             {"readOnly":"1","serverId":"12"}, {"Source_UUID":"u","Source_Server_Id":"11"}, "readOnly"),
+            ("mariadb", {"readOnly":"0","serverId":"11","senders":"1","canSeeSenders":"1"},
+             {"readOnly":"1","serverId":"12"}, {"Master_Server_Id":"11"}, "readOnly"),
+            ("sqlserver", {"primary":"1","groupDatabase":"ag","applying":"1"},
+             {"primary":"0","groupDatabase":"ag","applying":"1"}, {}, "groupDatabase"),
+            ("oracle", {"role":"PRIMARY","databaseId":"42","uniqueName":"P","targets":"S"},
+             {"role":"PHYSICAL STANDBY","databaseId":"42","uniqueName":"S","applyProcesses":"1"}, {}, "databaseId"))
+        for engine, primary, standby, channel, field in examples:
+            with self.subTest(engine=engine):
+                require_topology(engine, {"identity":primary}, {"identity":standby,"replication":channel})
+                with self.assertRaises(ValueError):
+                    require_topology(engine, {"identity":primary}, {"identity":{**standby, field:"wrong"},"replication":channel})
+                with self.assertRaises(ValueError):
+                    require_topology(engine, {"identity":primary})
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp)/"standby.json"
+            config.write_text('{"PATH":"/tmp/alternate"}')
+            with self.assertRaises(ValueError):
+                standby_environment("postgresql",config)
+
+    def test_receipts_require_actual_driver_and_reconcile_success_rates_and_conflicts(self):
+        case = {"policy":"single","stack":"jpa","members":{"r1":"a"}}
+        identity = {"stack":"jpa","engine":"postgresql","serverVersion":"16.4","serverRole":"primary",
+                    "route":"primary","serverEdition":"PostgreSQL","driverName":"JDBC","driverBuild":"42"}
+        routes = {"r1":{"primary":identity,"default":identity}}
+        self.assertEqual("42", driver_evidence(case, routes)["r1"]["default"]["driverBuild"])
+        identity["driverBuild"]="unavailable"
+        with self.assertRaises(ValueError):
+            driver_evidence(case, routes)
+        m = {"completed_reads":{"count":5},"committed_writes":{"count":2},"iterations":{"rate":2,"count":8},
+             "operation_failed":{"value":0.125},"stale_attempts":{"count":3},
+             "successful_operation_ms":{"med":1,"p(95)":2,"p(99)":3,"p(99.9)":4}}
+        row = measurements(m, {"httpStatuses":{"200":10,"409":3,"503":1}})
+        self.assertEqual((1.75,1,1,3),(row["successfulOperationsPerSecond"],row["failedOperations"],
+                         row["unexpectedHttpResponses"],row["conflicts"]))
+        with self.assertRaises(ValueError):
+            measurements(m, {"httpStatuses":{"409":2}})
+
+    def test_matching_row_counts_cannot_hide_modified_data(self):
+        fixture = {"engine":"postgresql","dataSha256":{"tweets":"expected"},"initialRows":{"tweets":10}}
+        with patch("db_dataset.read_table",return_value=(10,"changed")), self.assertRaisesRegex(ValueError,"tweets"):
+            verify_dataset(fixture)
 
     def test_demo_ids_are_stable_across_engines_and_are_scoped_to_the_owner(self):
         a,b = UUID(int=1),UUID(int=2)

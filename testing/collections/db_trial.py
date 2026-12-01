@@ -7,16 +7,19 @@ import json
 import os
 from pathlib import Path
 import re
+import resource as process_resources
 import subprocess
 import sys
 import time
 from uuid import UUID, uuid4
 
-from db_client import contents, validate_summary
+from db_client import contents
+from db_topology import axes
+from db_witness import standby_environment, topology_sample
 from paired import CASES, summarize
 from replicas import audit
-from storage_check import roles
-from target import TOOLS, positive, write_json
+from storage_check import qualify
+from target import ROOT, TOOLS, file_hash, positive, write_json
 
 
 def resource(case, member, context):
@@ -40,6 +43,7 @@ def resource(case, member, context):
     if (writer,reader,heap) != (per["writerPool"],per["readerPool"],wanted_heap):
         raise ValueError(f"{member} pool or heap differs from its manifest")
     return {"container":cid,"image":fields[0],"startedAt":fields[3],"cpuMicros":int(usage["usage_usec"]),
+            "memoryUsedBytes":int(run("exec",cid,"cat","/sys/fs/cgroup/memory.current")),
             "nanoCpus":int(fields[1]),"memoryBytes":int(fields[2]),"writerPool":writer,"readerPool":reader,"jvm":heap}
 
 
@@ -56,7 +60,8 @@ def cpu_delta(start, end):
     total = 0
     for name, first in start.items():
         last = end[name]
-        if any(first[key]!=last[key] for key in first if key!="cpuMicros") or last["cpuMicros"]<first["cpuMicros"]:
+        if (any(first[key]!=last[key] for key in first if key not in ("cpuMicros","memoryUsedBytes"))
+                or last["cpuMicros"]<first["cpuMicros"]):
             raise ValueError(f"{name} restarted or changed resources during the window")
         total += last["cpuMicros"]-first["cpuMicros"]
     return total
@@ -76,17 +81,112 @@ def read_shares(log, window, metrics):
     return selected
 
 
+def case_axes(case):
+    actual = axes(case["policy"], len(case["members"]))
+    if any(key in case and case[key] != value for key, value in actual.items()):
+        raise ValueError("case axes disagree with the application membership or routing configuration")
+    return actual
+
+
+def driver_evidence(case, endpoints):
+    if set(endpoints) != set(case["members"]):
+        raise ValueError("diagnostics omitted an application member")
+    result = {}
+    for member, routes in endpoints.items():
+        required = {"primary","default","standby"} if case["policy"] == "read" else {"primary","default"}
+        if set(routes) != required:
+            raise ValueError(f"{member} diagnostics omitted an active route")
+        result[member] = {}
+        for route, row in routes.items():
+            keys = ("stack","engine","route","serverRole","serverVersion","serverEdition","driverName","driverBuild")
+            if row.get("stack") != case["stack"] or any(
+                    not isinstance(row.get(key), str) or row[key].strip().lower() in ("","unknown","unavailable")
+                    for key in keys):
+                raise ValueError(f"{member}/{route} has missing or inconsistent stack, driver or database identity")
+            result[member][route] = {key:row[key] for key in keys}
+    return result
+
+
+def sql_receipt(db, action, file, fixture, fixture_id, *options, env=None):
+    observed = json.loads(subprocess.check_output(db+[action,*options],env=env,text=True))
+    if (observed.get("status"),observed.get("action"),observed.get("engine"),observed.get("fixtureId")) != (
+            "passed",action,fixture["engine"],str(fixture_id)):
+        raise ValueError(f"invalid {action} receipt from the native SQL client")
+    write_json(file,observed)
+    return observed
+
+
+def measurements(metrics, router):
+    def count(name):
+        return int(metrics.get(name,{}).get("count",0))
+    iterations = metrics["iterations"]
+    successful = count("completed_reads") + count("committed_writes")
+    # k6 assigns the same interval to all counters, excluding CLI setup.
+    seconds = iterations["count"]/iterations["rate"]
+    conflicts = count("stale_attempts")
+    statuses = router["httpStatuses"]
+    if conflicts != statuses.get("409",0):
+        raise ValueError("the optimistic conflict count differs between the client and the router")
+    latency = metrics["successful_operation_ms"]
+    return {"successfulOperations":successful,"successfulOperationsPerSecond":successful/seconds,
+            "completedReads":count("completed_reads"),"commits":count("committed_writes"),
+            "conflicts":conflicts,"failedOperations":iterations["count"]-successful,
+            "failedRate":metrics["operation_failed"]["value"],"droppedArrivals":count("dropped_iterations"),
+            "unexpectedHttpResponses":sum(n for status,n in statuses.items() if status not in ("200","409")),
+            "p50":latency["med"],"p95":latency["p(95)"],"p99":latency["p(99)"],"p999":latency["p(99.9)"],
+            "operationsPerSecond":iterations["rate"]}
+
+
+def generator_cpu():
+    usage = process_resources.getrusage(process_resources.RUSAGE_CHILDREN)
+    return round((usage.ru_utime+usage.ru_stime)*1e6)
+
+
 def trial(args, case, fixture, contexts):
     if case["engine"] != fixture["engine"] or (case["policy"]!="read" and args.standby_read_percent):
         raise ValueError("fixture engine and read policy must match the case")
+    dimensions = case_axes(case)
+    if (args.standby_client is not None) != (dimensions["databaseTopology"] == "primary-standby"):
+        raise ValueError("a replicated database requires an independent standby SQL client")
+    engine = case["engine"]
+    standby = standby_environment(engine,args.standby_client) if args.standby_client else None
     db = [sys.executable,str(TOOLS/"db_client.py"),"--fixture",str(args.fixture),"--fixture-id",str(args.fixture_id)]
-    app_roles = roles(case)
-    write_json(args.out/"inputs.json",{"case":case,"fixture":fixture,"databaseEndpoints":app_roles,
-               "workload":args.workload,"level":args.level,"mode":args.mode,"warmupSeconds":args.warmup,
-               "measureSeconds":args.seconds,"repeats":args.repeats,"batchSize":args.batch_size,
-               "readPercent":args.read_percent,"standbyReadPercent":args.standby_read_percent,
-               "generator":subprocess.check_output(["k6","version"],text=True).strip(),
-               "appResourcesMeasured":bool(contexts)})
+    def sql(action, file, *opts, env=None):
+        return sql_receipt(db,action,file,fixture,args.fixture_id,*opts,env=env)
+    runner = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    design = {"source":case["source"],"runnerSource":runner,"engine":engine,"stack":case["stack"],**dimensions,
+              "workload":args.workload,"workloadSha256":file_hash(TOOLS/"load.js"),"level":args.level,"mode":args.mode,
+              "warmupSeconds":args.warmup,"measureSeconds":args.seconds,"repeats":args.repeats,
+              "readPercent":args.read_percent,"standbyReadPercent":args.standby_read_percent,
+              "pageSize":args.page_size,"treeWidth":args.tree_width,"treeDepth":args.tree_depth,
+              "batchSize":args.batch_size,"vus":args.vus,"maxVus":args.max_vus,"bootstrapSeed":args.seed,
+              "fixtureId":str(args.fixture_id),"owners":fixture["owners"],"writers":fixture["writers"],
+              "maxStalenessMs":args.max_staleness_ms,"maxShareSpread":args.max_share_spread,
+              "purpose":"resource-observed workload" if contexts else "functional readiness",
+              "generator":subprocess.check_output(["k6","version"],text=True).strip()}
+    write_json(args.out/"inputs.json",{**design,"case":case,"fixture":fixture,"appResourcesMeasured":bool(contexts)})
+    write_json(args.out/"database-preflight.json",topology_sample(engine,standby))
+    sql("reset-writes",args.out/"initial-reset.json")
+    dataset = sql("verify-dataset",args.out/"dataset.json")["tables"]
+    visibility = {"engine":engine,"status":"failed","maxStalenessMs":args.max_staleness_ms}
+    try:
+        qualify(case,args.max_staleness_ms,visibility)
+        clients = driver_evidence(case,visibility["databaseEndpoints"])
+        visibility["status"] = "passed"
+    finally:
+        write_json(args.out/"visibility.json",visibility)
+    sql("verify-row",args.out/"visible-on-writer.json","--receipt",str(args.out/"visibility.json"))
+    # Bind the fresh HTTP write to the native standby. A closed AG or Data Guard standby uses its recovery views.
+    if standby and (case["policy"]=="read" or engine in ("postgresql","mysql","mariadb")):
+        deadline = time.monotonic()+args.max_staleness_ms/1000
+        while True:
+            try:
+                sql("verify-row",args.out/"visible-on-standby.json","--receipt",str(args.out/"visibility.json"),env=standby)
+                break
+            except subprocess.CalledProcessError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
     measures=[]
     for rep in range(1,args.repeats+1):
         for label,seconds in (("warmup",args.warmup),("measure",args.seconds)):
@@ -94,7 +194,8 @@ def trial(args, case, fixture, contexts):
             path.mkdir(parents=True)
             window=uuid4().hex
             # Warmup writes use the same destinations as measurement, so restore first every time.
-            subprocess.run(db+["reset-writes"],check=True,stdout=subprocess.DEVNULL)
+            sql("reset-writes",path/"reset.json")
+            write_json(path/"database-before.json",topology_sample(engine,standby))
             before=snapshot(case,contexts) if contexts else {}
             summary=path/"k6.json"
             env={**os.environ,"BASE_URL":"http://"+case["listen"],"WORKLOAD":args.workload,"MODE":args.mode,
@@ -104,25 +205,34 @@ def trial(args, case, fixture, contexts):
                  "VUS":str(args.vus),"MAX_VUS":str(args.max_vus),"STANDBY_READ_PERCENT":str(args.standby_read_percent),
                  "REPLICA_IDS":",".join(case["members"]),"REPLICA_WINDOW":window}
             start=time.monotonic_ns()
-            subprocess.run(["k6","run","--quiet","--summary-export",str(summary),str(TOOLS/"load.js")],env=env,check=True)
+            cpu=generator_cpu()
+            run = subprocess.run(["k6","run","--quiet","--summary-export",str(summary),str(TOOLS/"load.js")],env=env)
+            generator_micros=generator_cpu()-cpu
             elapsed=(time.monotonic_ns()-start)/1e9
             after=snapshot(case,contexts) if contexts else {}
+            write_json(path/"resources.json",{"before":before,"after":after,"generatorCpuMicros":generator_micros})
+            write_json(path/"generator.json",{"exitCode":run.returncode,"hasSummary":summary.is_file(),
+                       "window":window,"kind":label,"wallSeconds":elapsed})
+            write_json(path/"database-after.json",topology_sample(engine,standby))
+            run.check_returncode()
             routed=audit(case,args.router_log.parent,summary,window,args.max_share_spread)
-            subprocess.run(db+["verify-window","--summary",str(summary),"--workload",args.workload,
-                               "--batch-size",str(args.batch_size)],check=True,stdout=subprocess.DEVNULL)
+            sql("verify-window",path/"sql.json","--summary",str(summary),"--workload",args.workload,
+                "--batch-size",str(args.batch_size))
             metrics=json.loads(summary.read_text())["metrics"]
-            total=routed["completedOperations"]
-            latency=metrics["successful_operation_ms"]
-            result={"window":window,"kind":label,"router":routed,"readRequestsByRoute":read_shares(args.router_log,window,metrics),
-                    "wallSeconds":elapsed,"commits":validate_summary(summary),
-                    "p95":latency["p(95)"],"p99":latency["p(99)"],"operationsPerSecond":metrics["iterations"]["rate"],
-                    "failedRate":metrics["operation_failed"]["value"],
-                    "appCpuMicrosPerOperation":cpu_delta(before,after)/total if contexts else None,
+            selected = read_shares(args.router_log,window,metrics)
+            if args.standby_read_percent == 0 and selected["standby"]:
+                raise ValueError("a primary-only workload sent a read to the standby")
+            stats = measurements(metrics,routed)
+            cpu_micros = cpu_delta(before,after) if contexts else None
+            result={"window":window,"kind":label,"router":routed,"readRequestsByRoute":selected,
+                    "wallSeconds":elapsed,**stats,"appCpuMicros":cpu_micros,"generatorCpuMicros":generator_micros,
+                    "appCpuMicrosPerOperation":cpu_micros/stats["successfulOperations"] if contexts else None,
                     "resourcesBefore":before,"resourcesAfter":after}
             write_json(path/"observations.json",result)
             if label=="measure":
                 measures.append(result)
-    return {"status":"passed","engine":case["engine"],"stack":case["stack"],"latency":summarize(measures,args.seed),
+    return {"status":"passed",**design,"clients":clients,"dataset":dataset,"latency":summarize(measures,args.seed),
+            "measurements":measures,"successfulOperationsPerSecond":[s["successfulOperationsPerSecond"] for s in measures],
             "operationsPerSecond":[s["operationsPerSecond"] for s in measures],
             "appCpuMicrosPerOperation":[s["appCpuMicrosPerOperation"] for s in measures],
             "scope":"routed workload and SQL assertions" if not contexts else "routed workload, SQL assertions and application cgroups"}
@@ -135,6 +245,8 @@ def main():
     parser.add_argument("--fixture-id",type=UUID,required=True)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--router-log",type=Path,required=True,help="readable path to nginx requests.ndjson")
+    parser.add_argument("--standby-client",type=Path,help="private JSON with native standby connection selectors")
+    parser.add_argument("--max-staleness-ms",type=positive,default=2000)
     parser.add_argument("--workload",choices=CASES,required=True)
     parser.add_argument("--mode",choices=("open","closed"),default="open")
     parser.add_argument("--seed",type=int,default=1,help="bootstrap seed for per-run latency summaries")

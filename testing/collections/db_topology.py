@@ -11,7 +11,26 @@ from portable import TYPES
 from replicas import address, nginx
 from target import ROOT, positive, write_json
 
-POLICIES = ("single", "passive", "read")
+LAYOUTS = {"single": ("single-primary", "primary-only"),
+           "passive": ("primary-standby", "primary-only"),
+           "read": ("primary-standby", "controlled")}
+POLICIES = tuple(LAYOUTS)
+
+
+def axes(policy, count):
+    topology, reads = LAYOUTS[policy]
+    return {"applications": count, "databaseTopology": topology, "readPolicy": reads}
+
+
+def selected_cases(args):
+    topology = getattr(args, "database_topology", None)
+    reads = getattr(args, "read_policy", None)
+    counts = getattr(args, "applications", None) or (1, 2)
+    selected = [(policy, count) for policy, (layout, route) in LAYOUTS.items()
+                if topology in (None, layout) and reads in (None, route) for count in dict.fromkeys(counts)]
+    if not selected:
+        raise ValueError("controlled standby reads require a primary-standby database")
+    return selected
 
 
 def budget(total, count, routed):
@@ -61,8 +80,9 @@ def member_files(case, name):
 
 def prepare(args):
     addresses = [args.listen, *args.backend]
-    if len(set(addresses)) != 3:
-        raise ValueError("supply three distinct private endpoints")
+    selected = selected_cases(args)
+    if len(set(addresses)) != len(addresses) or not max(count for _, count in selected) <= len(args.backend) <= 2:
+        raise ValueError("supply distinct router and application endpoints for the selected application counts")
     totals = {"cpus":args.total_cpus, "memoryMiB":args.total_memory_mib,
               "heapMiB":args.total_heap_mib, "connections":args.total_pool}
     source = subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip()
@@ -71,18 +91,17 @@ def prepare(args):
     args.out.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=args.out.parent) as temp:
         cases = Path(temp)/"cases"
-        for policy in POLICIES:
-            for count in (1,2):
-                directory = cases/f"{policy}-{count}"
-                directory.mkdir(parents=True)
-                case = {"format":1, "source":source, "engine":args.engine, "stack":args.stack,
-                        "listen":args.listen, "policy":policy, "total":totals,
-                        "perReplica":budget(totals,count,policy=="read"),
-                        "members":{f"r{i+1}":addr for i,addr in enumerate(args.backend[:count])}}
-                write_json(directory/"case.json",case)
-                (directory/"nginx.conf").write_text(nginx(case))
-                for member in case["members"]:
-                    (directory/(member+".sh")).write_text(member_files(case,member))
+        for policy, count in selected:
+            directory = cases/f"{policy}-{count}"
+            directory.mkdir(parents=True)
+            case = {"format":2, "source":source, "engine":args.engine, "stack":args.stack,
+                    "listen":args.listen, "policy":policy, "total":totals, **axes(policy, count),
+                    "perReplica":budget(totals,count,policy=="read"),
+                    "members":{f"r{i+1}":addr for i,addr in enumerate(args.backend[:count])}}
+            write_json(directory/"case.json",case)
+            (directory/"nginx.conf").write_text(nginx(case))
+            for member in case["members"]:
+                (directory/(member+".sh")).write_text(member_files(case,member))
         cases.rename(args.out)
 
 
@@ -90,9 +109,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine",choices=TYPES,required=True)
     parser.add_argument("--stack",choices=("quarkus-orm","jpa","loom","spring"),default="quarkus-orm")
+    parser.add_argument("--applications", type=int, nargs="+", choices=(1, 2))
+    parser.add_argument("--database-topology", choices=("single-primary", "primary-standby"))
+    parser.add_argument("--read-policy", choices=("primary-only", "controlled"))
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--listen",type=address,required=True)
-    parser.add_argument("--backend",type=address,nargs=2,required=True)
+    parser.add_argument("--backend",type=address,nargs="+",required=True)
     for name in ("cpus","memory-mib","heap-mib","pool"):
         parser.add_argument("--total-"+name,type=positive,required=True)
     args = parser.parse_args()
