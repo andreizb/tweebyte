@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16.4-alpine
+    image: postgres:16.4-alpine@sha256:5660c2cbfea50c7a9127d17dc4e48543eedd3d7a41a595a2dfa572471e37e64c
     environment:
       POSTGRES_DB: tweet_service_db
       POSTGRES_PASSWORD: ${TWEEBYTE_DB_PASSWORD:?}
@@ -18,9 +18,9 @@ services:
       timeout: 3s
       retries: 40
   proxy:
-    image: ghcr.io/shopify/toxiproxy:2.9.0
+    image: ghcr.io/shopify/toxiproxy:2.9.0@sha256:b44c283298cea49e2defaba1b3028783798346f2a926684e3a345fd8441af3b8
   proxy-init:
-    image: curlimages/curl:8.7.1
+    image: curlimages/curl:8.7.1@sha256:25d29daeb9b14b89e2fa8cc17c70e4b188bca1466086907c2d9a4b56b59d8e21
     depends_on: [proxy]
     environment:
       TOXIPROXY_URL: http://proxy:8474
@@ -29,15 +29,15 @@ services:
       - ./deployment/docker-compose/toxiproxy-config.sh:/configure.sh:ro
     entrypoint: [sh, /configure.sh]
   redis:
-    image: redis:7.2.5-alpine
+    image: redis:7.2.5-alpine@sha256:6aaf3f5e6bc8a592fbfe2cccf19eb36d27c39d12dab4f4b01556b7449e7b1f44
   vault:
-    image: hashicorp/vault:1.17.6
+    image: hashicorp/vault:1.17.6@sha256:74a4ab138ab5d64725e89cd9a9c73f7040c7fe49e98b71697b275ca9a69919df
     cap_add: [IPC_LOCK]
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_TOKEN:?}
       VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
   vault-init:
-    image: hashicorp/vault:1.17.6
+    image: hashicorp/vault:1.17.6@sha256:74a4ab138ab5d64725e89cd9a9c73f7040c7fe49e98b71697b275ca9a69919df
     depends_on: [vault]
     environment:
       VAULT_TOKEN: ${VAULT_TOKEN:?}
@@ -67,6 +67,7 @@ services:
       args:
         TWEEBYTE_SERVICE: tweet-service
         SERVICE: tweet
+        COLLECTION_FETCH_BATCH: ${COLLECTION_FETCH_BATCH:-1}
         PROVIDER: ${COLLECTION_PROVIDER:-unused}
     user: "10001:10001"
     environment:
@@ -86,6 +87,10 @@ services:
       SPRING_R2DBC_POOL_MINIDLE: "1"
       SPRING_JPA_PROPERTIES_HIBERNATE_JDBC_BATCH_SIZE: "32"
       COLLECTION_POOL_SIZE: ${COLLECTION_POOL_SIZE:-16}
+      SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_BATCH_FETCH_SIZE: ${COLLECTION_FETCH_BATCH:-1}
+      QUARKUS_HIBERNATE_ORM_FETCH_BATCH_SIZE: ${COLLECTION_FETCH_BATCH:-1}
+      COLLECTION_FETCH_BATCH: ${COLLECTION_FETCH_BATCH:-1}
+      COLLECTION_TTL_SPEC: ${COLLECTION_TTL_MS:-100}ms
       AI_BACKEND: mock
       JAVA_TOOL_OPTIONS: ${COLLECTION_JAVA_OPTIONS:--Xms512m -Xmx512m -XX:ActiveProcessorCount=2}
     volumes:
@@ -98,8 +103,23 @@ services:
       vault-init: {condition: service_completed_successfully}
       pki: {condition: service_completed_successfully}
       redis: {condition: service_started}
+  cache:
+    profiles: [cache]
+    image: ${COLLECTION_CACHE_IMAGE:-tweebyte-collections-cache:local}
+    build:
+      context: .
+      dockerfile: backend/collections-cache/Dockerfile
+    depends_on: [api, redis]
+    environment:
+      CACHE_HOST: redis
+      COLLECTION_UPSTREAM: http://api:9092
+      COLLECTION_CACHE_MODE: ${COLLECTION_CACHE_MODE:-pass}
+      COLLECTION_TTL_MS: ${COLLECTION_TTL_MS:-100}
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx128m -XX:ActiveProcessorCount=2
+    ports:
+      - "127.0.0.1:${COLLECTION_CACHE_PORT:-0}:9092"
   load:
-    image: grafana/k6:0.54.0
+    image: grafana/k6:0.54.0@sha256:1f40432b1cbe7234e977f96c362c9bc550a2d2b583d014dd8669fe40d3e9e755
     profiles: [tools]
     environment:
       BASE_URL: http://api:9092

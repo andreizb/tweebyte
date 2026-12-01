@@ -15,26 +15,26 @@ interface ShelfDetail { shelf: Shelf; cards: { id: string; content: string }[]; 
   imports: [FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header class="page-heading"><h1>Reading shelves</h1></header>
+    <header class="page-heading"><h1>Collections</h1></header>
     <p role="status" aria-live="polite" class="px-4 py-2">{{ message() }}</p>
     <fieldset class="space-y-5 px-4 pb-8" [disabled]="busy()">
-      <legend class="sr-only">Manage reading shelves</legend>
+      <legend class="sr-only">Manage collections</legend>
       <form class="surface grid gap-2 p-4" (ngSubmit)="create(false)">
-        <label for="new-shelf" class="font-bold">New shelf</label>
+        <label for="new-shelf" class="font-bold">New collection</label>
         <input id="new-shelf" name="shelfTitle" maxlength="120" required [(ngModel)]="title" class="rounded border p-2" />
         <div class="flex flex-wrap gap-3">
-          <button type="submit" [disabled]="!title.trim()">Create shelf</button>
+          <button type="submit" [disabled]="!title.trim()">Create collection</button>
           @if (selected()) {
             <button type="button" (click)="create(true)" [disabled]="!title.trim()">Create inside {{ selected()?.title }}</button>
           }
         </div>
       </form>
-      <section class="surface space-y-3 p-4" aria-label="Your shelves">
+      <section class="surface space-y-3 p-4" aria-label="Your collections">
         @for (item of shelves(); track item.shelf.id) {
           <button type="button" class="block text-left" (click)="open(item.shelf.id)">
             <strong>{{ item.shelf.title }}</strong> · {{ item.cards.length }} saved
           </button>
-        } @empty { <p>No shelves on this page.</p> }
+        } @empty { <p>No collections on this page.</p> }
         <div class="flex gap-4">
           <button type="button" [disabled]="offset() === 0" (click)="turn(-1)">Previous</button>
           <button type="button" [disabled]="shelves().length < pageSize" (click)="turn(1)">Next</button>
@@ -44,7 +44,7 @@ interface ShelfDetail { shelf: Shelf; cards: { id: string; content: string }[]; 
         <section class="surface space-y-3 p-4">
           <h2 class="font-bold">{{ shelf.title }}</h2>
           <form (ngSubmit)="rename()" class="flex flex-wrap gap-2">
-            <label for="rename-shelf">Shelf name</label>
+            <label for="rename-shelf">Collection name</label>
             <input id="rename-shelf" name="newTitle" [(ngModel)]="newTitle" maxlength="120" required class="rounded border px-2" />
             <button type="submit" [disabled]="!newTitle.trim()">Rename</button>
           </form>
@@ -59,7 +59,7 @@ interface ShelfDetail { shelf: Shelf; cards: { id: string; content: string }[]; 
             </article>
           }
           @if (incoming || recent().length) {
-            <h3 class="font-bold">Save posts to this shelf</h3>
+            <h3 class="font-bold">Save posts to this collection</h3>
             @if (incoming) {
               <label class="block"><input type="checkbox" [checked]="chosen().includes(incoming)" (change)="toggle(incoming)" /> Selected post</label>
             }
@@ -118,9 +118,9 @@ export class ShelvesPage implements OnInit {
         if (id) {
           try { await this.inspect(id); } catch { this.selected.set(null); this.tree.set([]); }
         }
-        this.message.set('The shelf has changed or already contains this post. Review it and try again.');
+        this.message.set('The collection has changed or already contains this post. Review it and try again.');
       } else {
-        this.message.set('Could not load or save the shelf. Try again.');
+        this.message.set('Could not load or save the collection. Try again.');
       }
     } finally { this.busy.set(false); }
   }

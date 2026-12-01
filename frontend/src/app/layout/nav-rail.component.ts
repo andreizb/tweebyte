@@ -15,7 +15,7 @@ const NAV: NavItem[] = [
   { label: 'Home', path: '/home', icon: 'M3 11.5 12 4l9 7.5M5 10v10h5v-6h4v6h5V10' },
   { label: 'Explore', path: '/explore', icon: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM15.5 8.5l-2 5-5 2 2-5 5-2Z' },
   { label: 'Search', path: '/search', icon: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3' },
-  { label: 'Shelves', path: '/shelves', icon: 'M5 3h14v18l-7-4-7 4z' },
+  { label: 'Collections', path: '/shelves', icon: 'M5 3h14v18l-7-4-7 4z' },
   { label: 'AI', path: '/ai', icon: 'M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3 5.6 18.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z' },
   { label: 'Settings', path: '/settings', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 13a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H1a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 2.6 7a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H7a1.6 1.6 0 0 0 1-1.5V1a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 1.6 1.6 0 0 0 .3-1.8l.1-.1' }
 ];
@@ -77,7 +77,7 @@ const NAV: NavItem[] = [
             </svg>
           </summary>
           <div class="more-menu surface">
-            <a routerLink="/shelves" routerLinkActive="current" ariaCurrentWhenActive="page" class="nav-link" (click)="more.open = false">Shelves</a>
+            <a routerLink="/shelves" routerLinkActive="current" ariaCurrentWhenActive="page" class="nav-link" (click)="more.open = false">Collections</a>
             <a routerLink="/ai" routerLinkActive="current" ariaCurrentWhenActive="page" class="nav-link" (click)="more.open = false">AI</a>
             <a routerLink="/settings" routerLinkActive="current" ariaCurrentWhenActive="page" class="nav-link" (click)="more.open = false">Settings</a>
             <button type="button" class="nav-link w-full" (click)="logout()">Log out</button>

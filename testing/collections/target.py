@@ -16,7 +16,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from uuid import uuid4
 
-from smoke import exercise
+from smoke import Api, exercise
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "testing-results" / "collections"
@@ -71,20 +71,37 @@ class Platform:
         if self.args.action == "up":
             stack = self.args.stack or old.get("stack", "spring")
             settings = {"stack":stack, "oneWayMs":self.args.latency, "pool":self.args.pool,
-                        "port":self.args.port, "java":self.args.java}
+                        "port":self.args.port, "java":self.args.java, "cache":self.args.cache, "ttl":self.args.ttl,
+                        "fetchBatch":self.args.fetch_batch, "l2":self.args.entity_cache}
         elif old:
             settings = old
         else:
             raise ValueError("Target has no recorded deployment")
         self.settings = settings
+        if settings.get("cache","direct") != "direct":
+            self.base += ["--profile","cache"]
+        if self.args.action == "up":
+            pending = self.config.with_suffix(".tmp")
+            pending.write_text(json.dumps(settings))
+            pending.replace(self.config)
         stack = settings["stack"]
         context, dockerfile, profiles = STACKS[stack]
+        if settings.get("l2",False):
+            if stack not in ("jpa","loom"):
+                raise ValueError("The entity-cache profile is supplied by the JPA targets")
+            profiles += ",shelf-l2"
         self.variables = {**os.environ, **generated,
                           "COLLECTION_IMAGE":"tweebyte-collections-"+stack+":"+self.commit()[:12],
                           "COLLECTION_CONTEXT":context, "COLLECTION_DOCKERFILE":dockerfile,
                           "COLLECTION_PROFILES":profiles,"COLLECTION_PROVIDER":stack,
                           "COLLECTION_ONE_WAY_MS":str(settings["oneWayMs"]),
-                          "COLLECTION_POOL_SIZE":str(settings["pool"]),"COLLECTION_PORT":str(settings["port"]),
+                          "COLLECTION_POOL_SIZE":str(settings["pool"]),
+                          "COLLECTION_PORT":str(settings["port"] if settings.get("cache","direct")=="direct" else 0),
+                          "COLLECTION_CACHE_PORT":str(settings["port"]),
+                          "COLLECTION_CACHE_MODE":settings.get("cache","direct"),
+                          "COLLECTION_CACHE_IMAGE":"tweebyte-collections-cache:"+self.commit()[:12],
+                          "COLLECTION_TTL_MS":str(settings.get("ttl",100)),
+                          "COLLECTION_FETCH_BATCH":str(settings.get("fetchBatch",1)),
                           "COLLECTION_JAVA_OPTIONS":settings["java"]}
 
     @staticmethod
@@ -102,8 +119,11 @@ class Platform:
             args += ["-v", key + "=" + str(val)]
         return self.compose(*args, capture=True, data=guard + sql)
 
+    def endpoint(self):
+        return "api" if self.settings.get("cache","direct") == "direct" else "cache"
+
     def url(self):
-        return "http://" + self.compose("port","api","9092",capture=True)
+        return "http://" + self.compose("port",self.endpoint(),"9092",capture=True)
 
     def wait_api(self):
         url = self.url() + "/collections/owners/10000000-0000-4000-8000-000000000000/shelves?limit=1"
@@ -133,11 +153,9 @@ class Platform:
             self.seed(a.preset, a.writers)
         elif data["preset"] != a.preset or data["writers"] != a.writers:
             raise ValueError("The existing fixture has a different dataset. Use reset to replace its synthetic rows.")
-        self.compose("up","-d","--build","api")
+        self.compose("up","-d","--build","--remove-orphans",self.endpoint())
         self.wait_api()
-        temp = self.config.with_suffix(".tmp")
-        temp.write_text(json.dumps(self.settings))
-        temp.replace(self.config)
+        # target.json is written before provisioning so down also works after a partial startup.
         print(self.url())
 
     def smoke(self):
@@ -146,6 +164,57 @@ class Platform:
         outcome = exercise(self.url(), data["owners"])
         directory = self.receipt("smoke")
         write_json(directory/"result.json", {**outcome,"dataset":data,"source":self.commit(),**self.settings})
+        print(directory)
+
+    def cache_check(self):
+        if self.endpoint() == "api" and not self.settings.get("l2"):
+            raise ValueError("Select an entity or service cache before running cache-check")
+        client = Api(self.url())
+        owner = "/owners/" + str(uuid4()) + "/shelves"
+        header = client.call("POST", owner, {"title":"First title"}, 201)
+        key = "/shelves/" + header["id"]
+        sources = []
+        if self.settings.get("cache") in ("local","redis"):
+            sources.append((self.url(), "shelf_cache_requests_total", 'outcome="hit"'))
+        if self.settings.get("l2"):
+            sources.append(("http://"+self.compose("port","api","9092",capture=True), "shelf_orm_cache_hits", ""))
+        if not sources:
+            raise ValueError("The pass-through cache has no resident entries")
+        def metric(url, name, label):
+            with urlopen(url+"/actuator/prometheus",timeout=10) as response:
+                lines=response.read().decode().splitlines()
+            return sum(float(line.split()[-1]) for line in lines
+                       if re.match(r"^"+re.escape(name)+r"(?:\{| )",line) and label in line)
+        # Probe each layer independently. A service-cache hit would otherwise hide entity hits.
+        hit_deltas = {}
+        for url,name,label in sources:
+            probe=Api(url)
+            before=metric(url,name,label)
+            for _ in range(8):
+                if probe.call("GET",key)["revision"] != 0:
+                    raise ValueError("Unexpected cached initial revision")
+            delta=metric(url,name,label)-before
+            if delta <= 0:
+                raise ValueError("No observed cache hits for "+name)
+            hit_deltas[name]=delta
+        client.call("PUT",owner+"/"+header["id"],{"title":"Second title","revision":0})
+        if client.call("GET",key)["revision"] != 1:
+            raise ValueError("An acknowledged update returned a stale revision")
+        self.psql("""BEGIN;
+          SELECT 1 / (EXISTS(SELECT FROM collection_fixture.custody WHERE token=:'owner'))::int;
+          UPDATE reading_shelf SET revision=revision+1,title='External edit' WHERE id=:'shelf'::uuid;
+          COMMIT;""",shelf=header["id"])
+        start=time.monotonic_ns()
+        while True:
+            visible=client.call("GET",key)
+            elapsed=(time.monotonic_ns()-start)/1_000_000
+            if visible["revision"]==2 and visible["title"]=="External edit":
+                break
+            if elapsed > self.settings["ttl"]:
+                raise ValueError("An external write was still stale after the configured lifetime")
+        directory=self.receipt("cache")
+        write_json(directory/"result.json",{"status":"passed","hitDeltas":hit_deltas,
+                  "externalWriteFirstObservedMs":elapsed,"lifetimeMs":self.settings["ttl"],"source":self.commit()})
         print(directory)
 
     def receipt(self, prefix):
@@ -165,7 +234,8 @@ class Platform:
 
     def workload(self, directory, label, seconds, dataset):
         a = self.args
-        params = {"WINDOW":str(seconds)+"s","LEVEL":a.level,"MODE":a.mode,"WORKLOAD":a.workload,
+        params = {"BASE_URL":"http://"+self.endpoint()+":9092","WINDOW":str(seconds)+"s",
+                  "LEVEL":a.level,"MODE":a.mode,"WORKLOAD":a.workload,
                   "OWNERS":dataset["owners"],"WRITERS":dataset["writers"],"BATCH_SIZE":a.batch,
                   "PAGE_SIZE":a.page_size,"TREE_DEPTH":a.depth,"TREE_WIDTH":a.width,
                   "VUS":a.vus,"MAX_VUS":a.max_vus}
@@ -181,8 +251,13 @@ class Platform:
             raise ValueError("max-vus must cover preallocated VUs")
         data = self.dataset()
         directory = self.receipt(a.workload)
+        images = {}
+        for service in dict.fromkeys(("api","db","proxy","redis","vault",self.endpoint())):
+            container = self.compose("ps","-q",service,capture=True)
+            if container:
+                images[service] = run(["docker","inspect","--format","{{.Image}}",container],capture=True)
         metadata = {"source":self.commit(),"stack":self.settings,"dataset":data,
-                    "release":platform.release(),"architecture":platform.machine(),
+                    "release":platform.release(),"architecture":platform.machine(),"runningImages":images,
                     "compose":run(["docker","compose","version","--short"],capture=True),
                     "image":run(["docker","image","inspect","--format","{{.Id}}",self.variables["COLLECTION_IMAGE"]],capture=True),
                     "arguments":vars(a),"seedSha256":file_hash(TOOLS/"seed.sql"),
@@ -241,13 +316,17 @@ def main():
     up.add_argument("--stack",choices=STACKS)
     up.add_argument("--latency",type=int,choices=range(0,1001),metavar="ONE_WAY_MS",default=0)
     up.add_argument("--pool",type=positive,default=16)
+    up.add_argument("--cache",choices=("direct","pass","local","redis"),default="direct")
+    up.add_argument("--ttl",type=positive,default=100)
+    up.add_argument("--entity-cache",action="store_true")
+    up.add_argument("--fetch-batch",type=positive,default=1)
     up.add_argument("--port",type=int,default=0,help="Loopback port; zero selects a free port")
     up.add_argument("--java",default="-Xms512m -Xmx512m -XX:ActiveProcessorCount=2")
     reset=subs.add_parser("reset")
     for branch in (up,reset):
         branch.add_argument("--preset",choices=PRESETS,default="sample")
         branch.add_argument("--writers",type=positive,default=1024)
-    for action in ("down","smoke","url"):
+    for action in ("down","smoke","url","cache-check"):
         subs.add_parser(action)
     trial=subs.add_parser("trial")
     trial.add_argument("--workload",choices=["lookup","page","catalog","tree","bookmark","edit"],required=True)
@@ -259,6 +338,8 @@ def main():
     a=p.parse_args()
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,29}",a.project):
         p.error("project must be a short lowercase name")
+    if a.action == "up" and not 0 <= a.port <= 65535:
+        p.error("port must be 0 through 65535")
     os.umask(0o077)
     target=Platform(a)
     target.area.mkdir(parents=True,exist_ok=True)
@@ -269,11 +350,12 @@ def main():
         elif a.action=="url": print(target.url())
         elif a.action=="down": target.compose("down","--remove-orphans")
         elif a.action=="reset":
-            target.compose("stop","api")
+            target.compose("stop",*dict.fromkeys((target.endpoint(),"api")))
             target.seed(a.preset,a.writers)
-            target.compose("start","api")
+            target.compose("start",*dict.fromkeys(("api",target.endpoint())))
             target.wait_api()
         elif a.action=="smoke": target.smoke()
+        elif a.action=="cache-check": target.cache_check()
         else: target.trial()
 
 

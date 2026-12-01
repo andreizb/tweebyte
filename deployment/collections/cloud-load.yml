@@ -2,7 +2,7 @@
 # Set the target to a private service URL or an SSH-forwarded port on a Linux load host.
 services:
   load:
-    image: grafana/k6:0.54.0
+    image: grafana/k6:0.54.0@sha256:1f40432b1cbe7234e977f96c362c9bc550a2d2b583d014dd8669fe40d3e9e755
     network_mode: host
     user: "${LOAD_UID:?}:${LOAD_GID:?}"
     environment:
