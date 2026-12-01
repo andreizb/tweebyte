@@ -62,6 +62,7 @@ http {
         location /collections/ {
             proxy_next_upstream off;
             proxy_http_version 1.1;
+            proxy_set_header Host $host;
             proxy_set_header Connection "";
             proxy_hide_header X-Tweebyte-Replica;
             add_header X-Tweebyte-Replica $replica always;

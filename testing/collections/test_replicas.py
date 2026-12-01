@@ -23,7 +23,9 @@ class Replicas(unittest.TestCase):
                 c = json.loads((out/label/"case.json").read_text())
                 self.assertEqual(len(c["members"]),n)
                 self.assertEqual(c["total"],{k:v*n for k,v in c["perReplica"].items()})
-                self.assertIn('proxy_next_upstream off;', (out/label/"nginx.conf").read_text())
+                config = (out/label/"nginx.conf").read_text()
+                self.assertIn("proxy_next_upstream off;",config)
+                self.assertIn("proxy_set_header Host $host;",config)
                 self.assertIn('--pool '+str(16//n),(out/label/"r1.sh").read_text())
             with self.assertRaises(FileExistsError):
                 prepare(self.config(out))
