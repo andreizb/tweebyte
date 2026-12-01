@@ -4,7 +4,7 @@ def uid(kind, number):
 
 
 def shelf(owner, root, node=1):
-    base = 75 * (owner - 1) + 15 * (root - 1)
+    base = 1080 * (owner - 1) + 15 * (root - 1)
     return {
         "id": uid(2, base + node), "ownerId": uid(1, owner),
         "parentId": uid(2, base + node // 2) if node > 1 else None,
@@ -22,7 +22,7 @@ def detail(owner, root, node=1):
 
 def tree(owner, root, node, depth, width):
     result = [detail(owner, root, node)]
-    if depth:
+    if depth and root <= 5:
         for child in range(node * 2, min(16, node * 2 + min(width, 2))):
             result.extend(tree(owner, root, child, depth - 1, width))
     return result

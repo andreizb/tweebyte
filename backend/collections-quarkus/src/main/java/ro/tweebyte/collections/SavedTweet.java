@@ -1,6 +1,7 @@
 package ro.tweebyte.collections;
 
 import java.util.UUID;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;

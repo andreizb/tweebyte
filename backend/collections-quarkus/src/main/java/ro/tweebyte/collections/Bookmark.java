@@ -2,6 +2,7 @@ package ro.tweebyte.collections;
 
 import java.io.Serializable;
 import java.util.UUID;
+
 import jakarta.persistence.*;
 
 @Entity

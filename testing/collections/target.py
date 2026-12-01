@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and operate one owned Tweebyte fixture using Docker Compose."""
 import argparse
-import contextlib
+from hashlib import sha256
 import fcntl
 import json
 import os
@@ -10,7 +10,7 @@ import platform
 import re
 import secrets
 import subprocess
-import sys
+
 import time
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -223,7 +223,6 @@ class Platform:
 
 
 def file_hash(path):
-    from hashlib import sha256
     return sha256(path.read_bytes()).hexdigest()
 
 

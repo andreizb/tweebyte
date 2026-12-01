@@ -45,8 +45,8 @@ def exercise(url, owners):
             for depth, width in ((0, 1), (3, 1), (2, 5)):
                 equal(api.call("GET", f"/shelves/{ident}/tree?depth={depth}&width={width}"),
                       tree(number, root, 1, depth, width))
-        for offset, limit in ((0, 1), (1, 3), (3, 2), (5, 6)):
-            roots = range(offset + 1, min(offset + limit, 5) + 1)
+        for offset, limit in ((0, 1), (1, 3), (3, 32), (5, 64), (70, 12), (72, 6)):
+            roots = range(offset + 1, min(offset + limit, 72) + 1)
             equal(api.call("GET", f"{base}/shelves?offset={offset}&limit={limit}"), [shelf(number,r) for r in roots])
             equal(api.call("GET", f"{base}/catalog?offset={offset}&limit={limit}"), [detail(number,r) for r in roots])
     api.call("GET", "/shelves/" + uid(2, 0), status=404)

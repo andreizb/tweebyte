@@ -19,15 +19,17 @@ SELECT pg_temp.fixture_id(3,n), pg_temp.fixture_id(1,(n-1)/256+1), 0, 'Post ' ||
 FROM generate_series(1, :owners * 256) n;
 
 INSERT INTO reading_shelf (id, owner_id, parent_id, title)
-SELECT pg_temp.fixture_id(2,(o-1)*75+(r-1)*15+n), pg_temp.fixture_id(1,o),
-       CASE WHEN n>1 THEN pg_temp.fixture_id(2,(o-1)*75+(r-1)*15+n/2) END,
+SELECT pg_temp.fixture_id(2,(o-1)*1080+(r-1)*15+n), pg_temp.fixture_id(1,o),
+       CASE WHEN n>1 THEN pg_temp.fixture_id(2,(o-1)*1080+(r-1)*15+n/2) END,
        'Shelf ' || o || '.' || r || '.' || n
-FROM generate_series(1,:owners) o CROSS JOIN generate_series(1,5) r CROSS JOIN generate_series(1,15) n;
+FROM generate_series(1,:owners) o CROSS JOIN generate_series(1,72) r
+CROSS JOIN LATERAL generate_series(1,CASE WHEN r<=5 THEN 15 ELSE 1 END) n;
 
 INSERT INTO shelf_entry (shelf_id, tweet_id, slot)
-SELECT pg_temp.fixture_id(2,(o-1)*75+(r-1)*15+n),
+SELECT pg_temp.fixture_id(2,(o-1)*1080+(r-1)*15+n),
        pg_temp.fixture_id(3,(o-1)*256+1+((29*r+7*n+slot)%256)),slot
-FROM generate_series(1,:owners) o CROSS JOIN generate_series(1,5) r CROSS JOIN generate_series(1,15) n
+FROM generate_series(1,:owners) o CROSS JOIN generate_series(1,72) r
+CROSS JOIN LATERAL generate_series(1,CASE WHEN r<=5 THEN 15 ELSE 1 END) n
 CROSS JOIN LATERAL generate_series(0,(r+n)%5-1) slot;
 
 -- Empty, independent destinations for concurrent batch saves, plus one shared revision for edit races.
@@ -38,6 +40,6 @@ ANALYZE tweets;
 ANALYZE reading_shelf;
 ANALYZE shelf_entry;
 SELECT 1 / ((SELECT count(*) FROM tweets) = :owners*256
-        AND (SELECT count(*) FROM reading_shelf) = :owners*75+:writers+1
-        AND (SELECT count(*) FROM shelf_entry) = :owners*150)::int;
+        AND (SELECT count(*) FROM reading_shelf) = :owners*142+:writers+1
+        AND (SELECT count(*) FROM shelf_entry) = :owners*285)::int;
 COMMIT;

@@ -512,6 +512,17 @@
         </profile>
         <profile>
             <id>micronaut</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.6.1</version>
+                        <executions><execution><id>micronaut-shelf-repository</id><phase>generate-sources</phase>
+                            <goals><goal>add-source</goal></goals>
+                            <configuration><sources><source>${project.basedir}/src/micronaut/java</source></sources></configuration>
+                        </execution></executions>
+                    </plugin>
+                </plugins>
+            </build>
             <dependencies>
                 <dependency>
                     <groupId>ro.tweebyte</groupId>

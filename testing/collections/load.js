@@ -37,7 +37,7 @@ export const options = {
 
 function uid(kind,n) { return kind+'0000000-0000-4000-8000-'+String(n).padStart(12,'0'); }
 function shelf(o,r,n=1) {
-  const base=(o-1)*75+(r-1)*15;
+  const base=(o-1)*1080+(r-1)*15;
   return {id:uid(2,base+n),ownerId:uid(1,o),parentId:n===1?null:uid(2,base+Math.floor(n/2)),title:'Shelf '+o+'.'+r+'.'+n,revision:0};
 }
 function cards(o,r,n) {
@@ -70,17 +70,17 @@ function request(method,path,body,name,allowConflict=false){
   return response.json();
 }
 export default function () {
-  const i=exec.scenario.iterationInTest, o=(i%owners)+1, r=1+(Math.floor(i/owners)%5);
+  const i=exec.scenario.iterationInTest, o=(i%owners)+1, r=1+(Math.floor(i/owners)%(workload==='tree'?5:72));
   const id=shelf(o,r).id, base='/owners/'+uid(1,o), start=Date.now();
   let passed=false;
   try {
     let got,want;
     if(workload==='lookup'){ got=request('GET','/shelves/'+id,undefined,'shelf'); want=shelf(o,r); }
     else if(workload==='page' || workload==='catalog'){
-      const offset=i%5;
+      const offset=i%72;
       got=request('GET',base+'/'+(workload==='page'?'shelves':'catalog')+'?offset='+offset+'&limit='+pageSize,undefined,workload);
       want=[];
-      for(let x=offset+1;x<=Math.min(5,offset+pageSize);x++) want.push(workload==='page'?shelf(o,x):detail(o,x));
+      for(let x=offset+1;x<=Math.min(72,offset+pageSize);x++) want.push(workload==='page'?shelf(o,x):detail(o,x));
     } else if(workload==='tree'){
       got=request('GET','/shelves/'+id+'/tree?depth='+depth+'&width='+width,undefined,'tree'); want=tree(o,r,1,depth);
     } else if(workload==='bookmark'){

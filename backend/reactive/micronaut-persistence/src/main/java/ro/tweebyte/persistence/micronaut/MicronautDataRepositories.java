@@ -37,6 +37,10 @@ public final class MicronautDataRepositories {
 		return this.context.getBean(MicronautTweetRepository.class);
 	}
 
+	public MicronautShelfRepository shelves() {
+		return this.context.getBean(MicronautShelfRepository.class);
+	}
+
 	public MicronautLikeRepository likes() {
 		return this.context.getBean(MicronautLikeRepository.class);
 	}

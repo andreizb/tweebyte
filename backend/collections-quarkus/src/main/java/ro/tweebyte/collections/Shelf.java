@@ -2,6 +2,7 @@ package ro.tweebyte.collections;
 
 import java.util.List;
 import java.util.UUID;
+
 import jakarta.persistence.*;
 
 @Entity(name = "Shelf")

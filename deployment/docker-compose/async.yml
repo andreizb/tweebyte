@@ -32,7 +32,7 @@ services:
       # the image). Prod / functional-equivalence run in compose with TLS on; the
       # benchmark runs services on the host with TLS off, so this mount is
       # prod/FE-only and benchmark-neutral.
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       user-service:
@@ -101,7 +101,7 @@ services:
       # script.
       JAVA_TOOL_OPTIONS: ${USER_JAVA_TOOL_OPTIONS:--Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/diag/}
     volumes:
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       user-service-db:
@@ -186,7 +186,7 @@ services:
       # below points at testing/performance/k6/workloads/ai-stream-summarize/calibration/ in the repo (where the calibration
       # CLI emits its JSON); override AI_MOCK_CALIBRATION_HOST_DIR to redirect.
       - ${AI_MOCK_CALIBRATION_HOST_DIR:-./testing/performance/k6/workloads/ai-stream-summarize/calibration}:/app/calibration:ro
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       tweet-service-db:
@@ -242,7 +242,7 @@ services:
       # the single source of truth for benchmark behavior.
       JAVA_TOOL_OPTIONS: ${INTERACTION_JAVA_TOOL_OPTIONS:--Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/diag/}
     volumes:
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       interaction-service-db:
