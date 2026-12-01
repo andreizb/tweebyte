@@ -21,7 +21,7 @@ public class ShelfStore {
 	private static final String COLUMNS = "id, owner_id, parent_id, title, revision";
 
 	private static final String ROOTS = "SELECT " + COLUMNS + " FROM reading_shelf "
-			+ "WHERE owner_id=? AND parent_id IS NULL ORDER BY id LIMIT ? OFFSET ?";
+			+ "WHERE owner_id=? AND parent_id IS NULL ORDER BY id";
 
 	private static final String WITH_CARDS = """
 			SELECT s.id, s.owner_id, s.parent_id, s.title, s.revision, t.id, t.content
@@ -46,7 +46,8 @@ public class ShelfStore {
 	}
 
 	public Mono<List<ReadingShelf.Shelf>> page(UUID owner, int offset, int limit) {
-		return this.db.rows(ROOTS, ShelfStore::shelf, owner, limit, offset).collectList();
+		return this.db.rows(ROOTS + this.db.pageClause(), ShelfStore::shelf, this.db.pageArgs(owner, offset, limit))
+			.collectList();
 	}
 
 	private record Joined(ReadingShelf.Shelf shelf, ReadingShelf.Card card) {
@@ -68,7 +69,7 @@ public class ShelfStore {
 	}
 
 	public Mono<List<ReadingShelf.Detail>> catalog(UUID owner, int offset, int limit) {
-		return details(this.db, ROOTS, owner, limit, offset).collectList();
+		return details(this.db, ROOTS + this.db.pageClause(), this.db.pageArgs(owner, offset, limit)).collectList();
 	}
 
 	public Mono<List<ReadingShelf.Detail>> tree(UUID id, int depth, int width) {
@@ -81,15 +82,15 @@ public class ShelfStore {
 		if (depth == 0) {
 			return Flux.just(root);
 		}
-		String children = "SELECT " + COLUMNS + " FROM reading_shelf WHERE parent_id=? ORDER BY id LIMIT ?";
+		String children = "SELECT " + COLUMNS + " FROM reading_shelf WHERE parent_id=? ORDER BY id" + tx.limitClause();
 		// Close this result before another statement uses the same transaction connection.
 		return Flux.just(root).concatWith(details(tx, children, root.shelf().id(), width).collectList()
 			.flatMapMany(rows -> Flux.fromIterable(rows).concatMap(child -> visit(tx, child, depth - 1, width))));
 	}
 
 	private static Mono<ReadingShelf.Shelf> owned(ShelfDatabase tx, UUID id, UUID owner) {
-		return tx.rows("SELECT " + COLUMNS + " FROM reading_shelf WHERE id=? AND owner_id=? FOR UPDATE",
-				ShelfStore::shelf, id, owner).singleOrEmpty().switchIfEmpty(Mono.error(ReadingShelf::missing));
+		return tx.rows(tx.lockedShelf(COLUMNS), ShelfStore::shelf, id, owner).singleOrEmpty()
+			.switchIfEmpty(Mono.error(ReadingShelf::missing));
 	}
 
 	public Mono<ReadingShelf.Shelf> create(UUID owner, ReadingShelf.NewShelf body) {
@@ -120,12 +121,7 @@ public class ShelfStore {
 							if (next + body.tweetIds().size() > 64) {
 								return Mono.error(ReadingShelf::conflict);
 							}
-							return tx.update("""
-									INSERT INTO shelf_entry(shelf_id,tweet_id,slot)
-									SELECT CAST(? AS uuid), x.id, CAST(? AS integer)+CAST(x.pos AS integer)-1
-									FROM unnest(CAST(? AS uuid[])) WITH ORDINALITY x(id,pos)
-									JOIN tweets t ON t.id=x.id ON CONFLICT (shelf_id,tweet_id) DO NOTHING
-									""", id, next, body.tweetIds().toArray(UUID[]::new))
+							return tx.insertCards(id, next, body.tweetIds())
 								.flatMap(count -> count == body.tweetIds().size()
 										? tx.update("UPDATE reading_shelf SET revision=revision+1 WHERE id=?", id)
 										: Mono.error(ReadingShelf::conflict))

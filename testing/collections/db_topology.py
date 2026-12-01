@@ -44,6 +44,8 @@ def member_files(case, name):
         settings["COLLECTION_PLATFORM_THREADS"] = per["writerPool"]
         settings["COLLECTION_UUID_TYPE"] = "BINARY" if case["engine"] in ("mysql","mariadb","oracle") else "UUID"
         compose += ["-f","deployment/collections/portable-jpa.yml"]
+    if case["stack"] == "spring":
+        compose += ["-f","deployment/collections/portable-r2dbc.yml"]
     if case["policy"] == "read":
         settings["COLLECTION_READER_POOL"] = per["readerPool"]
         compose += ["-f","deployment/collections/portable-reader.yml"]
@@ -88,7 +90,7 @@ def prepare(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine",choices=TYPES,required=True)
-    parser.add_argument("--stack",choices=("quarkus-orm","jpa","loom"),default="quarkus-orm")
+    parser.add_argument("--stack",choices=("quarkus-orm","jpa","loom","spring"),default="quarkus-orm")
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--listen",type=address,required=True)
     parser.add_argument("--backend",type=address,nargs=2,required=True)
