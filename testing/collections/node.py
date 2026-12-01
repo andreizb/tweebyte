@@ -26,7 +26,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("role",choices=("data","service"))
     p.add_argument("verb",choices=("up","down","reset-writes","verify-writes"))
-    p.add_argument("--workload",choices=("bookmark","edit"))
+    p.add_argument("--workload",choices=("bookmark","edit","mixed"))
     p.add_argument("--commits",type=int)
     p.add_argument("--batch",type=positive,default=4)
     p.add_argument("--cpuset")

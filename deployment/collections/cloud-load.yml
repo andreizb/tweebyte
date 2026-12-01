@@ -19,6 +19,7 @@ services:
       TREE_DEPTH: ${TREE_DEPTH:-2}
       TREE_WIDTH: ${TREE_WIDTH:-2}
       BATCH_SIZE: ${BATCH_SIZE:-4}
+      READ_PERCENT: ${READ_PERCENT:-80}
       WINDOW_LABEL: ${WINDOW_LABEL:-measure}
     volumes:
       - ./testing/collections:/scripts:ro

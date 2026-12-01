@@ -14,9 +14,11 @@ const pageSize = Number(__ENV.PAGE_SIZE || 3);
 const depth = Number(__ENV.TREE_DEPTH || 2);
 const width = Number(__ENV.TREE_WIDTH || 2);
 const batchSize = Number(__ENV.BATCH_SIZE || 4);
-const operations = ['lookup', 'page', 'catalog', 'tree', 'bookmark', 'edit'];
+const operations = ['lookup', 'page', 'catalog', 'tree', 'bookmark', 'edit', 'mixed'];
+const readPercent = Number(__ENV.READ_PERCENT ?? 80);
 if (!operations.includes(workload) || !['open','closed'].includes(mode) ||
     ![levels,owners,writers,pageSize,batchSize,width].every(i => Number.isInteger(i) && i > 0) ||
+    !Number.isInteger(readPercent) || readPercent < 0 || readPercent > 100 ||
     !Number.isInteger(depth) || depth < 0 || depth > 3 || width > 5 || batchSize > 64 || pageSize > 64)
   throw new Error('Invalid workload settings');
 
@@ -24,6 +26,7 @@ const latency = new Trend('successful_operation_ms', true);
 const failedLatency = new Trend('failed_operation_ms', true);
 const failure = new Rate('operation_failed');
 const commits = new Counter('committed_writes');
+const reads = new Counter('completed_reads');
 const conflicts = new Counter('stale_attempts');
 export const options = {
   scenarios: { work: mode === 'open' ?
@@ -70,20 +73,23 @@ function request(method,path,body,name,allowConflict=false){
   return response.json();
 }
 export default function () {
-  const i=exec.scenario.iterationInTest, o=(i%owners)+1, r=1+(Math.floor(i/owners)%(workload==='tree'?5:72));
+  const i=exec.scenario.iterationInTest;
+  // 37 is coprime to 100, so every complete cycle has the requested proportion.
+  const operation=workload==='mixed' ? ((i*37+17)%100<readPercent ? 'lookup' : 'edit') : workload;
+  const o=(i%owners)+1, r=1+(Math.floor(i/owners)%(operation==='tree'?5:72));
   const id=shelf(o,r).id, base='/owners/'+uid(1,o), start=Date.now();
   let passed=false;
   try {
     let got,want;
-    if(workload==='lookup'){ got=request('GET','/shelves/'+id,undefined,'shelf'); want=shelf(o,r); }
-    else if(workload==='page' || workload==='catalog'){
+    if(operation==='lookup'){ got=request('GET','/shelves/'+id,undefined,'shelf'); want=shelf(o,r); }
+    else if(operation==='page' || operation==='catalog'){
       const offset=i%72;
-      got=request('GET',base+'/'+(workload==='page'?'shelves':'catalog')+'?offset='+offset+'&limit='+pageSize,undefined,workload);
+      got=request('GET',base+'/'+(operation==='page'?'shelves':'catalog')+'?offset='+offset+'&limit='+pageSize,undefined,operation);
       want=[];
-      for(let x=offset+1;x<=Math.min(72,offset+pageSize);x++) want.push(workload==='page'?shelf(o,x):detail(o,x));
-    } else if(workload==='tree'){
+      for(let x=offset+1;x<=Math.min(72,offset+pageSize);x++) want.push(operation==='page'?shelf(o,x):detail(o,x));
+    } else if(operation==='tree'){
       got=request('GET','/shelves/'+id+'/tree?depth='+depth+'&width='+width,undefined,'tree'); want=tree(o,r,1,depth);
-    } else if(workload==='bookmark'){
+    } else if(operation==='bookmark'){
       if(i>=writers) throw new Error('Increase the number of seeded write shelves');
       const box=uid(4,i+1),owner=uid(1,0),tweetIds=Array.from({length:batchSize},(_,n)=>uid(3,n+1));
       got=request('POST','/owners/'+owner+'/shelves/'+box+'/cards',{tweetIds},'bookmark');
@@ -99,9 +105,10 @@ export default function () {
     }
     if(!got || !same(got,want)) throw new Error('Incorrect operation result');
     passed=true;
-    if(workload==='bookmark' || workload==='edit') commits.add(1);
+    if(operation==='bookmark' || operation==='edit') commits.add(1);
+    else reads.add(1);
   } finally {
     failure.add(!passed);
-    (passed?latency:failedLatency).add(Date.now()-start);
+    (passed?latency:failedLatency).add(Date.now()-start,{operation});
   }
 }

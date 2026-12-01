@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from target import ARTIFACTS, PRESETS, ROOT, STACKS, positive, write_json
 
-CASES = ("lookup","page","catalog","tree","bookmark","edit")
+CASES = ("lookup","page","catalog","tree","bookmark","edit","mixed")
 
 
 def summarize(samples, seed):
@@ -37,6 +37,7 @@ def main():
     p.add_argument("--seed",type=int,required=True)
     p.add_argument("--preset",choices=PRESETS,default="sample")
     p.add_argument("--mode",choices=("open","closed"),default="open")
+    p.add_argument("--read-percent",type=int,choices=range(101),metavar="0-100",default=80)
     for name,default in (("rounds",2),("warmup",3),("seconds",5),("level",1),("writers",1024),("pool",16)):
         p.add_argument("--"+name,type=positive,default=default)
     p.add_argument("--latency",type=int,default=0)
@@ -66,7 +67,8 @@ def main():
                                "--pool",str(args.pool),"--latency",str(args.latency),"--java="+args.java],
                            cwd=ROOT,check=True)
             result=subprocess.run(cmd+["trial","--workload",case,"--mode",args.mode,"--level",str(args.level),
-                                      "--warmup",str(args.warmup),"--seconds",str(args.seconds),"--repeats","1"],
+                                      "--read-percent",str(args.read_percent),"--warmup",str(args.warmup),
+                                      "--seconds",str(args.seconds),"--repeats","1"],
                                   cwd=ROOT,check=True,text=True,stdout=subprocess.PIPE)
             trial=Path(result.stdout.strip().splitlines()[-1])
             summary=json.loads((trial/"1"/"measure.json").read_text())["metrics"]["successful_operation_ms"]

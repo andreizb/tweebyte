@@ -244,10 +244,10 @@ class Platform:
         while True:
             visible=client.call("GET",key)
             elapsed=(time.monotonic_ns()-start)/1_000_000
+            if elapsed > self.settings["ttl"]:
+                raise ValueError("The external write was not observed within the lifetime after SQL acknowledgement")
             if visible["revision"]==2 and visible["title"]=="External edit":
                 break
-            if elapsed > self.settings["ttl"]:
-                raise ValueError("An external write was still stale after the configured lifetime")
         directory=self.receipt("cache")
         write_json(directory/"result.json",{"status":"passed","hitDeltas":hit_deltas,
                   "externalWriteFirstObservedMs":elapsed,"lifetimeMs":self.settings["ttl"],"source":self.commit()})
@@ -273,7 +273,7 @@ class Platform:
         params = {"BASE_URL":"http://"+self.endpoint()+":9092","WINDOW":str(seconds)+"s",
                   "LEVEL":a.level,"MODE":a.mode,"WORKLOAD":a.workload,
                   "OWNERS":dataset["owners"],"WRITERS":dataset["writers"],"BATCH_SIZE":a.batch,
-                  "PAGE_SIZE":a.page_size,"TREE_DEPTH":a.depth,"TREE_WIDTH":a.width,
+                  "PAGE_SIZE":a.page_size,"TREE_DEPTH":a.depth,"TREE_WIDTH":a.width,"READ_PERCENT":a.read_percent,
                   "VUS":a.vus,"MAX_VUS":a.max_vus}
         cmd = ["run","--rm","--no-deps","-T","--entrypoint","/bin/sh","-e","WINDOW_LABEL="+label,
                "--user",f"{os.getuid()}:{os.getgid()}",
@@ -302,10 +302,10 @@ class Platform:
             for i in range(1, a.repeats+1):
                 out = directory / str(i)
                 out.mkdir()
-                if a.workload in ("bookmark","edit"):
+                if a.workload in ("bookmark","edit","mixed"):
                     self.reset_writes()
                 self.workload(out,"warmup",a.warmup,data)
-                if a.workload in ("bookmark","edit"):
+                if a.workload in ("bookmark","edit","mixed"):
                     self.reset_writes()
                 begin = self.snapshot()
                 self.workload(out,"measure",a.seconds,data)
@@ -315,14 +315,15 @@ class Platform:
                     raise ValueError("Load generator exceeded the configured CPU headroom")
                 metrics = json.loads((out/"measure.json").read_text())["metrics"]
                 commits = int(metrics.get("committed_writes",{}).get("count",0))
+                reads = int(metrics.get("completed_reads",{}).get("count",0))
                 total = int(metrics.get("iterations",{}).get("count",0))
                 if (begin["container"] != end["container"] or end["serviceCpuMicros"]<begin["serviceCpuMicros"]
-                        or total == 0 or metrics["operation_failed"]["value"] != 0
+                        or total == 0 or reads + commits != total or metrics["operation_failed"]["value"] != 0
                         or metrics.get("dropped_iterations",{}).get("count",0) != 0
                         or (a.workload in ("bookmark","edit") and commits != total)):
                     raise ValueError("Operation, CPU, or load-generator counters failed admission")
                 self.psql((TOOLS/"write-oracle.sql").read_text(), workload=a.workload, commits=commits,batch=a.batch)
-                write_json(out/"observations.json",{"before":begin,"after":end,"commits":commits,"completed":total,
+                write_json(out/"observations.json",{"before":begin,"after":end,"reads":reads,"commits":commits,"completed":total,
                            "cpuMicrosPerOperation":(end["serviceCpuMicros"]-begin["serviceCpuMicros"])/total,
                            "databaseCallsDelta":end["database"]["calls"]-begin["database"]["calls"],
                            "generator":generator})
@@ -386,7 +387,8 @@ def main():
     for action in ("down","smoke","url","cache-check"):
         subs.add_parser(action)
     trial=subs.add_parser("trial")
-    trial.add_argument("--workload",choices=["lookup","page","catalog","tree","bookmark","edit"],required=True)
+    trial.add_argument("--workload",choices=["lookup","page","catalog","tree","bookmark","edit","mixed"],required=True)
+    trial.add_argument("--read-percent",type=int,choices=range(101),metavar="0-100",default=80)
     trial.add_argument("--mode",choices=["open","closed"],default="open")
     for name,default in (("level",1),("vus",8),("max-vus",32),("warmup",3),("seconds",5),("repeats",2),
                          ("batch",4),("page-size",3),("width",2)):

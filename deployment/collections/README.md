@@ -71,6 +71,7 @@ Reset targets the named fixture, checks the ownership token set at volume initia
 | `tree` | Open nested collections | Bounded traversal order, parent links and bookmarks at each level |
 | `bookmark` | Save a selected batch to one collection | Atomic ordered rows, revision and total acknowledged commits checked in PostgreSQL |
 | `edit` | Rename a collection while others edit it | Expected revision, bounded retries, conflict count and final committed version |
+| `mixed` | Open existing collections while other sessions rename a shared collection | `--read-percent` controls the mix. Completed reads and writes must sum to total operations, and every acknowledged change advances the stored revision. |
 
 Use `--mode open` for a fixed arrival rate or `--mode closed` for fixed virtual users. `--level` sets that rate or concurrency. Other inputs include page size, traversal depth and width, write batch size, preallocated/max VUs, warmup, duration and repetitions. Size the write destinations for each whole window. Warmed write data is reset before measurement. Errors, incorrect responses, dropped arrivals, missing CPU counters and failed storage checks invalidate a trial.
 
@@ -84,6 +85,16 @@ To interleave selected targets with a repeatable order, use the paired runner. I
 python3 testing/collections/paired.py --project compare --seed 813 --rounds 3 \
   --stacks jpa loom spring jooq quarkus-orm --workloads lookup catalog
 ```
+
+### Test another implementation of the HTTP contract
+
+Point a compatible service at its own seeded collection fixture and supply its base URL. The same checks work for each target. Use the same preset, write destinations and request settings on both sides. The smoke creates disposable data and belongs on an isolated fixture.
+
+```sh
+python3 testing/collections/smoke.py --url "$TARGET_URL" --owners 4
+```
+
+The load template below also takes the base URL directly. Its PostgreSQL write checks must run on the database belonging to that URL.
 
 ### Caching
 

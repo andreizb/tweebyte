@@ -11,7 +11,7 @@ WITH boxes AS (
 SELECT 1 / (CASE WHEN :'workload'='bookmark' THEN
    (SELECT count(*) FROM boxes WHERE revision=1)=:commits
    AND NOT EXISTS(SELECT FROM boxes WHERE revision NOT IN(0,1) OR links <> revision*:batch OR wrong<>0)
- WHEN :'workload'='edit' THEN
+ WHEN :'workload' IN ('edit','mixed') THEN
    EXISTS(SELECT FROM reading_shelf WHERE id='50000000-0000-4000-8000-000000000001'
           AND revision=:commits AND (:commits=0 OR title LIKE 'Edited %'))
  ELSE true END)::int;
