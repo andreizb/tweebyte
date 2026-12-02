@@ -1,0 +1,25 @@
+# Disposable local database for the public Collections fixture.
+services:
+  db:
+    image: mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
+    environment:
+      MARIADB_DATABASE: collections
+      MARIADB_USER: collections
+      MARIADB_PASSWORD: ${DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${COLLECTION_ADMIN_PASSWORD:?}
+    volumes:
+      - database:/var/lib/mysql
+      - ${COLLECTION_INIT_DIR:?}:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${COLLECTION_DB_PORT:?}:3306"
+    healthcheck:
+      test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+  api:
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  database:

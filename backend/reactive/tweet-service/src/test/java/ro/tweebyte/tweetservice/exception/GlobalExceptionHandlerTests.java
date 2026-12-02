@@ -186,10 +186,10 @@ class GlobalExceptionHandlerTests {
 
 	@Test
 	void handleResponseStatus_withReason_returnsReasonInErrors() {
-		ResponseStatusException ex = new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid payload");
+		ResponseStatusException ex = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid payload");
 		ResponseEntity<Map<String, Object>> response = this.handler.handleResponseStatus(ex, this.exchange);
 
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(response.getBody()).containsEntry("status", 422);
 		@SuppressWarnings("unchecked")
 		List<String> errors = (List<String>) response.getBody().get("errors");

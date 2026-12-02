@@ -81,4 +81,9 @@ describe('HealthDotComponent', () => {
     const { check } = await renderDot({ gatewayId: 'that-id' });
     expect(check).toHaveBeenCalledWith('that-id');
   });
+  it('reports checking when health is unknown', async () => {
+    const { fixture } = await renderDot({ state: 'unknown' });
+    expect(fixture.componentInstance.title()).toContain('checking');
+  });
+
 });

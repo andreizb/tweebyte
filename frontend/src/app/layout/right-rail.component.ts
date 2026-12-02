@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
 import { TweetService } from '../core/api/services/tweet.service';
@@ -7,6 +7,7 @@ import { RecommendationService } from '../core/api/services/recommendation.servi
 import { SessionStore } from '../core/state/session.store';
 import { ViewerStateService } from '../core/state/viewer-state.service';
 import { GatewaySelectorComponent } from './gateway-selector.component';
+import { AvatarComponent } from '../shared/ui/avatar/avatar.component';
 import { FollowButtonComponent } from '../shared/ui/follow-button/follow-button.component';
 
 /**
@@ -17,49 +18,50 @@ import { FollowButtonComponent } from '../shared/ui/follow-button/follow-button.
   selector: 'tb-right-rail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, GatewaySelectorComponent, FollowButtonComponent],
+  imports: [RouterLink, GatewaySelectorComponent, FollowButtonComponent, AvatarComponent],
   template: `
-    <div class="flex flex-col gap-4 pb-10">
-      <tb-gateway-selector />
+    <div class="grid gap-4 min-[1152px]:pt-8">
+      <a routerLink="/search" class="rail-discovery surface flex min-h-12 items-center gap-2.5 px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3" />
+        </svg>
+        Search people
+      </a>
 
-      <!-- Trends -->
-      <section class="overflow-hidden rounded-2xl border border-border bg-secondary/30">
-        <h2 class="px-4 pt-3 text-lg font-bold">Trends</h2>
-        <ul>
+      <section class="rail-discovery surface" aria-labelledby="trends-heading">
+        <h2 id="trends-heading" class="section-heading px-4 pb-2 pt-4">Trends</h2>
+        <ul class="px-2 pb-2">
           @for (t of trends(); track t.text) {
             <li>
               <a
                 [routerLink]="['/explore']"
                 [queryParams]="{ tag: t.text }"
-                class="block px-4 py-2.5 transition-colors hover:bg-accent"
+                class="flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent"
               >
-                <p class="text-xs text-muted-foreground">Trending</p>
-                <p class="font-semibold">#{{ t.text }}</p>
+                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent text-sm font-bold text-accent-foreground" aria-hidden="true">#</span>
+                <span class="min-w-0 flex-1 truncate text-sm font-semibold">#{{ t.text }}</span>
                 @if (t.count) {
-                  <p class="text-xs text-muted-foreground">{{ formatCount(t.count) }} posts</p>
+                  <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ formatCount(t.count) }} posts</span>
                 }
               </a>
             </li>
           } @empty {
-            @for (s of [1, 2, 3]; track s) {
-              <li class="px-4 py-3"><div class="skeleton h-4 w-2/3"></div></li>
-            }
+            <li class="px-2 pb-2 pt-1 text-sm text-muted-foreground">No trends to show right now.</li>
           }
         </ul>
       </section>
 
-      <!-- Who to follow -->
-      <section class="overflow-hidden rounded-2xl border border-border bg-secondary/30">
-        <h2 class="px-4 pt-3 text-lg font-bold">Who to follow</h2>
-        <ul>
+      <section class="rail-discovery surface" aria-labelledby="suggestions-heading">
+        <h2 id="suggestions-heading" class="section-heading px-4 pb-2 pt-4">Who to follow</h2>
+        <ul class="px-2 pb-2">
           @for (u of suggestions(); track u.id) {
-            <li class="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent">
-              <a [routerLink]="['/profile', u.id]" class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-bold uppercase">
-                {{ (u.user_name ?? '?').charAt(0) }}
-              </a>
-              <a [routerLink]="['/profile', u.id]" class="min-w-0 flex-1">
-                <p class="truncate text-sm font-semibold">{{ u.user_name }}</p>
-                <p class="truncate text-xs text-muted-foreground">&#64;{{ u.user_name }}</p>
+            <li class="flex items-center gap-2 rounded-lg px-2 py-2">
+              <a [routerLink]="['/profile', u.id]" class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg">
+                <tb-avatar [name]="u.user_name" size="sm" aria-hidden="true" />
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold">{{ u.user_name }}</span>
+                  <span class="block truncate text-xs text-muted-foreground">&#64;{{ u.user_name }}</span>
+                </span>
               </a>
               <tb-follow-button
                 [meId]="meId()"
@@ -69,16 +71,12 @@ import { FollowButtonComponent } from '../shared/ui/follow-button/follow-button.
               />
             </li>
           } @empty {
-            @for (s of [1, 2]; track s) {
-              <li class="px-4 py-3"><div class="skeleton h-9 w-full"></div></li>
-            }
+            <li class="px-2 pb-2 pt-1 text-sm text-muted-foreground">No suggestions right now.</li>
           }
         </ul>
       </section>
 
-      <footer class="px-4 text-xs leading-relaxed text-muted-foreground">
-        Tweebyte © 2026 · About · Help · Terms · Privacy
-      </footer>
+      <tb-gateway-selector />
     </div>
   `
 })
@@ -87,7 +85,6 @@ export class RightRailComponent {
   private readonly recs = inject(RecommendationService);
   private readonly session = inject(SessionStore);
   private readonly viewerState = inject(ViewerStateService);
-  private readonly router = inject(Router);
 
   readonly meId = this.session.userId;
 

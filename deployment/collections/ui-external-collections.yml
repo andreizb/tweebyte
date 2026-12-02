@@ -1,0 +1,7 @@
+# Send only authenticated Collections traffic to a private, independently deployed portable service.
+services:
+  gateway-service:
+    environment:
+      COLLECTIONS_SERVICE_URL: ${TWEEBYTE_COLLECTIONS_TARGET:?}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

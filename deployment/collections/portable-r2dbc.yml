@@ -1,0 +1,8 @@
+# Add to portable.yml for the dedicated Spring Data R2DBC / WebFlux target.
+services:
+  api:
+    image: tweebyte-collections-r2dbc:${COLLECTION_TAG:-local}
+    build:
+      dockerfile: backend/collections-r2dbc/Dockerfile
+    environment:
+      COLLECTION_ENGINE: ${COLLECTION_ENGINE:?}

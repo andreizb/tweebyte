@@ -38,7 +38,9 @@ public final class ComposeLifecycle {
 	// every loaded class.
 	private static final long BOOT_TIMEOUT_SECONDS = 420;
 
-	private static final String JACOCO_VERSION = "0.8.12";
+	private static boolean composeStarted;
+
+	private static boolean stackReady;
 
 	private static final java.util.Map<String, Integer> JACOCO_PORTS = java.util.Map.of("gateway-service", 6301,
 			"user-service", 6302, "tweet-service", 6303, "interaction-service", 6304);
@@ -81,22 +83,30 @@ public final class ComposeLifecycle {
 		else {
 			System.out.println("[ComposeLifecycle] Bringing up " + stack.composeName()
 					+ " stack on functional-equivalence profile…");
+			composeStarted = true;
 			run(repoRoot, "./run.sh", "runtime", "up", stack.composeName(), "functional-equivalence");
 		}
 
 		waitForGateway();
+		stackReady = true;
 	}
 
 	@AfterAll
 	public static void bringStackDown() throws IOException, InterruptedException {
-		if (REUSE) {
+		if (!composeStarted) {
 			return;
 		}
 		Path repoRoot = Path.of(System.getProperty("fe.repo.root", ".")).toAbsolutePath().normalize();
 		StackProfile stack = StackProfile.current();
-		dumpJacocoCoverage(repoRoot, stack);
-		System.out.println("[ComposeLifecycle] Tearing down " + stack.composeName() + " stack…");
-		run(repoRoot, "./run.sh", "runtime", "down", stack.composeName(), "functional-equivalence");
+		try {
+			if (stackReady) {
+				dumpJacocoCoverage(repoRoot, stack);
+			}
+		}
+		finally {
+			System.out.println("[ComposeLifecycle] Tearing down " + stack.composeName() + " stack…");
+			run(repoRoot, "./run.sh", "runtime", "down", stack.composeName(), "functional-equivalence");
+		}
 	}
 
 	private static void ensureJacocoAgentExists(Path repoRoot) {
@@ -118,12 +128,7 @@ public final class ComposeLifecycle {
 	}
 
 	private static Path jacocoCli(Path repoRoot) {
-		Path copied = repoRoot.resolve("testing/functional-equivalence/target/jacoco-cli.jar");
-		if (Files.exists(copied)) {
-			return copied;
-		}
-		return Path.of(System.getProperty("user.home"), ".m2", "repository", "org", "jacoco", "org.jacoco.cli",
-				JACOCO_VERSION, "org.jacoco.cli-" + JACOCO_VERSION + "-nodeps.jar");
+		return repoRoot.resolve("testing/functional-equivalence/target/jacoco-cli.jar");
 	}
 
 	private static void dumpJacocoCoverage(Path repoRoot, StackProfile stack) throws IOException, InterruptedException {
@@ -144,7 +149,7 @@ public final class ComposeLifecycle {
 		Process p = pb.start();
 		int exit = p.waitFor();
 		if (exit != 0) {
-			throw new RuntimeException("Command " + String.join(" ", cmd) + " exited " + exit);
+			throw new IllegalStateException("Command " + String.join(" ", cmd) + " exited " + exit);
 		}
 	}
 

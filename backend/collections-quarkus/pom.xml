@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>ro.tweebyte</groupId><artifactId>collections-quarkus</artifactId><version>1.0.0</version>
+    <properties>
+        <quarkus.version>3.40.1.2</quarkus.version>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <collections.db-kind>postgresql</collections.db-kind>
+        <collections.dialect-config></collections.dialect-config>
+        <collections.reader-dialect-config></collections.reader-dialect-config>
+        <collections.client>quarkus-reactive-pg-client</collections.client>
+    </properties>
+    <dependencyManagement><dependencies><dependency>
+        <groupId>io.quarkus.platform</groupId><artifactId>quarkus-bom</artifactId>
+        <version>${quarkus.version}</version><type>pom</type><scope>import</scope>
+    </dependency></dependencies></dependencyManagement>
+    <dependencies>
+        <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-rest-jackson</artifactId></dependency>
+        <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-hibernate-reactive</artifactId></dependency>
+        <dependency><groupId>io.quarkus</groupId><artifactId>${collections.client}</artifactId></dependency>
+        <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-hibernate-validator</artifactId></dependency>
+        <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-smallrye-health</artifactId></dependency>
+        <dependency><groupId>io.quarkus</groupId><artifactId>quarkus-micrometer-registry-prometheus</artifactId></dependency>
+    </dependencies>
+    <profiles>
+        <profile>
+            <id>collections-mysql</id>
+            <properties>
+                <collections.db-kind>mysql</collections.db-kind>
+                <collections.client>quarkus-reactive-mysql-client</collections.client>
+            </properties>
+        </profile>
+        <profile>
+            <id>collections-mariadb</id>
+            <properties>
+                <collections.dialect-config>quarkus.hibernate-orm.dialect=org.hibernate.dialect.MariaDBDialect
+quarkus.hibernate-orm.unsupported-properties."hibernate.type.preferred_uuid_jdbc_type"=BINARY</collections.dialect-config>
+                <collections.reader-dialect-config>quarkus.hibernate-orm."reader".dialect=org.hibernate.dialect.MariaDBDialect
+quarkus.hibernate-orm."reader".unsupported-properties."hibernate.type.preferred_uuid_jdbc_type"=BINARY</collections.reader-dialect-config>
+                <collections.db-kind>mysql</collections.db-kind>
+                <collections.client>quarkus-reactive-mysql-client</collections.client>
+            </properties>
+        </profile>
+        <profile>
+            <id>collections-sqlserver</id>
+            <properties>
+                <collections.db-kind>mssql</collections.db-kind>
+                <collections.client>quarkus-reactive-mssql-client</collections.client>
+            </properties>
+        </profile>
+        <profile>
+            <id>collections-oracle</id>
+            <properties>
+                <collections.db-kind>oracle</collections.db-kind>
+                <collections.client>quarkus-reactive-oracle-client</collections.client>
+            </properties>
+        </profile>
+    </profiles>
+    <build>
+        <resources><resource>
+            <directory>src/main/resources</directory><filtering>true</filtering>
+        </resource></resources>
+        <plugins>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version>
+            <configuration><useDefaultDelimiters>false</useDefaultDelimiters>
+                <delimiters><delimiter>@</delimiter></delimiters>
+            </configuration>
+        </plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.0</version>
+            <configuration><parameters>true</parameters></configuration></plugin>
+        <plugin><groupId>io.quarkus.platform</groupId><artifactId>quarkus-maven-plugin</artifactId><version>${quarkus.version}</version>
+            <extensions>true</extensions><executions><execution><goals><goal>build</goal></goals></execution></executions></plugin>
+    </plugins></build>
+</project>

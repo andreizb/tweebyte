@@ -13,6 +13,131 @@ The current FE sign-off rests on three repo-local checks:
 | Cucumber coverage | `coverage-gate.sh cucumber` clears 0.90 line + branch on all 8 modules using the FE black-box boundary denominator. |
 | Runtime path isolation | FE uses the `functional-equivalence` compose profile; `prod` and `benchmark` paths do not load the JaCoCo overlay. |
 
+### Collections application dry run
+
+A disposable Codex Cloud environment ran the public HTTP contract against nine process-hosted targets at `474b66899721d6d74380e7dc1df022479bdebb49` with Java 25.0.5.1 and PostgreSQL 16.4. Every target passed the same independent value and transaction checks, including rollback of an invalid batch and exactly one successful writer in a two-client edit. Each target also completed three short k6 windows for catalog, bookmark and edit, with the acknowledged writes checked in PostgreSQL. Across those 27 windows there were no reported dropped iterations or operation failures. These runs establish correctness on the sample fixture. Their short durations do not support performance comparisons.
+
+Six provider test suites passed all 58 tests. The pass-through, local Caffeine and Redis HTTP configurations passed the API checks. Dedicated probes observed hits in each enabled cache and verified read-after-write and eventual visibility of an external SQL update. The probes observed 6 local Caffeine hits, 7 Redis hits and 7 Hibernate entity-cache hits at a configured 100 ms lifetime.
+
+The frontend at Git tree `4d7ad36642371aa2b2ebe8d2c84d44a754699ca9` passed the production Angular build and 364 tests in 52 files. Line coverage was 97.12% and branch coverage was 91%. The Docker daemon was unavailable in this environment. Container startup, volume recovery and multi-host network behavior require a Docker-capable host. See the [deployment and workload instructions](../deployment/collections/README.md).
+
+### Collections database and replica dry run
+
+The managed Linux dry run used synthetic fixtures and process-hosted services. PostgreSQL 16.4, MySQL Community 8.4.13 and MariaDB Community 11.8.9 each passed the same independently generated HTTP expectations for Hibernate Reactive, Spring Data R2DBC and Spring JPA on platform and virtual workers. The JDBC diagnostic observed the actual worker kind and READ COMMITTED isolation. The sample on each engine contained 1,024 tweets, 1,593 collection rows and 1,140 bookmark rows before the write checks. Rechecking the nine original PostgreSQL modes after the shared SQL change also passed. The affected reactive tweet module passed 403 tests.
+
+| Source revision | Bounded evidence |
+| --- | --- |
+| `b4f6c5962803` | One and two native app instances, the same nginx router and one PostgreSQL primary. Every one of 80 HTTP requests in four k6 windows reconciled to its servicing instance. Concurrent edits produced one winner and one conflict. |
+| `50da0163543d` | Hibernate Reactive passed all three community engines, including the MariaDB-specific lock syntax. SQL fixture install, reset, acknowledgement checks and database-local row checks passed on all three. Fourteen short k6 windows across primary and readable-standby configurations completed without dropped arrivals or failed operations. |
+| `16410865770a`, `8deae053233f`, `70f12b1` | Portable JDBC platform/virtual and Spring R2DBC WebFlux workload and route checks. On real PostgreSQL and MariaDB replication pairs, suspending apply exposed stale reads, forced-primary reads saw committed changes, and resuming apply restored agreement with native SQL. |
+| `16925474741b` | Real Chromium registration and fresh-session sign-in through Keycloak and the Spring gateway. Saving an existing feed post reached MariaDB-backed Spring Data Collections and native SQL verified its ID. Thirteen Collections responses succeeded. An anonymous write received 401 and a foreign-owner write received 403. The original UI seed and three portable engines matched on all 1,024 posts, 28 shelves and 84 bookmarks across two seed invocations. |
+| `761de0f` | The published MySQL and MariaDB binlog bootstrap each ran twice through native processes and real SQL clients. The replica caught up to the recorded position and both database sides had the expected custody and cardinalities. All 36 community Compose configurations rendered, the PostgreSQL standby shell was syntax-checked, and 17 Python tests passed. |
+
+The final MySQL and MariaDB runs exercised platform JPA, virtual JPA and WebFlux during paused replay. For each combination both 0% and 50% standby-read windows reconciled against nginx and native SQL. At `17cec39feb06`, Spring's actual Oracle dialect rendered an unquoted parameterized SELECT against the portable mapping and all five driver families were present in the R2DBC package.
+
+The managed verifier packaged all five client profiles. It ran native processes and real database replication with independent HTTP and SQL checks. Docker and the container CPU controller were unavailable in that environment. [Portable deployment and workload procedures](../deployment/collections/databases.md).
+
+### Matched database workload readiness
+
+At `793a1a80c7637dfe03fc5a461c97858b140396c2`, Spring Data R2DBC ran the same HTTP workload against PostgreSQL 16.4, MySQL Community 8.4.13 and MariaDB Community 11.8.9. On each engine it used one app on a standalone primary, one app on a primary with an applying standby and primary-only reads, and one and two apps with 60% of eligible reads directed to the standby. The 12 cases produced 24 two-second windows. Across warmup and measurement, the client validated 281 reads and 120 commits. Nginx recorded 521 successful HTTP requests. Every window reconciled with SQL and reported zero failures, dropped iterations or conflicts. All three passive measurements sent zero reads to the standby.
+
+Each database stored the same 1,024 posts, 1,593 collections and 1,140 bookmark links. All three sorted table digests matched across engines. Each engine detected a changed fixture value at unchanged cardinality, an endpoint supplied as both sides of a pair, and an active pair labeled as standalone. The trial verified its temporary visibility row and removed it before timed requests. Route diagnostics identified the live driver and database for all four application variants on each of the three primaries and pairs. The Java packages cover all five database families.
+
+At `ec9a3b7171af09111f5eb1c447e39998b798f569`, one additional PostgreSQL case confirmed that both warmup and measurement disabled k6 usage reporting via the published launcher. The 24 Python regression tests passed on both revisions. The two-JVM Cloud checks doubled the aggregate JVM heap and database connection pool limits. Physical CPU and memory quotas were shared on that host. These short runs establish functional readiness. The public reports retain per-window routing, latency, CPU, operation counts and the hashes of the packages, data and raw receipt sets. [Cloud report](collections/evidence/driver-topology-2026-12-01.md) · [Machine-readable results](collections/evidence/driver-topology-2026-12-01.json).
+
+### Oracle and SQL Server on a single primary
+
+On December 1, 2026, all 16 Collections cases passed on Oracle AI Database 26ai Free (23.26.3.0.0) and SQL Server 2022 Developer (16.0.4295.3). The source was `0b214cf81c769fa694bf41684a98f387056ee404`. Its three storage probes recognize the Oracle AI Database banner as well as the earlier Oracle Database banner. Each of four application stacks ran against a real Docker database with both one and two JVMs. All application reads went to the primary. The runs requested READ COMMITTED. The JDBC probes confirmed isolation level 2 and the actual platform or virtual worker on every member.
+
+Each database container had a 4 CPU, 4,608 MiB memory limit. The applications shared an aggregate limit of 2 CPUs, 2,048 MiB memory, 640 MiB maximum JVM heap and 8 writer connections. The two-JVM runs gave each container half of every aggregate limit. Before and after every window, container observations confirmed the application limits and image identity. Native SQL verified the same table counts and data hashes as the three community engines, and confirmed the committed writes observed through HTTP.
+
+The open mixed workload used k6 2.4.0, four arrivals per second, 60% configured logical reads, four owners and 1,024 write destinations. Each case had one three-second warmup and one four-second measurement. Warmup produced 128 reads, 77 commits and 282 HTTP 200 responses. Measurement produced 152 reads, 112 commits and 376 HTTP 200 responses. All 32 windows had zero failed operations, dropped arrivals, optimistic conflicts or unexpected HTTP responses. The table shows successful reads / SQL-verified commits for each case.
+
+| Database | Application | 1 JVM warmup | 1 JVM measurement | 2 JVMs warmup | 2 JVMs measurement |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Oracle | Spring JPA, platform threads | 8 / 5 | 9 / 7 | 8 / 5 | 9 / 7 |
+| Oracle | Spring JPA, virtual threads | 8 / 4 | 10 / 7 | 8 / 5 | 10 / 7 |
+| Oracle | Spring Data R2DBC | 8 / 5 | 9 / 7 | 8 / 4 | 9 / 7 |
+| Oracle | Quarkus Hibernate Reactive | 8 / 5 | 9 / 7 | 8 / 4 | 9 / 7 |
+| SQL Server | Spring JPA, platform threads | 8 / 5 | 10 / 7 | 8 / 5 | 10 / 7 |
+| SQL Server | Spring JPA, virtual threads | 8 / 5 | 9 / 7 | 8 / 5 | 10 / 7 |
+| SQL Server | Spring Data R2DBC | 8 / 5 | 10 / 7 | 8 / 5 | 10 / 7 |
+| SQL Server | Quarkus Hibernate Reactive | 8 / 5 | 10 / 7 | 8 / 5 | 9 / 7 |
+
+Oracle ran on arm64. SQL Server used its amd64 image on the Apple Silicon host. The SQL Server container exited with code 139 during earlier attempts. The operator checked the database state through native SQL and used bounded retries. Each of the eight final SQL Server cases has its own passing receipt. The Oracle Hibernate Reactive URI used `oracle:thin:@host:1521/SERVICE`, while JDBC used `jdbc:oracle:thin:@//host:1521/SERVICE`. Standby topologies on these two engines, additional isolation levels and comparative performance require separate runs.
+
+<details>
+<summary>Per-window results and original receipt checksums</summary>
+
+Nginx request counts were checked against k6 by HTTP status and application instance. SQL checked each reset and final write count. Rates and latency percentiles below are rounded to three decimal places. CPU values are microseconds consumed during that window. These brief windows establish functional behavior.
+
+```csv
+engine,stack,apps,window,reads,sql_verified_commits,http_requests,app_1_requests,app_2_requests,failed_operations,dropped_arrivals,optimistic_conflicts,unexpected_http,successful_ops_per_s,p50_ms,p95_ms,p99_ms,app_cpu_us,load_generator_cpu_us
+oracle,jpa,1,warmup,8,5,18,18,,0,0,0,0,4.316,8.000,20.400,23.280,193693,80648
+oracle,jpa,1,measure,9,7,23,23,,0,0,0,0,4.000,7.000,15.000,17.400,224348,82781
+oracle,jpa,2,warmup,8,5,18,9,9,0,0,0,0,4.310,12.000,24.600,26.520,405002,119482
+oracle,jpa,2,measure,9,7,23,12,11,0,0,0,0,4.000,12.000,25.500,31.500,353969,85477
+oracle,loom,1,warmup,8,4,16,16,,0,0,0,0,3.998,7.000,19.950,24.790,174945,88356
+oracle,loom,1,measure,10,7,24,24,,0,0,0,0,4.244,9.000,18.200,25.240,307742,88416
+oracle,loom,2,warmup,8,5,18,9,9,0,0,0,0,4.284,11.000,52.200,75.240,313808,69876
+oracle,loom,2,measure,10,7,24,12,12,0,0,0,0,4.242,11.000,26.000,29.200,311597,97265
+oracle,spring,1,warmup,8,5,18,18,,0,0,0,0,4.298,13.000,37.600,53.920,277687,75738
+oracle,spring,1,measure,9,7,23,23,,0,0,0,0,4.000,15.000,25.750,27.550,399695,97407
+oracle,spring,2,warmup,8,4,16,8,8,0,0,0,0,3.997,8.500,18.450,18.890,269337,87086
+oracle,spring,2,measure,9,7,23,12,11,0,0,0,0,4.000,10.000,17.500,23.500,290885,91441
+oracle,quarkus-orm,1,warmup,8,5,18,18,,0,0,0,0,4.311,8.000,20.000,20.000,233313,66330
+oracle,quarkus-orm,1,measure,9,7,23,23,,0,0,0,0,3.985,8.500,28.500,29.700,257500,84707
+oracle,quarkus-orm,2,warmup,8,4,16,8,8,0,0,0,0,4.000,11.500,27.350,28.670,292204,80084
+oracle,quarkus-orm,2,measure,9,7,23,12,11,0,0,0,0,4.000,8.500,31.250,31.850,414905,84431
+sqlserver,jpa,1,warmup,8,5,18,18,,0,0,0,0,4.305,9.000,20.600,22.520,219001,83164
+sqlserver,jpa,1,measure,10,7,24,24,,0,0,0,0,4.239,13.000,39.000,42.200,340586,96420
+sqlserver,jpa,2,warmup,8,5,18,9,9,0,0,0,0,4.308,11.000,25.000,25.000,299975,78157
+sqlserver,jpa,2,measure,10,7,24,12,12,0,0,0,0,4.241,9.000,23.200,23.840,314824,78862
+sqlserver,loom,1,warmup,8,5,18,18,,0,0,0,0,4.299,16.000,42.000,44.400,298063,79981
+sqlserver,loom,1,measure,9,7,23,23,,0,0,0,0,4.000,14.500,32.000,46.400,381178,77176
+sqlserver,loom,2,warmup,8,5,18,9,9,0,0,0,0,4.292,23.000,36.400,36.880,370508,137487
+sqlserver,loom,2,measure,10,7,24,12,12,0,0,0,0,4.239,14.000,41.800,63.560,464364,81202
+sqlserver,spring,1,warmup,8,5,18,18,,0,0,0,0,4.292,15.000,28.400,28.880,339081,71071
+sqlserver,spring,1,measure,10,7,24,24,,0,0,0,0,4.235,16.000,46.200,69.240,395920,93808
+sqlserver,spring,2,warmup,8,5,18,9,9,0,0,0,0,4.298,13.000,30.400,33.280,413943,71377
+sqlserver,spring,2,measure,10,7,24,12,12,0,0,0,0,4.240,19.000,34.000,37.200,487142,76579
+sqlserver,quarkus-orm,1,warmup,8,5,18,18,,0,0,0,0,4.302,9.000,30.200,38.840,224393,65956
+sqlserver,quarkus-orm,1,measure,10,7,24,24,,0,0,0,0,4.239,6.000,26.600,47.720,200777,73972
+sqlserver,quarkus-orm,2,warmup,8,5,18,9,9,0,0,0,0,4.247,17.000,51.000,55.800,389226,150248
+sqlserver,quarkus-orm,2,measure,9,7,23,12,11,0,0,0,0,3.998,17.000,29.750,31.550,405424,107212
+```
+
+The diagnostics reported these driver builds. The image ID is the local Docker content ID observed for the database container.
+
+| Database | JDBC | Spring R2DBC driver | Vert.x SQL client | Database image ID |
+| --- | --- | --- | --- | --- |
+| Oracle | Oracle JDBC 23.26.4.0.0 | Oracle R2DBC 1.3.0 | OracleDriver 4.5.35 | `sha256:6d61d267a3b978c24c5ac1790e62e927416a0aec446bd86e4b3a1527562757bd` |
+| SQL Server | Microsoft JDBC 13.6.2.0 | R2DBC MSSQL 1.0.7.RELEASE | MSSQLDriver 4.5.35 | `sha256:4402d880dd4c34bfa7d8705e56a86cd6c88da80a1f6bbbe741f999e76264a090` |
+
+Each SHA-256 identifies the original `finished.json` for that engine, stack and application count. The supporting workload script has SHA-256 `e2f46758d12364c9a55602d8211443b2d2e25e0c9039bb24feb23c4e4142f1b6`.
+
+```csv
+engine,stack,apps,finished_json_sha256
+oracle,jpa,1,02e34a33222cf196dcbf4da26846207c27e5c90122663c1e53bebd853a521903
+oracle,jpa,2,900c1e491c1367410e9cc26262e4aeada71766684602141ac7a5377a0a40f504
+oracle,loom,1,a022072de045691fc20464c3303d4def34b7c1bde73422f287067a2997050c22
+oracle,loom,2,f6ce57dd7d21f95800897c39bc88103103960086c1ca9974c5d9b1c751833478
+oracle,spring,1,7a560a0534340b5c7e26ed0f1eb0b5e8b28a0a90bcdeb2152967029d8ec3eed5
+oracle,spring,2,fe9828a15b63c5bcd53dc58b43eb5c16129b7aa002fd147dbadd567b55adfe97
+oracle,quarkus-orm,1,523496d117e3f869d9251d4304bc3654690853541ee517ccba31604b03b5c8ed
+oracle,quarkus-orm,2,78b4cca8143849d2fd5349156b9f0e758e3b3963d159c73bd45ac1547da98476
+sqlserver,jpa,1,fc3618c7482cf8ffe983bf5ba41d0d3d61617f15fa8405f55702a430870426fa
+sqlserver,jpa,2,725bc29c99d8419b3d2b5a4811843166afe9f7ba4459c5e6ff1a54ea4a427ee2
+sqlserver,loom,1,22599ac429e49220bffac61bf5d2e37c99340c59310c2930d7066cbe0ded022c
+sqlserver,loom,2,a1a07e676db070999639e0f5601ee552af45a1577261cef40de0a1d873b8d3b0
+sqlserver,spring,1,73b5b8cbf3f1face355ea128f723c585a80f2ba611539196b12e49b5affab35a
+sqlserver,spring,2,f164503f1063f659815279282ed841f0eb40df7d23c7454bdcfc74873a721f08
+sqlserver,quarkus-orm,1,a7a69c3669e4c5faf0afd565ee2fec00246793242ec04dca4a73c665ed6d3451
+sqlserver,quarkus-orm,2,db48e3367471afbba9007cb728a331fb6d7239e867c6845a7a26d98d4e88816a
+```
+
+</details>
+
 ### 1.1 Unit tests — current state
 
 Counts are exact `@Test`-annotated method counts in the service modules. Each row is one Maven module. JaCoCo line + branch are unit-only (`./testing/functional-equivalence/coverage-gate.sh unit`). `@ParameterizedTest` is not included in this count, matching the maintenance grep below.

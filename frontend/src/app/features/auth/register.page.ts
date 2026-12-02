@@ -24,10 +24,10 @@ import { AuthSplitComponent } from './auth-split.component';
   imports: [ReactiveFormsModule, RouterLink, ButtonComponent, LogoComponent, AuthSplitComponent],
   template: `
     <tb-auth-split>
-      <form [formGroup]="form" (ngSubmit)="submit()" class="flex w-full max-w-sm flex-col gap-4" novalidate>
-        <div class="flex flex-col gap-1">
+      <form [formGroup]="form" (ngSubmit)="submit()" class="w-full max-w-md space-y-4" novalidate>
+        <div class="space-y-2 pb-1">
           <tb-logo size="lg" />
-          <h1 class="mt-3 text-3xl font-bold tracking-tight">Create your account</h1>
+          <h1 class="pt-3 text-[clamp(1.75rem,4vw,2.4rem)] font-bold leading-tight tracking-tight">Create your account</h1>
         </div>
 
         @if (error()) {
@@ -37,38 +37,42 @@ import { AuthSplitComponent } from './auth-split.component';
         }
 
         <div class="flex items-center gap-3">
-          <label class="grid h-16 w-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full border border-dashed border-input bg-secondary text-xs text-muted-foreground hover:border-ring">
+          <label class="grid h-14 w-14 shrink-0 cursor-pointer place-items-center rounded-full border border-dashed border-input bg-accent text-accent-foreground focus-within:ring-2 focus-within:ring-ring hover:border-ring">
             @if (avatarPreview()) {
-              <img [src]="avatarPreview()!" alt="Avatar preview" class="h-full w-full object-cover" />
+              <img [src]="avatarPreview()!" alt="Avatar preview" class="h-full w-full rounded-full object-cover" />
             } @else {
-              <span>Avatar</span>
+              <span class="text-2xl leading-none" aria-hidden="true">+</span>
             }
-            <input type="file" accept="image/*" class="hidden" (change)="onAvatar($event)" />
+            <input type="file" accept="image/*" class="sr-only" aria-label="Choose a profile photo" (change)="onAvatar($event)" />
           </label>
-          <p class="text-xs text-muted-foreground">Optional — added to your profile right after sign-up.</p>
+          <div>
+            <p class="text-sm font-semibold">Profile photo</p>
+            <p class="text-xs text-muted-foreground">Optional</p>
+          </div>
         </div>
 
-        <label class="flex flex-col gap-1.5">
+        <label class="grid gap-1.5">
           <span class="text-sm font-medium">Username</span>
-          <input formControlName="userName" autocomplete="username" class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40" placeholder="ada" />
+          <input formControlName="userName" autocomplete="username" class="field" placeholder="ada" />
         </label>
 
-        <label class="flex flex-col gap-1.5">
+        <label class="grid gap-1.5">
           <span class="text-sm font-medium">Email</span>
-          <input type="email" formControlName="email" autocomplete="email" class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40" placeholder="ada@tweebyte.dev" />
+          <input type="email" formControlName="email" autocomplete="email" class="field" placeholder="ada@tweebyte.dev" />
         </label>
 
-        <label class="flex flex-col gap-1.5">
+        <label class="grid gap-1.5">
           <span class="text-sm font-medium">Password</span>
-          <input type="password" formControlName="password" autocomplete="new-password" class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40" placeholder="At least 8 characters" />
+          <input type="password" formControlName="password" autocomplete="new-password" class="field" aria-describedby="signup-password-hint" />
+          <span id="signup-password-hint" class="text-xs text-muted-foreground">Use at least 8 characters.</span>
         </label>
 
-        <div class="flex gap-3">
-          <label class="flex flex-1 flex-col gap-1.5">
+        <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <label class="grid min-w-[9rem] flex-1 gap-1.5">
             <span class="text-sm font-medium">Birth date</span>
-            <input type="date" formControlName="birthDate" class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40" />
+            <input type="date" formControlName="birthDate" class="field" />
           </label>
-          <label class="mt-7 flex items-center gap-2 text-sm">
+          <label class="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" formControlName="isPrivate" class="h-4 w-4 rounded border-input accent-brand" />
             Private
           </label>
@@ -80,7 +84,7 @@ import { AuthSplitComponent } from './auth-split.component';
 
         <p class="text-sm text-muted-foreground">
           Already have an account?
-          <a routerLink="/login" class="font-semibold text-brand hover:underline">Sign in</a>
+          <a routerLink="/login" class="font-semibold text-brand underline underline-offset-4">Sign in</a>
         </p>
       </form>
     </tb-auth-split>

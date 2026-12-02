@@ -1,0 +1,3 @@
+services:
+  proxy:
+    ports: ["${DATA_PRIVATE_IP:?}:${DATA_PROXY_PORT:-25432}:25432"]

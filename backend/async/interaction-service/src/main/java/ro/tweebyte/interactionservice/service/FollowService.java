@@ -104,8 +104,8 @@ public class FollowService {
 				return CompletableFuture
 					.supplyAsync(() -> this.followRepository.findByFollowerIdAndStatus(userId, FollowEntity.Status.ACCEPTED),
 							this.executorService)
-					.thenCompose(this::resolveFollowingEntries)
-					.thenApply(entries -> {
+					.thenComposeAsync(this::resolveFollowingEntries, this.executorService)
+					.thenApplyAsync(entries -> {
 						try {
 							byte[] bytes = this.objectMapper.writeValueAsBytes(entries);
 							this.redisTemplate.opsForValue().set(key, bytes, this.cacheTtl);
@@ -114,7 +114,7 @@ public class FollowService {
 						catch (Exception ex) {
 							throw new InteractionException(ex);
 						}
-					});
+					}, this.executorService);
 			});
 	}
 
@@ -261,7 +261,7 @@ public class FollowService {
 			.supplyAsync(() -> this.followRepository.findById(followRequestId)
 				.orElseThrow(() -> new FollowNotFoundException("Follow request not found for id " + followRequestId)),
 					this.executorService)
-			.thenAccept(followEntity -> {
+			.thenAcceptAsync(followEntity -> {
 				if (status == FollowEntity.Status.PENDING
 						|| followEntity.getFollowerId().equals(userId) && status == FollowEntity.Status.ACCEPTED) {
 					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status update");
@@ -286,7 +286,7 @@ public class FollowService {
 					incrementFollowCounts(followEntity.getFollowerId(), followEntity.getFollowedId());
 					evictUserRecommendations(followEntity.getFollowerId());
 				}
-			});
+			}, this.executorService);
 	}
 
 	public CompletableFuture<List<UUID>> getFollowedIdentifiers(UUID userId) {
