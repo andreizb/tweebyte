@@ -47,7 +47,7 @@ Set the application writer connection using `COLLECTION_DB_URL`, `DB_USER` and `
 | MySQL | `mysql://db:3306/collections` | `jdbc:mysql://db:3306/collections` | `r2dbc:mysql://db:3306/collections` |
 | MariaDB | `mysql://db:3306/collections` | `jdbc:mariadb://db:3306/collections` | `r2dbc:mariadb://db:3306/collections` |
 | SQL Server | `sqlserver://db:1433/collections` | `jdbc:sqlserver://db:1433;databaseName=collections` | `r2dbc:mssql://db:1433/collections` |
-| Oracle | `oracle:thin:@//db:1521/SERVICE` | `jdbc:oracle:thin:@//db:1521/SERVICE` | `r2dbc:oracle://db:1521/SERVICE` |
+| Oracle | `oracle:thin:@db:1521/SERVICE` | `jdbc:oracle:thin:@//db:1521/SERVICE` | `r2dbc:oracle://db:1521/SERVICE` |
 
 The JDBC target compiles the application's Collections controller and Hibernate repository and projects only the post fields a bookmark consumes. The worker-thread diagnostic reads the actual thread and JDBC isolation. Spring Data uses its entity template for point reads and pagination and a transaction-bound database client for graph assembly and writes. The native Quarkus target uses Hibernate Reactive and separate persistence units for writer and reader. MariaDB uses the Vert.x MySQL client with the MariaDB Hibernate dialect. The wider PostgreSQL fixture also includes direct jOOQ, Micronaut Data and other provider modes. Their PostgreSQL results apply to the tested PostgreSQL implementation.
 
