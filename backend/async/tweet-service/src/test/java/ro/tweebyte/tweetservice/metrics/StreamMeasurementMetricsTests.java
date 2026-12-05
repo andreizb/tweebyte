@@ -191,8 +191,18 @@ class StreamMeasurementMetricsTests {
 		ExecutorService singleWorker = namedPool(1, "residency-worker-");
 		ExecutorService httpWorker = namedPool(1, "w2-http-worker-");
 		try {
-			// 1) Queue wait exclusion in pinned W1: hog sole worker for 65ms while a fast
-			// stream queues behind it. Residency must exclude the 65ms queue wait.
+			// Warm up Spring AI ChatClient and Reactor schedulers once so cold classloading
+			// does not skew the timing comparisons below on slower CI runners.
+			TestAiController warmupCtrl = newController(fixedTokensModel(List.of("w")), new SimpleMeterRegistry(),
+					mock(UserClient.class), singleWorker, "pinned");
+			TestSseEmitter warmupEmitter = new TestSseEmitter();
+			warmupCtrl.enqueueEmitter(warmupEmitter);
+			warmupCtrl.summarize(Map.of("prompt", "warmup"));
+			assertThat(warmupEmitter.awaitDone(5)).isTrue();
+			drainBarrier(singleWorker);
+
+			// 1) Queue wait exclusion in pinned W1: hog sole worker for 80ms while a fast
+			// stream queues behind it. Residency must exclude the 80ms queue wait (e2e - residency >= 60ms).
 			SimpleMeterRegistry queueReg = new SimpleMeterRegistry();
 			TestAiController queueCtrl = newController(fixedTokensModel(List.of("q0", "q1")), queueReg,
 					mock(UserClient.class), singleWorker, "pinned");
@@ -207,7 +217,7 @@ class StreamMeasurementMetricsTests {
 			TestSseEmitter queueEmitter = new TestSseEmitter();
 			queueCtrl.enqueueEmitter(queueEmitter);
 			queueCtrl.summarize(Map.of("prompt", "queued"));
-			sleepMillis(65L);
+			sleepMillis(80L);
 			releaseHog.countDown();
 			assertThat(queueEmitter.awaitDone(5)).isTrue();
 			drainBarrier(singleWorker);
@@ -219,9 +229,12 @@ class StreamMeasurementMetricsTests {
 			Timer queueResidency = residencyTimer(queueReg, StreamWorkload.W1, StreamDispatchMode.PINNED,
 					StreamTerminalOutcome.COMPLETED);
 			assertThat(queueResidency.count()).isEqualTo(1L);
-			assertThat(queueResidency.totalTime(TimeUnit.MILLISECONDS)).isLessThan(40.0);
-			assertThat(queueReg.get("tweebyte.ai.e2e").tag("outcome", "success").timer().totalTime(TimeUnit.MILLISECONDS))
-				.isGreaterThanOrEqualTo(55.0);
+			double queueResMs = queueResidency.totalTime(TimeUnit.MILLISECONDS);
+			double queueE2eMs = queueReg.get("tweebyte.ai.e2e")
+				.tag("outcome", "success")
+				.timer()
+				.totalTime(TimeUnit.MILLISECONDS);
+			assertThat(queueE2eMs - queueResMs).isGreaterThanOrEqualTo(60.0);
 
 			// 2) W0: pinned includes held Thread.sleep (~75ms); handoff excludes off-worker timer waits.
 			SimpleMeterRegistry w0PinnedReg = new SimpleMeterRegistry();
@@ -235,30 +248,32 @@ class StreamMeasurementMetricsTests {
 			assertThat(terminalCount(w0PinnedReg, StreamWorkload.W0, StreamDispatchMode.PINNED,
 					StreamTerminalOutcome.COMPLETED))
 				.isEqualTo(1.0);
-			assertThat(residencyTimer(w0PinnedReg, StreamWorkload.W0, StreamDispatchMode.PINNED,
+			double w0PinnedResMs = residencyTimer(w0PinnedReg, StreamWorkload.W0, StreamDispatchMode.PINNED,
 					StreamTerminalOutcome.COMPLETED)
-				.totalTime(TimeUnit.MILLISECONDS))
-				.isGreaterThanOrEqualTo(60.0);
+				.totalTime(TimeUnit.MILLISECONDS);
+			assertThat(w0PinnedResMs).isGreaterThanOrEqualTo(60.0);
 
 			SimpleMeterRegistry w0HandoffReg = new SimpleMeterRegistry();
 			TestAiController w0Handoff = newController(fixedTokensModel(List.of()), w0HandoffReg,
 					mock(UserClient.class), singleWorker, "handoff");
 			TestSseEmitter w0HandoffEmitter = new TestSseEmitter();
 			w0Handoff.enqueueEmitter(w0HandoffEmitter);
+			long w0HandoffStartNanos = System.nanoTime();
 			w0Handoff.mockStream(3, 25L);
 			assertThat(w0HandoffEmitter.awaitDone(5)).isTrue();
+			double w0HandoffWallMs = (System.nanoTime() - w0HandoffStartNanos) / 1_000_000.0;
 			drainBarrier(singleWorker);
 			assertThat(terminalCount(w0HandoffReg, StreamWorkload.W0, StreamDispatchMode.HANDOFF,
 					StreamTerminalOutcome.COMPLETED))
 				.isEqualTo(1.0);
 			assertThat(totalTerminals(w0HandoffReg, StreamWorkload.W0, StreamDispatchMode.HANDOFF)).isEqualTo(1.0);
-			assertThat(residencyTimer(w0HandoffReg, StreamWorkload.W0, StreamDispatchMode.HANDOFF,
+			double w0HandoffResMs = residencyTimer(w0HandoffReg, StreamWorkload.W0, StreamDispatchMode.HANDOFF,
 					StreamTerminalOutcome.COMPLETED)
-				.totalTime(TimeUnit.MILLISECONDS))
-				.isLessThan(35.0);
+				.totalTime(TimeUnit.MILLISECONDS);
+			assertThat(w0HandoffWallMs - w0HandoffResMs).isGreaterThanOrEqualTo(50.0);
 
 			// 3) W1 handoff: includes a 35ms blocking SseEmitter.send() write while excluding
-			// a 70ms off-worker upstream wait between tokens.
+			// an 80ms off-worker upstream wait between tokens.
 			SimpleMeterRegistry w1HandoffReg = new SimpleMeterRegistry();
 			Sinks.Many<String> w1Sink = Sinks.many().unicast().onBackpressureBuffer();
 			TestAiController w1Handoff = newController(fluxModel(w1Sink.asFlux()), w1HandoffReg,
@@ -270,7 +285,7 @@ class StreamMeasurementMetricsTests {
 			w1Sink.tryEmitNext("tok0");
 			assertThat(w1HandoffEmitter.awaitSendCount(1, 5)).isTrue();
 			drainBarrier(singleWorker);
-			sleepMillis(70L);
+			sleepMillis(80L);
 			w1Sink.tryEmitNext("tok1");
 			w1Sink.tryEmitComplete();
 			assertThat(w1HandoffEmitter.awaitDone(5)).isTrue();
@@ -281,16 +296,21 @@ class StreamMeasurementMetricsTests {
 			double w1HandoffResMs = residencyTimer(w1HandoffReg, StreamWorkload.W1, StreamDispatchMode.HANDOFF,
 					StreamTerminalOutcome.COMPLETED)
 				.totalTime(TimeUnit.MILLISECONDS);
-			assertThat(w1HandoffResMs).isGreaterThanOrEqualTo(30.0).isLessThan(70.0);
+			double w1HandoffE2eMs = w1HandoffReg.get("tweebyte.ai.e2e")
+				.tag("outcome", "success")
+				.timer()
+				.totalTime(TimeUnit.MILLISECONDS);
+			assertThat(w1HandoffResMs).isGreaterThanOrEqualTo(30.0);
+			assertThat(w1HandoffE2eMs - w1HandoffResMs).isGreaterThanOrEqualTo(60.0);
 
-			// 4) W2: separate httpClientExecutor spends 65ms resolving user summary.
-			// Pinned stream worker is held in .join() (>=55ms); handoff excludes the HTTP worker (<35ms).
+			// 4) W2: separate httpClientExecutor spends 70ms resolving user summary.
+			// Pinned stream worker is held in .join() (>=55ms); handoff excludes the HTTP worker.
 			UUID userId = UUID.randomUUID();
 			UserDto alice = new UserDto();
 			alice.setUserName("alice");
 			UserClient slowHttpClient = mock(UserClient.class);
 			given(slowHttpClient.getUserSummary(userId)).willAnswer(inv -> CompletableFuture.supplyAsync(() -> {
-				sleepMillis(65L);
+				sleepMillis(70L);
 				return alice;
 			}, httpWorker));
 
@@ -324,10 +344,14 @@ class StreamMeasurementMetricsTests {
 					StreamTerminalOutcome.COMPLETED))
 				.isEqualTo(1.0);
 			assertThat(totalTerminals(w2HandoffReg, StreamWorkload.W2, StreamDispatchMode.HANDOFF)).isEqualTo(1.0);
-			assertThat(residencyTimer(w2HandoffReg, StreamWorkload.W2, StreamDispatchMode.HANDOFF,
+			double w2HandoffResMs = residencyTimer(w2HandoffReg, StreamWorkload.W2, StreamDispatchMode.HANDOFF,
 					StreamTerminalOutcome.COMPLETED)
-				.totalTime(TimeUnit.MILLISECONDS))
-				.isLessThan(35.0);
+				.totalTime(TimeUnit.MILLISECONDS);
+			double w2HandoffE2eMs = w2HandoffReg.get("tweebyte.ai.e2e")
+				.tag("outcome", "success")
+				.timer()
+				.totalTime(TimeUnit.MILLISECONDS);
+			assertThat(w2HandoffE2eMs - w2HandoffResMs).isGreaterThanOrEqualTo(50.0);
 		}
 		finally {
 			singleWorker.shutdownNow();

@@ -7,6 +7,7 @@ package ro.tweebyte.tweetservice.service.ai;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -94,6 +95,14 @@ public final class HandoffSseStreamer {
 		return future;
 	}
 
+	private static Queue<String> createMailbox(int mailboxCapacity) {
+		if (mailboxCapacity <= 0) {
+			throw new IllegalArgumentException(
+					"app.concurrency.stream.mailbox-capacity must be positive, got " + mailboxCapacity);
+		}
+		return new ArrayBlockingQueue<>(mailboxCapacity);
+	}
+
 	/**
 	 * Starts a {@code W0} non-AI scripted SSE stream without sleeping on a platform stream
 	 * worker. Each inter-chunk delay is scheduled as a one-shot wait after the previous
@@ -124,8 +133,15 @@ public final class HandoffSseStreamer {
 	 */
 	public static void streamChat(Supplier<Flux<String>> streamSupplier, SseEmitter emitter, long submitNanos,
 			AiLatencyMetrics aiMetrics, ExecutorService executorService, int mailboxCapacity) {
+		streamChat(streamSupplier, emitter, submitNanos, aiMetrics, executorService, mailboxCapacity,
+				createMailbox(mailboxCapacity));
+	}
+
+	static void streamChat(Supplier<Flux<String>> streamSupplier, SseEmitter emitter, long submitNanos,
+			AiLatencyMetrics aiMetrics, ExecutorService executorService, int mailboxCapacity,
+			Queue<String> tokenQueue) {
 		new ReactiveStreamSession(emitter, submitNanos, aiMetrics, null, null, false, 0, executorService,
-				mailboxCapacity)
+				mailboxCapacity, tokenQueue)
 			.start(streamSupplier);
 	}
 
@@ -148,8 +164,15 @@ public final class HandoffSseStreamer {
 	public static void streamChatWithTool(Supplier<Flux<String>> streamSupplier, UUID userId, int toolCallAfterTokens,
 			SseEmitter emitter, long submitNanos, AiLatencyMetrics aiMetrics, UserClient userClient,
 			ExecutorService executorService, int mailboxCapacity) {
+		streamChatWithTool(streamSupplier, userId, toolCallAfterTokens, emitter, submitNanos, aiMetrics, userClient,
+				executorService, mailboxCapacity, createMailbox(mailboxCapacity));
+	}
+
+	static void streamChatWithTool(Supplier<Flux<String>> streamSupplier, UUID userId, int toolCallAfterTokens,
+			SseEmitter emitter, long submitNanos, AiLatencyMetrics aiMetrics, UserClient userClient,
+			ExecutorService executorService, int mailboxCapacity, Queue<String> tokenQueue) {
 		new ReactiveStreamSession(emitter, submitNanos, aiMetrics, userClient, userId, true, toolCallAfterTokens,
-				executorService, mailboxCapacity)
+				executorService, mailboxCapacity, tokenQueue)
 			.start(streamSupplier);
 	}
 
@@ -385,7 +408,7 @@ public final class HandoffSseStreamer {
 
 		private final int mailboxCapacity;
 
-		private final ArrayBlockingQueue<String> tokenQueue;
+		private final Queue<String> tokenQueue;
 
 		private final StreamExecutionTracker tracker;
 
@@ -415,11 +438,7 @@ public final class HandoffSseStreamer {
 
 		private ReactiveStreamSession(SseEmitter emitter, long submitNanos, AiLatencyMetrics aiMetrics,
 				UserClient userClient, UUID userId, boolean toolEnabled, int toolCallAfterTokens,
-				ExecutorService executorService, int mailboxCapacity) {
-			if (mailboxCapacity <= 0) {
-				throw new IllegalArgumentException(
-						"app.concurrency.stream.mailbox-capacity must be positive, got " + mailboxCapacity);
-			}
+				ExecutorService executorService, int mailboxCapacity, Queue<String> tokenQueue) {
 			this.emitter = emitter;
 			this.submitNanos = submitNanos;
 			this.aiMetrics = aiMetrics;
@@ -429,7 +448,7 @@ public final class HandoffSseStreamer {
 			this.toolCallAfterTokens = toolCallAfterTokens;
 			this.executorService = executorService;
 			this.mailboxCapacity = mailboxCapacity;
-			this.tokenQueue = new ArrayBlockingQueue<>(mailboxCapacity);
+			this.tokenQueue = tokenQueue;
 			this.tracker = aiMetrics.newStreamTracker(toolEnabled ? StreamWorkload.W2 : StreamWorkload.W1,
 					StreamDispatchMode.HANDOFF);
 		}
@@ -498,17 +517,27 @@ public final class HandoffSseStreamer {
 				return processToolBoundary();
 			}
 
+			// Read upstream terminal signals BEFORE polling tokenQueue so an upstream
+			// onNext(lastToken) + onComplete()/onError() racing after an empty poll can
+			// never observe completion/error first and discard lastToken.
+			boolean completed = this.upstreamCompleted;
+			Throwable err = this.upstreamError.get();
 			String token = this.tokenQueue.poll();
 			if (token != null) {
 				return emitToken(token);
 			}
 
-			return processUpstreamTerminal();
+			return processUpstreamTerminal(completed, err);
 		}
 
 		private DrainStep processToolBoundary() {
+			// Read upstream terminal signals BEFORE peeking tokenQueue so an upstream
+			// onNext(t_k) + onComplete()/onError() racing after an empty peek can never
+			// skip the W2 tool call and discard t_k.
+			boolean completed = this.upstreamCompleted;
+			Throwable err = this.upstreamError.get();
 			if (this.tokenQueue.peek() == null) {
-				return processUpstreamTerminal();
+				return processUpstreamTerminal(completed, err);
 			}
 			if (!this.toolStarted) {
 				this.toolStarted = true;
@@ -605,13 +634,12 @@ public final class HandoffSseStreamer {
 			return DrainStep.PROGRESSED;
 		}
 
-		private DrainStep processUpstreamTerminal() {
-			Throwable err = this.upstreamError.get();
+		private DrainStep processUpstreamTerminal(boolean completed, Throwable err) {
 			if (err != null) {
 				finish(AiLatencyMetrics.OUTCOME_ERROR, StreamTerminalOutcome.FAILED, false, err);
 				return DrainStep.TERMINATED;
 			}
-			if (this.upstreamCompleted) {
+			if (completed) {
 				finish(AiLatencyMetrics.OUTCOME_SUCCESS, StreamTerminalOutcome.COMPLETED, true, null);
 				return DrainStep.TERMINATED;
 			}
