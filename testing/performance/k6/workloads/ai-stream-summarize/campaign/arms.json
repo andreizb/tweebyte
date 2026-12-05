@@ -39,6 +39,6 @@
   "_backend_contract": {
     "reviewed_revision": "b18b57c01ac887521baac235d8be1f3aca1c076f",
     "branch": "experiment/mvc-async-comparator",
-    "note": "Read-only review. The campaign branch is based on the agreed base 5658fcf and does not merge or cherry-pick that code."
+    "note": "The campaign branch is stacked on this revision (PR #70) and changes no backend file."
   }
 }

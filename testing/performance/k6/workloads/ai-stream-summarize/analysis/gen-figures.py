@@ -76,6 +76,10 @@ def arm_of(r):
     return r.get("stack", "")
 
 
+# H1 is a p99 degradation of MORE THAN 500 % relative to reactive: async_p99 > reactive_p99 x (1 + 5.00), a
+# ratio above 6. (A 5x ratio is a +400 % degradation, so the line must not be labelled 5x.)
+H1_P99_RATIO = 6.0
+
 # Series colours per arm; the legacy "async"/"reactive" names map onto the same arms.
 ARM_COLORS = {"async-pinned": "#c0392b", "async-handoff": "#e67e22", "reactive": "#2471a3"}
 ARM_ALIASES = {"async": "async-pinned"}
@@ -148,7 +152,7 @@ def plot_p99_ratio(group, rows, out_dir):
     if hx:
         ax.plot(hx, [h[x] / r_[x] for x in hx], "-s", color="#e67e22", ms=4, label="async-handoff p99 / reactive p99")
     ax.axhline(1.0, color="gray", ls="--", lw=1, label="parity (1×)")
-    ax.axhline(6.0, color="#c0392b", ls=":", lw=1, label="H1 threshold (>5×, i.e. >500%)")
+    ax.axhline(H1_P99_RATIO, color="#c0392b", ls=":", lw=1, label="H1 threshold (p99 +500 %, ratio 6×)")
     ax.set_yscale("log")
     ax.set_xlabel("Target RPS")
     ax.set_ylabel("p99 ratio (async / reactive)")

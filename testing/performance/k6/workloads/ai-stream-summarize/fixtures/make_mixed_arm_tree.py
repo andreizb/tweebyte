@@ -4,18 +4,41 @@
 Layout mirrors the campaign: <root>/runs/<run_id>/attempt-<n>/results_ai_stream_summarize_<ts>_<rand>/<c>_<i>{.txt,_outcomes.jsonl,_prom.csv,_validation.txt}
 with provenance.json per attempt. One extra FAILED attempt is created that every consumer must skip.
 
+async-pinned and reactive runs also get <c>_<i>_resources.csv (the run_bench.sh sampler format) with a known
+CPU/heap value inside the main window, a NaN sample inside it, and outliers (99 % CPU, 9999 MB heap) just
+before and after it. Windowed aggregation must therefore return exactly RESOURCES[arm](rps). async-handoff runs
+have no resources file, so their CPU/heap cells must stay EMPTY (missing), never 0.
+
   python3 fixtures/make_mixed_arm_tree.py <root>
 """
 import json
 import os
 import shutil
 import sys
+from datetime import datetime, timezone
 
 T0 = 1_800_000_000_000
 RATES = (50, 100, 150, 200)
 # (rps) -> residency of a completed stream (s) and mean occupied workers, per arm
 PINNED = {50: (2.0, 100), 100: (2.0, 200), 150: (2.1, 300), 200: (3.5, 390)}
 HANDOFF = {50: (0.2, 12), 100: (0.2, 25), 150: (0.2, 38), 200: (0.2, 50)}
+# arm -> rps -> (CPU %, heap used MB) sampled inside the main window
+RESOURCES = {"async-pinned": lambda rps: (10 + rps / 10, 300 + rps), "reactive": lambda rps: (4 + rps / 50, 120 + rps / 10)}
+MAIN_MS = 100000
+
+
+def write_resources(path, rps, rep, cpu, heap):
+    rows = ["ts_iso,concurrency,run,cpu_usage_pct,heap_used_bytes,heap_used_mb,heap_committed_bytes,heap_committed_mb"]
+    for k in range(-10, 111, 5):                     # seconds relative to the main-window start
+        ts = datetime.fromtimestamp(T0 / 1000 + k, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        inside = 0 <= k * 1000 <= MAIN_MS
+        if inside and k == 50:
+            c, h = "NaN", "NaN"                     # a failed scrape: skipped, never read as 0
+        else:
+            c, h = (cpu, heap) if inside else (99.0, 9999.0)
+        hb = "NaN" if h == "NaN" else str(int(float(h) * 1024 * 1024))
+        rows.append(f"{ts},{rps},{rep},{c},{hb},{h},{hb},{h}")
+    open(path, "w").write("\n".join(rows) + "\n")
 
 
 def build(root):
@@ -58,6 +81,9 @@ def build(root):
                 v = ["", "", "", "", "", "", min(50, k), k, "", "", "", "", k]
             rows.append(",".join([str(off // 1000)] + [str(x) for x in v] + [str(T0 + off)]))
         open(f"{r}/{rps}_{rep}_prom.csv", "w").write(",".join(hdr) + "\n" + "\n".join(rows) + "\n")
+        label = "reactive" if stack == "reactive" else "async-" + arm
+        if status == "ok" and label in RESOURCES:
+            write_resources(f"{r}/{rps}_{rep}_resources.csv", rps, rep, *RESOURCES[label](rps))
 
     for rps in RATES:
         make("async", "pinned", rps, 60, *PINNED[rps])

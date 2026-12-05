@@ -1265,7 +1265,11 @@ main() {
         SAMP_PID=""
       fi
 
-      wait "$K6_PID" || true
+      # Keep k6's own exit status: a crashed, killed or aborted load generator is an infrastructure
+      # failure, not a measurement, even when it left complete-looking artifacts behind. The AI script
+      # defines no thresholds, so HTTP errors under load never make k6 exit non-zero.
+      local k6_rc=0
+      wait "$K6_PID" || k6_rc=$?
       sleep 1
 
       if [[ -n "$SAMP_PID" ]]; then
@@ -1277,6 +1281,10 @@ main() {
 
       # post-run scan for transport-error signatures inside the run text.
       scan_for_connection_errors "$RUN_TXT" "$VAL_TXT"
+      echo "k6_exit_code=${k6_rc}" >> "$VAL_TXT"
+      if (( k6_rc != 0 )); then
+        echo "  WARN: k6 exited ${k6_rc} for ${RUN_TXT}; this run is not a valid measurement."
+      fi
 
       # Raw outcome log: lossless gzip after the run (the ingester reads .jsonl or .jsonl.gz).
       # Bench-owned file only; never touches another directory.

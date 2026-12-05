@@ -14,6 +14,7 @@
 CAMPAIGN_PLAN_PY="${SCRIPT_DIR}/campaign/plan.py"
 CURRENT_RUN_ID=""
 CURRENT_ATTEMPT=""
+CAMPAIGN_INFRA_FAILURE=""
 
 campaign_usage() {
   cat <<'EOF'
@@ -44,9 +45,12 @@ campaign_plan() { python3 "$CAMPAIGN_PLAN_PY" "$@"; }
 
 campaign_attempt_status() {
   # <attempt_dir> <run_bench_exit> -> ok | quarantined | failed
-  local dir="$1" rc="$2" val cs
+  local dir="$1" rc="$2" val cs k6rc
   val="$(ls "$dir"/results_*/*_validation.txt 2>/dev/null | head -1)"
   [[ "$rc" == "0" && -n "$val" ]] || { echo failed; return; }
+  # a non-zero k6 exit is never a measurement, whatever artifacts it left behind
+  k6rc="$(sed -n 's/^k6_exit_code=//p' "$val" | head -1)"
+  [[ -z "$k6rc" || "$k6rc" == "0" ]] || { echo failed; return; }
   cs="$(sed -n 's/^cell_status=//p' "$val" | head -1)"
   if [[ "$cs" != "OK" ]]; then
     case "$cs" in TRANSPORT_LIMITED|CONTAMINATED) echo quarantined ;; *) echo failed ;; esac
@@ -58,8 +62,31 @@ campaign_attempt_status() {
   echo ok
 }
 
+campaign_attempt_infra_failure() {
+  # <attempt_dir> <run_bench_exit> -> the reason when the attempt shows an INFRASTRUCTURE failure, empty
+  # when the run was measured. The campaign stops on any reason so no further run starts against a broken
+  # load generator, driver or SUT. Saturation is measured, not infrastructure: HTTP 4xx/5xx, truncated
+  # 200s (incomplete) and transport limits under load (TRANSPORT_LIMITED) return empty.
+  local dir="$1" rc="$2" val cs k6rc
+  if [[ "$rc" != "0" ]]; then echo "run_bench.sh exited ${rc}"; return; fi
+  val="$(ls "$dir"/results_*/*_validation.txt 2>/dev/null | head -1)"
+  if [[ -z "$val" ]]; then echo "no validation record: the driver did not finish the run"; return; fi
+  k6rc="$(sed -n 's/^k6_exit_code=//p' "$val" | head -1)"
+  if [[ -n "$k6rc" && "$k6rc" != "0" ]]; then echo "k6 exited ${k6rc}"; return; fi
+  cs="$(sed -n 's/^cell_status=//p' "$val" | head -1)"
+  case "$cs" in
+    READINESS_FAIL) echo "the SUT failed the readiness gate before the run (cell_status=READINESS_FAIL)"; return ;;
+    CONTAMINATED) echo "connections were refused during the run, the SUT stopped listening (cell_status=CONTAMINATED)"; return ;;
+    "") echo "the validation record has no cell_status"; return ;;
+    OK)
+      if ! ls "$dir"/results_*/*_outcomes.jsonl* >/dev/null 2>&1; then echo "the raw outcome log is missing"; return; fi
+      if ! grep -q '"schema": 2' "$dir"/results_*/*.txt 2>/dev/null; then echo "the k6 summary (schema 2) is missing"; return; fi
+      ;;
+  esac
+}
+
 campaign_execute_run() {
-  local run_id="$1" adir attempt rc status
+  local run_id="$1" adir attempt rc status infra
   local -a argv=()
   adir="$(campaign_plan begin --campaign-dir "$CDIR" --run-id "$run_id")" || die "cannot open attempt for ${run_id}"
   attempt="${adir##*attempt-}"
@@ -73,9 +100,14 @@ campaign_execute_run() {
   rc=$?
   set -e
   status="$(campaign_attempt_status "$adir" "$rc")"
-  campaign_plan end --campaign-dir "$CDIR" --run-id "$run_id" --attempt "$attempt" --status "$status" --exit-code "$rc" || true
-  log "RUN ${run_id} attempt=${attempt} status=${status} exit=${rc}"
+  infra="$(campaign_attempt_infra_failure "$adir" "$rc")"
+  campaign_plan end --campaign-dir "$CDIR" --run-id "$run_id" --attempt "$attempt" --status "$status" --exit-code "$rc" \
+    --note "${infra:+infrastructure failure: ${infra}}" || true
+  log "RUN ${run_id} attempt=${attempt} status=${status} exit=${rc}${infra:+ infrastructure failure: ${infra}}"
   CURRENT_RUN_ID=""; CURRENT_ATTEMPT=""
+  if [[ -n "$infra" ]]; then
+    CAMPAIGN_INFRA_FAILURE="${run_id} attempt ${attempt}: ${infra}; evidence kept in ${adir}"
+  fi
 }
 
 campaign_boot_group() {
@@ -111,6 +143,11 @@ campaign_boot_group() {
   local id
   for id in "${ids[@]}"; do
     campaign_execute_run "$id"
+    if [[ -n "$CAMPAIGN_INFRA_FAILURE" ]]; then
+      # Stop before the next run. The EXIT trap stops this stack and the managed infra; nothing is deleted.
+      campaign_plan status --campaign-dir "$CDIR" > "$CDIR/status.txt" 2>&1 || true
+      die "campaign stopped on infrastructure failure: ${CAMPAIGN_INFRA_FAILURE}. Fix the cause and re-run the same command to resume (runs recorded ok are kept and skipped)."
+    fi
   done
   stop_stack "$BOOT_STACK"
   EXTRA_TWEET_JVM_ARGS=""
@@ -132,10 +169,19 @@ campaign_analyze() {
 }
 
 campaign_on_exit() {
-  local status=$?
+  # <exit status>. Closes a run that was still open, then hands the SAME status to run.sh's on_exit,
+  # which stops the managed stack only for a non-zero status. ( exit N ) || on_exit sets $? for on_exit
+  # without tripping errexit inside the trap.
+  local status="${1:-0}"
   if [[ -n "$CURRENT_RUN_ID" && -n "$CURRENT_ATTEMPT" ]]; then
     campaign_plan end --campaign-dir "$CDIR" --run-id "$CURRENT_RUN_ID" --attempt "$CURRENT_ATTEMPT" \
       --status interrupted --exit-code "$status" --note "campaign runner exited" || true
+  fi
+  if [[ "$status" != "0" ]]; then
+    ( exit "$status" ) || on_exit
+  else
+    true
+    on_exit
   fi
 }
 
@@ -180,7 +226,7 @@ campaign_main() {
   # shellcheck source=/dev/null
   source "$REPO/testing/performance/lib/cleanup.sh"
   cleanup_sweep_init
-  trap 'campaign_on_exit; on_exit' EXIT
+  trap 'campaign_on_exit "$?"' EXIT
   cd "$REPO"
   if [[ -d "/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/21.0.7-tem" ]]; then
     export JAVA_HOME=/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/21.0.7-tem

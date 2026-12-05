@@ -21,6 +21,26 @@ grep -q "skipped 1 run" "$T/ingest.log" && ok "ingest skips the failed attempt (
 java -jar "$JAR" report --runs-csv "$T/runs.csv" --out "$T/cells.csv" --bootstrap-samples 50 > "$T/report.log" 2>&1
 arms="$(python3 -c "import csv;print(' '.join(sorted({r['arm'] for r in csv.DictReader(open('$T/cells.csv'))})))")"
 [[ "$arms" == "async-handoff async-pinned reactive" ]] && ok "cells.csv carries three separate arms" || bad "arms: $arms"
+PYTHONPATH="$W/fixtures" python3 - "$T/cells.csv" <<'EOF' && ok "CPU/heap per cell = main-window samples only (outliers outside main and a NaN sample excluded)" || bad "CPU/heap windowing"
+import csv, sys
+from make_mixed_arm_tree import RESOURCES
+bad = []
+for r in csv.DictReader(open(sys.argv[1])):
+    rps = int(r["target_rps"])
+    if r["arm"] in RESOURCES:
+        cpu, heap = RESOURCES[r["arm"]](rps)
+        got = (float(r["cpu_avg"]), float(r["cpu_max"]), float(r["heap_used_max_mb"]), r["resource_samples"], r["resource_window"])
+        if got != (round(cpu, 3), round(cpu, 3), round(heap, 3), "20", "main"):
+            bad.append((r["arm"], rps, got, (cpu, heap)))
+if bad:
+    print(bad)
+sys.exit(1 if bad else 0)
+EOF
+python3 - "$T/cells.csv" <<'EOF' && ok "arm without resource samples keeps CPU/heap EMPTY (missing), not 0" || bad "handoff CPU/heap should be empty"
+import csv, sys
+rows = [r for r in csv.DictReader(open(sys.argv[1])) if r["arm"] == "async-handoff"]
+sys.exit(0 if rows and all(r["cpu_avg"] == "" and r["heap_used_max_mb"] == "" and r["resource_samples"] == "0" for r in rows) else 1)
+EOF
 grep -q "Paired tests (async-handoff vs async-pinned" "$T/report.log" && ok "report compares handoff vs pinned" || bad "no handoff-vs-pinned comparison"
 
 java -jar "$JAR" plot --stats-csv "$T/cells.csv" --out-dir "$T/java-fig" --width 800 --height 450 --dpi 72 > "$T/plot.log" 2>&1
@@ -32,7 +52,7 @@ ls "$T/java-fig"/pool_size_scaling_*handoff*.png >/dev/null 2>&1 && ok "pool-siz
 
 if python3 -c "import matplotlib" 2>/dev/null; then
   python3 "$ANA/gen-figures.py" --cells-csv "$T/cells.csv" --out-dir "$T/py-fig" > "$T/genfig.log" 2>&1
-  for f in latency_percentiles p99_ratio delivered_rps errors_drops server_evidence; do
+  for f in latency_percentiles p99_ratio delivered_rps errors_drops cpu_heap server_evidence; do
     ls "$T/py-fig/${f}_"*.png >/dev/null 2>&1 && ok "trend figure $f regenerated" || bad "trend figure $f missing ($(tail -2 "$T/genfig.log"))"
   done
   python3 "$ANA/gen-attribution-figures.py" --results-root "$T/tree" --out-dir "$T/attr-fig" --summary-out "$T/attr.csv" --rps 200 > "$T/attr.log" 2>&1

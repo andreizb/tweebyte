@@ -17,6 +17,10 @@ Behaviour is selected by the {userId} path segment, so script.js needs no test h
 
 Wire format mirrors the backend: bare `data:<token>` events, no event names and no
 terminal sentinel; W2 injects `data:[tool:benchmark_user]` after --tool-after tokens.
+
+--control-file FILE is re-read on every request. When it contains `saturate`, the fixture imitates an
+overloaded async stack for every user: of each 5 requests, one is rejected with HTTP 503 (AbortPolicy at
+admission) and one is a truncated 200 (a write rejected after the 200); the rest are served normally.
 """
 from __future__ import annotations
 
@@ -44,6 +48,7 @@ ROUTE = re.compile(
 
 class Config:
     prom_file = None   # optional Prometheus text served at /actuator/prometheus (mocked scrape)
+    control_file = None  # optional; "saturate" => 503s and truncated 200s (see module docstring)
     tokens = 150
     tool_after = 75
     cut = 40
@@ -59,9 +64,20 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     log_lock = threading.Lock()
     served: list[dict] = []
+    saturation_seq = 0
 
     def log_message(self, fmt, *args):  # quiet
         pass
+
+    @staticmethod
+    def _saturated() -> bool:
+        if not Config.control_file:
+            return False
+        try:
+            with open(Config.control_file) as fh:
+                return fh.read().strip() == "saturate"
+        except OSError:
+            return False
 
     def _record(self, mode: str, endpoint: str) -> None:
         with Handler.log_lock:
@@ -108,6 +124,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         mode = MODES.get(m.group("user"), "valid")
         ep = m.group("ep")
+        if self._saturated():
+            with Handler.log_lock:
+                Handler.saturation_seq += 1
+                slot = Handler.saturation_seq % 5
+            if slot == 0:
+                self._record("rejected-503", ep)
+                body = b"stream executor rejected the request"
+                self.send_response(503)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if slot == 1:
+                mode = "truncated"
         self._record(mode, ep)
         if ep == "buffered":
             words = " ".join(f"tok{i}" for i in range(Config.tokens)) + " "
@@ -169,8 +200,10 @@ def main() -> int:
     ap.add_argument("--cut", type=int, default=40, help="events sent before a broken stream breaks")
     ap.add_argument("--itl-ms", type=float, default=0.0)
     ap.add_argument("--prom-file", default=None, help="serve this file at /actuator/prometheus (mocked scrape)")
+    ap.add_argument("--control-file", default=None, help="re-read per request; 'saturate' imitates an overloaded stack")
     args = ap.parse_args()
     Config.prom_file = args.prom_file
+    Config.control_file = args.control_file
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind a non-loopback address", file=sys.stderr)
         return 2

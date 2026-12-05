@@ -281,6 +281,18 @@ class ResumeAndLedger(unittest.TestCase):
         self.assertEqual(set(prov["phase_secs"]), {"ramp", "warmup", "quiet_gap_graceful_stop", "main", "drain_max"})
         self.assertIn("--ai-run-id " + self.rid, prov["command"])
 
+    def test_replanning_after_a_recorded_run_resumes_instead_of_conflicting(self):
+        # campaign_main re-plans from build_runs() on every invocation, while begin/end hash the plan.jsonl rows
+        # (which also carry config_hash/code_fp/command). Both must hash the same or no resume is possible.
+        self.cli("begin", "--campaign-dir", str(self.cdir), "--run-id", self.rid)
+        self.end("ok", 1)
+        r = self.cli("plan", "--campaign-dir", str(self.cdir), "--no-probe-network")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("resume state: done=1, retry=0, exhausted=0, missing=%d, conflict=0" % (len(self.runs) - 1), r.stdout)
+        planned = {x["run_id"]: x for x in P.load_plan(self.cdir)}
+        for x in self.runs[:20]:
+            self.assertEqual(P.config_hash(self.ctx, x), P.config_hash(self.ctx, planned[x["run_id"]]))
+
     def test_boot_output_carries_handoff_flag_only_for_handoff(self):
         key = next(r["boot_key"] for r in self.runs if r["arm"] == "async-handoff")
         out = self.cli("boot", "--campaign-dir", str(self.cdir), "--boot-key", key).stdout
@@ -291,6 +303,83 @@ class ResumeAndLedger(unittest.TestCase):
         out2 = self.cli("boot", "--campaign-dir", str(self.cdir), "--boot-key", key2).stdout
         self.assertIn("BOOT_JVM_ARGS=''", out2)
         self.assertIn("BOOT_EXPECTED_DISPATCH=pinned", out2)
+
+
+class LiveEndpointFingerprint(unittest.TestCase):
+    """LIVE_LLM_MODEL and LIVE_LLM_BASE_URL are part of the resume fingerprint of live runs only."""
+    A = {"LIVE_LLM_MODEL": "/models/qwen3.5-4b-mlx-4bit", "LIVE_LLM_BASE_URL": "http://localhost:8081"}
+    CHANGES = (("LIVE_LLM_MODEL", "/models/other-model"), ("LIVE_LLM_BASE_URL", "http://127.0.0.1:8082"))
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cdir = Path(self.tmp.name)
+        c = ctx(**self.A)
+        self.runs = P.build_runs(c)
+        P.write_plan(self.cdir, c, self.runs, P.estimate(P.jload("campaign.json"), self.runs, env={}), "testhead+clean")
+        self.mock = next(r for r in self.runs if r["backend"] == "mock")
+        self.live = next(r for r in self.runs if r["backend"] == "live")
+        for r in (self.mock, self.live):                  # both recorded ok under endpoint A
+            self.plan_cli(self.A, "begin", "--campaign-dir", str(self.cdir), "--run-id", r["run_id"])
+            self.plan_cli(self.A, "end", "--campaign-dir", str(self.cdir), "--run-id", r["run_id"], "--attempt", "1",
+                          "--status", "ok")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def plan_cli(self, live, *a, expect=0):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("LIVE_LLM_")}
+        env.update(BASE_ENV)
+        env.update(live)
+        r = subprocess.run([sys.executable, str(HERE / "plan.py"), *a], capture_output=True, text=True, env=env)
+        if expect is not None:
+            self.assertEqual(r.returncode, expect, r.stderr)
+        return r
+
+    def state(self, live):
+        return P.classify(ctx(**live), self.runs, P.read_ledger(self.cdir), "testhead+clean")
+
+    def test_unchanged_endpoint_reuses_mock_and_live_runs(self):
+        st = self.state(self.A)
+        self.assertIn(self.mock["run_id"], st["done"])
+        self.assertIn(self.live["run_id"], st["done"])
+        self.assertEqual(st["conflict"], [])
+        pending = self.plan_cli(self.A, "pending", "--campaign-dir", str(self.cdir)).stdout
+        self.assertNotIn(self.live["run_id"], pending)
+        self.assertNotIn(self.mock["run_id"], pending)
+
+    def test_changed_model_or_url_rejects_prior_live_runs_and_keeps_mock_runs(self):
+        for key, value in self.CHANGES:
+            with self.subTest(changed=key):
+                changed = dict(self.A, **{key: value})
+                st = self.state(changed)
+                self.assertIn(self.mock["run_id"], st["done"])           # mock evidence stays valid
+                self.assertNotIn(self.live["run_id"], st["done"])        # live evidence is not reused
+                self.assertEqual([c[0] for c in st["conflict"]], [self.live["run_id"]])
+                # the runner refuses: it neither counts the old live run as done nor re-runs it into the same cells
+                r = self.plan_cli(changed, "pending", "--campaign-dir", str(self.cdir), expect=3)
+                self.assertEqual(r.stdout, "")
+                self.assertIn(self.live["run_id"], r.stderr)
+                self.assertNotIn(self.mock["run_id"], r.stderr)
+                self.assertIn("Recorded mock runs are unaffected", r.stderr)
+                self.assertEqual(self.plan_cli(changed, "plan", "--campaign-dir", str(self.cdir), "--no-probe-network",
+                                               expect=None).returncode, 3)
+                # restoring the recorded endpoint resumes with both runs reused
+                self.assertEqual(self.state(self.A)["conflict"], [])
+
+    def test_fingerprint_moves_for_live_runs_only(self):
+        base = {r["run_id"]: P.config_hash(ctx(**self.A), r) for r in self.runs}
+        for live in [dict(self.A, **{k: v}) for k, v in self.CHANGES] + [{}]:
+            other = {r["run_id"]: P.config_hash(ctx(**live), r) for r in self.runs}
+            for r in self.runs:
+                if r["backend"] == "live":
+                    self.assertNotEqual(base[r["run_id"]], other[r["run_id"]], (live, r["run_id"]))
+                else:
+                    self.assertEqual(base[r["run_id"]], other[r["run_id"]], (live, r["run_id"]))
+
+    def test_provenance_records_the_live_endpoint(self):
+        prov = json.loads((self.cdir / "runs" / self.live["run_id"] / "attempt-1" / "provenance.json").read_text())
+        self.assertEqual(prov["live"]["model"], self.A["LIVE_LLM_MODEL"])
+        self.assertEqual(prov["live"]["base_url"], self.A["LIVE_LLM_BASE_URL"])
 
 
 if __name__ == "__main__":

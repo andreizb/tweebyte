@@ -39,6 +39,8 @@ WORKLOAD_DIR = HERE.parent
 REPO = WORKLOAD_DIR.parents[4]
 PINNED_K6 = "1.7.1"
 ARM_ORDER = ["async-pinned", "async-handoff", "reactive"]
+# plan.jsonl columns computed from a run row (never part of its configuration hash)
+DERIVED_PLAN_FIELDS = ("order", "config_hash", "code_fp", "command")
 GROUP_ORDER = ["primary", "probe-output", "probe-buffered", "pool-sweep", "probe-live"]
 
 
@@ -78,6 +80,9 @@ class Ctx:
         self.readiness_grace = e.get("AI_READINESS_GRACE", "5")
         self.prom_poll_secs = e.get("AI_PROM_POLL_SECS", "1")
         self.live_max_tokens = int(e.get("LIVE_LLM_MAX_TOKENS", "0") or 0)
+        # The live model endpoint. Part of the resume fingerprint of LIVE runs only (config_hash).
+        self.live_llm_model = e.get("LIVE_LLM_MODEL", "")
+        self.live_llm_base_url = e.get("LIVE_LLM_BASE_URL", "")
         self.max_attempts = int(e.get("AI_MAX_ATTEMPTS", "2"))
         self.pool_sweep_file = Path(e["AI_POOL_SWEEP_FILE"]) if e.get("AI_POOL_SWEEP_FILE") else HERE / "pool-sweep.json"
 
@@ -238,11 +243,19 @@ def run_argv(ctx: Ctx, r: dict, results_root: str, run_bench: str | None = None)
 
 
 def config_hash(ctx: Ctx, r: dict) -> str:
-    """Effective configuration: every field that changes what is measured, plus the pins."""
+    """Effective configuration: every field that changes what is measured, plus the pins.
+
+    Live runs also carry the model endpoint (LIVE_LLM_MODEL, LIVE_LLM_BASE_URL): a different model or server
+    makes the recorded live runs a conflict instead of reusable evidence. Mock runs never read those variables,
+    so their fingerprint is unchanged by them and recorded mock runs stay valid."""
     cfg = jload("campaign.json")
-    eff = {k: v for k, v in r.items() if k not in ("order",)}
+    # Rows read back from plan.jsonl also carry fields DERIVED from the row; hashing them would make a
+    # planned row and its recorded run differ, and every resume would report a false conflict.
+    eff = {k: v for k, v in r.items() if k not in DERIVED_PLAN_FIELDS}
     eff["_pins"] = {"calibration_sha256": cfg["calibration_sha256"], "k6": PINNED_K6, "mode": ctx.k6_mode,
                     "base_url": ctx.base_url, "image": ctx.k6_image if ctx.k6_mode == "docker" else ""}
+    if r.get("backend") == "live":
+        eff["_live_endpoint"] = {"model": ctx.live_llm_model, "base_url": ctx.live_llm_base_url}
     return sha256_text(json.dumps(eff, sort_keys=True))[:16]
 
 
@@ -490,7 +503,7 @@ def cmd_plan(a, ctx):
     fp = code_fingerprint()
     st = classify(ctx, runs, read_ledger(cdir), fp)
     if st["conflict"]:
-        cmd_conflict(st, ctx)
+        cmd_conflict(st, ctx, runs)
         return 3
     est = estimate(cfg, [r for r in runs if r["run_id"] not in set(st["done"])]) if a.remaining else estimate(cfg, runs)
     write_plan(cdir, ctx, runs, estimate(cfg, runs), fp, st)
@@ -511,12 +524,17 @@ def cmd_plan(a, ctx):
     return 0
 
 
-def cmd_conflict(st, ctx):
+def cmd_conflict(st, ctx, runs=None):
     print("ERROR: campaign state conflicts with the current code/configuration.", file=sys.stderr)
     for rid, ofp, och, nfp, nch in st["conflict"][:5]:
         print(f"  {rid}: recorded code={ofp} config={och}; now code={nfp} config={nch}", file=sys.stderr)
     print(f"  {len(st['conflict'])} run(s) recorded under different code/config. Prior evidence is never overwritten and "
           "never mixed: start a fresh campaign with a new AI_CAMPAIGN_ID.", file=sys.stderr)
+    live = {r["run_id"] for r in runs or [] if r.get("backend") == "live"}
+    if live and all(c[0] in live and c[1] == c[3] for c in st["conflict"]):
+        print("  Only live runs conflict and the code is unchanged: the live endpoint (LIVE_LLM_MODEL / LIVE_LLM_BASE_URL) "
+              "or another live setting differs from the recorded live runs (see provenance.json \"live\"). Recorded mock "
+              "runs are unaffected. Restore the recorded live settings to resume this campaign.", file=sys.stderr)
 
 
 def cmd_pending(a, ctx):
@@ -525,7 +543,7 @@ def cmd_pending(a, ctx):
     fp = code_fingerprint()
     st = classify(ctx, runs, read_ledger(cdir), fp)
     if st["conflict"]:
-        cmd_conflict(st, ctx)
+        cmd_conflict(st, ctx, runs)
         return 3
     todo = set(st["missing"]) | set(st["retry"])
     for r in runs:

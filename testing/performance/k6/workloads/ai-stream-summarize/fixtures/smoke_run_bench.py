@@ -144,7 +144,9 @@ def main() -> int:
     t0 = next(x["t0"] for x in map(json.loads, (l for l in gzip.open(gz, "rt") if l.startswith('{"k":"w"') and '"sc":"m"' in l)))
     first_ts = time.mktime(time.strptime(res[0]["ts_iso"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
     check("resource sampler starts at the MAIN window (not during warmup)", first_ts * 1000 >= t0 - 2500, (first_ts * 1000 - t0))
-    check("validation sidecar written", "cell_status=" in (rd / "3_4_validation.txt").read_text())
+    val = (rd / "3_4_validation.txt").read_text()
+    check("validation sidecar written", "cell_status=" in val)
+    check("validation sidecar records k6's own exit status", "\nk6_exit_code=0\n" in "\n" + val, val)
     meta = (rd / "run_metadata.env").read_text()
     check("run metadata records k6 version, run id, first_run", "k6_version=" in meta and "ai_run_id=smoke.W2.rep4" in meta and "first_run=4" in meta, meta)
     print(f"---- {len(failures)} failure(s)")
