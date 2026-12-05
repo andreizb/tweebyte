@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -131,8 +132,8 @@ public class AiController {
 			double ttftMs = (firstTokenNanos.get() != NANO_SENTINEL)
 					? (firstTokenNanos.get() - submitNanos) / 1_000_000.0 : -1;
 			return ResponseEntity.ok()
-				.header("X-Tweebyte-TTFT-Ms", String.format("%.3f", ttftMs))
-				.header("X-Tweebyte-E2E-Ms", String.format("%.3f", (end - submitNanos) / 1_000_000.0))
+				.header("X-Tweebyte-TTFT-Ms", String.format(Locale.ROOT, "%.3f", ttftMs))
+				.header("X-Tweebyte-E2E-Ms", String.format(Locale.ROOT, "%.3f", (end - submitNanos) / 1_000_000.0))
 				.body(Map.of("response", collected.toString()));
 		}, this.executorService);
 	}
