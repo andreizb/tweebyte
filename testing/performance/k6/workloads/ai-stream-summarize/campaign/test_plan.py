@@ -686,9 +686,10 @@ class Completeness(unittest.TestCase):
         self.record(self.victim, 2, "quarantined")
         s = self.cli("status")
         self.assertEqual(s.returncode, 4, s.stdout + s.stderr)
-        self.assertIn("INCOMPLETE: 25/26 planned runs recorded ok (exhausted=1)", s.stdout)
+        n = len(self.runs)
+        self.assertIn(f"INCOMPLETE: {n - 1}/{n} planned runs recorded ok (exhausted=1)", s.stdout)
         self.assertIn("exhausted runs are NOT retried automatically", s.stdout)
-        self.assertIn("cells: 25/26 complete", s.stdout)
+        self.assertIn(f"cells: {n - 1}/{n} complete", s.stdout)
         bad = [c for c in self.cells() if c["complete"] != "yes"]
         self.assertEqual([(c["required_n"], c["ok_n"], c["exhausted_n"], c["complete"]) for c in bad], [("1", "0", "1", "NO")])
         self.assertEqual(self.cli("pending").stdout, "")                    # exhausted: not retried by default
@@ -696,17 +697,18 @@ class Completeness(unittest.TestCase):
         self.assertEqual([l.split("\t")[1] for l in more], [self.victim])
         s3 = self.cli("status", AI_MAX_ATTEMPTS="3")
         self.assertEqual(s3.returncode, 4)
-        self.assertIn("INCOMPLETE: 25/26 planned runs recorded ok (retry=1)", s3.stdout)
+        self.assertIn(f"INCOMPLETE: {n - 1}/{n} planned runs recorded ok (retry=1)", s3.stdout)
         self.record(self.victim, 3, "ok")
         s4 = self.cli("status")
         self.assertEqual(s4.returncode, 0, s4.stdout)
-        self.assertIn("complete: all 26 planned runs recorded ok", s4.stdout)
+        self.assertIn(f"complete: all {n} planned runs recorded ok", s4.stdout)
         self.assertTrue(all(c["complete"] == "yes" for c in self.cells()))
 
     def test_nothing_recorded_is_incomplete_and_a_conflict_exits_3(self):
         s = self.cli("status")
         self.assertEqual(s.returncode, 4)
-        self.assertIn("INCOMPLETE: 0/26 planned runs recorded ok (missing=26)", s.stdout)
+        n = len(self.runs)
+        self.assertIn(f"INCOMPLETE: 0/{n} planned runs recorded ok (missing={n})", s.stdout)
         self.record(self.victim, 1, "ok")
         self.assertEqual(self.cli("status", AI_CODE_FINGERPRINT="otherhead+dirty").returncode, 3)
 
@@ -733,8 +735,9 @@ class PilotDefinition(unittest.TestCase):
 
     def test_pilot_is_small_covers_all_three_arms_and_has_its_own_id(self):
         self.assertEqual(self.c.campaign_id, "tweebyte-pilot-v1")
-        self.assertEqual(len(self.runs), 26)
-        self.assertEqual(Counter(r["group"] for r in self.runs), {"primary": 18, "pool-sweep": 2, "probe-live": 6})
+        self.assertEqual(len(self.runs), 28)
+        self.assertEqual(Counter(r["group"] for r in self.runs),
+                         {"primary": 18, "pool-sweep": 2, "probe-buffered": 2, "probe-live": 6})
         self.assertTrue(all(r["campaign_label"].startswith("tweebyte-pilot-v1.") for r in self.runs))
         for wl, ends in {"W0": {210, 225}, "W1": {200, 210}, "W2": {125, 150}}.items():
             for arm in ("async-pinned", "async-handoff", "reactive"):
@@ -742,6 +745,19 @@ class PilotDefinition(unittest.TestCase):
                                   and r["arm"] == arm}, ends, (wl, arm))
         self.assertEqual({r["prompt_variant"] for r in self.runs if r["backend"] == "live"}, {"short", "medium", "long"})
         self.assertLess(P.estimate(self.c.campaign_cfg(), self.runs, env={})["worst_s"], 4 * 3600)
+
+    def test_one_buffered_run_per_stack_inside_the_existing_boots(self):
+        buf = [r for r in self.runs if r["group"] == "probe-buffered"]
+        self.assertEqual(sorted((r["stack"], r["arm"]) for r in buf), [("async", "async-pinned"), ("reactive", "reactive")])
+        for r in buf:
+            self.assertEqual((r["workload"], r["transport"], r["rps"], r["rep"], r["pool"], r["tokens_per_response"], r["backend"]),
+                             ("W1", "buffered", 100, 1, 400, 150, "mock"))
+            self.assertEqual(r["run_id"], f"probe-buffered.W1.{r['arm']}.buffered.r100.p400.k150.canonical.mock.n1")
+            # it joins the stack's T=400 primary boot (after the primary runs); the pilot still has 7 JVM boots
+            boot = [x for x in self.runs if x["boot_key"] == r["boot_key"]]
+            self.assertEqual([x["group"] for x in boot][-1], "probe-buffered")
+            self.assertTrue(any(x["group"] == "primary" for x in boot))
+        self.assertEqual(P.estimate(self.c.campaign_cfg(), self.runs, env={})["boots"], 7)
 
     def test_pilot_runs_are_standard_runs_under_another_label(self):
         std = {r["run_id"]: r for r in P.build_runs(ctx())}

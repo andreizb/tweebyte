@@ -666,9 +666,23 @@ print_config() {
   echo
 }
 
+# heap_series_bytes <prometheus page> <metric>: sum of every <metric>{...area="heap"...} sample in bytes, or NaN
+# (unavailable) when the page has no such sample. A missing series is never recorded as 0 bytes.
+heap_series_bytes() {
+  printf "%s\n" "$1" | HEAP_METRIC="$2" perl -ne '
+    if (/^\Q$ENV{HEAP_METRIC}\E\{[^}]*area="heap"[^}]*\}\s+([0-9.]+(?:[eE][+-]?\d+)?)/) { $s += $1; $n++ }
+    END { print $n ? sprintf("%.0f", $s) : "NaN" }'
+}
+
+# bytes_to_mb <bytes|NaN>: MB with 2 decimals; NaN stays NaN.
+bytes_to_mb() {
+  if [[ "$1" == "NaN" ]]; then echo "NaN"; else awk -v v="$1" 'BEGIN{printf "%.2f", v/1024/1024}'; fi
+}
+
 sample_resources() {
   local k6_pid="$1" c="$2" i="$3" csv="$4" actuator="$5" step="$6"
 
+  # NaN marks an unavailable sample: a failed scrape (every column) or a scrape without the series.
   echo "ts_iso,concurrency,run,cpu_usage_pct,heap_used_bytes,heap_used_mb,heap_committed_bytes,heap_committed_mb" > "$csv"
 
   while kill -0 "$k6_pid" >/dev/null 2>&1; do
@@ -688,21 +702,10 @@ sample_resources() {
       cpu_pct="$(awk -v v="$cpu_raw" 'BEGIN{printf "%.3f", v*100.0}')"
     fi
 
-    heap_bytes="$(printf "%s\n" "$page" | perl -ne '
-      if(/^jvm_memory_used_bytes\{[^}]*area="heap"[^}]*\}\s+([0-9.]+(?:[eE][+-]?\d+)?)/){
-        $s += $1
-      }
-      END { printf("%.0f", $s || 0) }
-    ')"
-    heap_mb="$(awk -v v="$heap_bytes" 'BEGIN{printf "%.2f", v/1024/1024}')"
-
-    committed_bytes="$(printf "%s\n" "$page" | perl -ne '
-      if(/^jvm_memory_committed_bytes\{[^}]*area="heap"[^}]*\}\s+([0-9.]+(?:[eE][+-]?\d+)?)/){
-        $s += $1
-      }
-      END { printf("%.0f", $s || 0) }
-    ')"
-    committed_mb="$(awk -v v="$committed_bytes" 'BEGIN{printf "%.2f", v/1024/1024}')"
+    heap_bytes="$(heap_series_bytes "$page" jvm_memory_used_bytes)"
+    heap_mb="$(bytes_to_mb "$heap_bytes")"
+    committed_bytes="$(heap_series_bytes "$page" jvm_memory_committed_bytes)"
+    committed_mb="$(bytes_to_mb "$committed_bytes")"
 
     echo "$ts_iso,$c,$i,$cpu_pct,$heap_bytes,$heap_mb,$committed_bytes,$committed_mb" >> "$csv"
     sleep "$step"
@@ -760,25 +763,18 @@ from pathlib import Path
 path = Path(sys.argv[1])
 rows = list(csv.DictReader(path.open()))
 
-cpu = [float(r["cpu_usage_pct"]) for r in rows if r["cpu_usage_pct"] != "NaN" and float(r["cpu_usage_pct"]) >= 0]
-heap = [float(r["heap_used_mb"]) for r in rows if r["heap_used_mb"] != "NaN"]
-# heap_committed_mb is a newer column; tolerate older CSVs missing it.
-committed = [float(r["heap_committed_mb"]) for r in rows
-             if r.get("heap_committed_mb") not in (None, "", "NaN")]
+def samples(col, keep=lambda v: True):
+    # NaN or blank = unavailable sample; older CSVs may lack heap_committed_mb entirely.
+    vals = [float(r[col]) for r in rows if r.get(col) not in (None, "", "NaN")]
+    return [v for v in vals if keep(v)]
 
-if not rows or not cpu or not heap:
-    print("\t".join(["-", "-", "-", "-", "-", "-"]))
-else:
-    avg_committed = f"{sum(committed) / len(committed):.2f}" if committed else "-"
-    max_committed = f"{max(committed):.2f}" if committed else "-"
-    print("\t".join([
-        f"{sum(cpu) / len(cpu):.2f}",
-        f"{max(cpu):.2f}",
-        f"{sum(heap) / len(heap):.2f}",
-        f"{max(heap):.2f}",
-        avg_committed,
-        max_committed,
-    ]))
+def avg_max(vals):
+    # Each metric is summarised on its own: a missing series leaves "-" (unavailable), never 0 and
+    # never hiding the metrics that were sampled.
+    return [f"{sum(vals) / len(vals):.2f}", f"{max(vals):.2f}"] if vals else ["-", "-"]
+
+print("\t".join(avg_max(samples("cpu_usage_pct", lambda v: v >= 0))
+                + avg_max(samples("heap_used_mb")) + avg_max(samples("heap_committed_mb"))))
 PY
 }
 
@@ -799,9 +795,10 @@ print_pretty_summary() {
 
   if [[ "$COLLECT_RESOURCES" == "0" ]]; then
     printf '  resources=%s\n' "skipped"
-  elif [[ "$avg_cpu" == "-" ]]; then
+  elif [[ "$avg_cpu$avg_heap$avg_committed" == "---" ]]; then
     printf '  resources=%s\n' "unavailable"
   else
+    # "-" = unavailable (the series was never sampled); it is not 0
     printf '  avg_cpu_pct=%s\n' "$avg_cpu"
     printf '  max_cpu_pct=%s\n' "$max_cpu"
     printf '  avg_heap_mb=%s\n' "$avg_heap"

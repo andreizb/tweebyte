@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
@@ -467,8 +468,9 @@ public class IngestCommand implements Callable<Integer> {
         return s;
     }
 
+    /** CSV number: Locale.ROOT, so a decimal-comma JVM locale can never split one value into two columns. */
     private String fmt(Double d) {
-        return d == null ? "" : String.format("%.3f", d);
+        return d == null ? "" : String.format(Locale.ROOT, "%.3f", d);
     }
 
     private String intOrEmpty(Integer i) {

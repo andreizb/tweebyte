@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -226,6 +227,93 @@ class PipelineTest {
         assertEquals("main", c.get("resource_window"));
         assertEquals("15.000", c.get("cpu_avg"), "the 99% sample taken before the main window must be excluded");
         assertEquals("2", c.get("resource_samples"));
+    }
+
+    static final String RES_HEADER = "ts_iso,concurrency,run,cpu_usage_pct,heap_used_bytes,heap_used_mb,heap_committed_bytes,heap_committed_mb\n";
+
+    /** A buffered W1 run whose summary carries the server TTFT header value, plus a main-window resources.csv. */
+    private static void addBufferedRun(Path root, String dir, String stack, String dispatch, int rep, String resourceRows)
+            throws Exception {
+        TestTree t = new TestTree();
+        t.transport = "buffered";
+        for (int i = 0; i < 10; i++) t.main(1_000L + i * 500L, 1_234L + i, "success", "");
+        String summary = t.summaryJson("W1", stack, 100, dispatch, "W1." + stack + "." + rep, rep, "camp", 10, 10, 0, 0, 0)
+                .replace("\"ttft_ms\": {}", "\"ttft_ms\": {\"p50\": 123.456, \"p95\": 123.456, \"p99\": 123.456}");
+        Path d = root.resolve(dir);
+        t.write(d, 100, rep, summary, false);
+        Files.writeString(d.resolve("100_" + rep + "_resources.csv"), RES_HEADER + resourceRows);
+    }
+
+    private static String sample(long offMs, int rep, String cpuHeap) {
+        return java.time.Instant.ofEpochMilli(TestTree.T0 + offMs) + ",100," + rep + "," + cpuHeap + "\n";
+    }
+
+    @Test
+    void csvOutputIsIdenticalUnderADecimalCommaDefaultLocale(@TempDir Path dir) throws Exception {
+        // A Mac set to a Romanian or German region runs the jar with a decimal-comma default locale. A "%.3f" number
+        // written as "1,250" splits into two CSV columns, and the report can then not read runs.csv back.
+        Path root = dir.resolve("res");
+        addBufferedRun(root, "results_a", "async", "pinned", 1, sample(30_000, 1, "25.000,157286400,150.00,209715200,200.00"));
+        addBufferedRun(root, "results_b", "reactive", "", 1, sample(30_000, 1, "12.500,104857600,100.00,157286400,150.00"));
+        Locale ro = Locale.forLanguageTag("ro-RO");
+        assertEquals("1,250", String.format(ro, "%.3f", 1.25), "precondition: ro-RO formats with a decimal comma");
+        Map<String, String> out = new LinkedHashMap<>();
+        Locale saved = Locale.getDefault(), savedFormat = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            for (Locale l : List.of(Locale.US, ro)) {
+                Locale.setDefault(l);
+                Locale.setDefault(Locale.Category.FORMAT, l);
+                Path runs = dir.resolve(l.toLanguageTag() + "-runs.csv"), cells = dir.resolve(l.toLanguageTag() + "-cells.csv");
+                assertEquals(0, run("ingest", "--results-root", root.toString(), "--out", runs.toString()), l.toString());
+                assertEquals(0, run("report", "--runs-csv", runs.toString(), "--out", cells.toString(), "--bootstrap-samples", "50"),
+                        l.toString());
+                out.put(l.toLanguageTag() + " runs.csv", Files.readString(runs));
+                out.put(l.toLanguageTag() + " cells.csv", Files.readString(cells));
+            }
+        } finally {
+            Locale.setDefault(saved);
+            Locale.setDefault(Locale.Category.FORMAT, savedFormat);
+        }
+        assertEquals(out.get("en-US runs.csv"), out.get("ro-RO runs.csv"), "runs.csv does not depend on the JVM locale");
+        assertEquals(out.get("en-US cells.csv"), out.get("ro-RO cells.csv"), "cells.csv does not depend on the JVM locale");
+        for (String name : List.of("ro-RO runs.csv", "ro-RO cells.csv")) {
+            String[] lines = out.get(name).split("\n");
+            int cols = lines[0].split(",", -1).length;
+            for (int i = 1; i < lines.length; i++) assertEquals(cols, lines[i].split(",", -1).length, name + " row " + i);
+        }
+        List<Map<String, String>> c = csv(dir.resolve("ro-RO-cells.csv"));
+        assertEquals(2, c.size());
+        for (Map<String, String> cell : c) {
+            assertEquals("123.456", cell.get("ttft_p99_mean"), cell.get("stack") + ": buffered TTFT is the header value");
+            Double.parseDouble(cell.get("e2e_p99_mean"));
+        }
+        Map<String, String> mvc = c.stream().filter(x -> "async".equals(x.get("stack"))).findFirst().orElseThrow();
+        assertEquals("150.000", mvc.get("heap_used_max_mb"));
+        assertEquals("25.000", mvc.get("cpu_avg"));
+    }
+
+    @Test
+    void missingHeapSamplesAreUnavailableNotZero(@TempDir Path dir) throws Exception {
+        // run_bench.sh writes NaN when a scrape has no jvm_memory_* heap series (never 0 MB)
+        Path root = dir.resolve("res");
+        addBufferedRun(root, "results_a", "reactive", "", 1, sample(30_000, 1, "25.000,NaN,NaN,NaN,NaN")
+                + sample(40_000, 1, "35.000,NaN,NaN,NaN,NaN"));
+        addBufferedRun(root, "results_b", "async", "pinned", 1, sample(30_000, 1, "10.000,157286400,150.00,209715200,200.00"));
+        addBufferedRun(root, "results_c", "async", "pinned", 2, sample(30_000, 2, "20.000,NaN,NaN,NaN,NaN"));
+        Path runs = dir.resolve("runs.csv"), cells = dir.resolve("cells.csv");
+        assertEquals(0, run("ingest", "--results-root", root.toString(), "--out", runs.toString()));
+        assertEquals(0, run("report", "--runs-csv", runs.toString(), "--out", cells.toString(), "--bootstrap-samples", "50"));
+        List<Map<String, String>> c = csv(cells);
+        Map<String, String> none = c.stream().filter(x -> "reactive".equals(x.get("stack"))).findFirst().orElseThrow();
+        for (String k : List.of("heap_used_avg_mb", "heap_used_max_mb", "heap_committed_avg_mb", "heap_committed_max_mb")) {
+            assertEquals("", none.get(k), k + " without any heap sample is unavailable, not 0");
+        }
+        assertEquals("30.000", none.get("cpu_avg"), "CPU is still reported");
+        assertEquals("2", none.get("resource_samples"));
+        Map<String, String> mixed = c.stream().filter(x -> "async".equals(x.get("stack"))).findFirst().orElseThrow();
+        assertEquals("150.000", mixed.get("heap_used_avg_mb"), "a run without heap samples does not pull the cell mean to 0");
+        assertEquals("200.000", mixed.get("heap_committed_avg_mb"));
+        assertEquals("15.000", mixed.get("cpu_avg"));
     }
 
     /** A W1 run with {@code n} streams finishing in main, server counters from {@link PromWindowAndEvidenceTest.Sim}. */

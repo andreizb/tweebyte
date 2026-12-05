@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -510,8 +511,9 @@ public class ReportCommand implements Callable<Integer> {
         return (s == null || s.isEmpty()) ? dflt : s;
     }
 
+    /** CSV number: Locale.ROOT, so a decimal-comma JVM locale can never split one value into two columns. */
     private String fmt(double d) {
-        return Double.isNaN(d) ? "" : String.format("%.3f", d);
+        return Double.isNaN(d) ? "" : String.format(Locale.ROOT, "%.3f", d);
     }
 
     private String intOrEmpty(Integer i) {

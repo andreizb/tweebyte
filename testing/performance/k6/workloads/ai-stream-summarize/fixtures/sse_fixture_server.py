@@ -24,6 +24,13 @@ terminal sentinel; W2 injects `data:[tool:benchmark_user]` after --tool-after to
   user-down   GET /users/summary/<id> (the W2 tool user on user-service) answers 503
   model-down  GET /v1/models and POST /v1/chat/completions answer 503
   reasoning   /v1/chat/completions streams only `reasoning` deltas (Qwen thinking mode left on)
+  buffered-empty  every /buffered answer is a 200 with an empty body (zero tokens)
+  headers-comma   /buffered timing headers use a decimal comma ("123,456"), as both stacks wrote them before #70
+                  b67e05c under a decimal-comma JVM default locale
+
+/buffered answers carry X-Tweebyte-TTFT-Ms and X-Tweebyte-E2E-Ms exactly as both tweet-service stacks write them
+since #70 b67e05c, String.format(Locale.ROOT, "%.3f", ms): the fixed --buffered-ttft-ms / --buffered-e2e-ms values,
+and TTFT "-1.000" (the backends' zero-token sentinel) when the body is empty.
 
 It also stands in for the two scoped dependencies: user-service (GET /users/summary/<id> -> {"userName":
 "benchmark_user"}) and an OpenAI-compatible mlx_lm.server (GET /v1/models, POST /v1/chat/completions, streaming or
@@ -61,6 +68,8 @@ class Config:
     tool_after = 75
     cut = 40
     itl_ms = 0.0
+    buffered_ttft_ms = 123.456
+    buffered_e2e_ms = 234.567
 
 
 def _chunk(wfile, data: bytes) -> None:
@@ -203,15 +212,21 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if slot == 1:
                 mode = "truncated"
+        ctl = self._control()
+        if ep == "buffered" and "buffered-empty" in ctl:
+            mode = "truncated"
         self._record(mode, ep)
         if ep == "buffered":
-            words = " ".join(f"tok{i}" for i in range(Config.tokens)) + " "
+            empty = mode == "truncated"
+            words = "" if empty else " ".join(f"tok{i}" for i in range(Config.tokens)) + " "
             body = json.dumps({"response": words}).encode()
-            if mode == "truncated":
-                body = json.dumps({"response": ""}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            for name, ms in (("X-Tweebyte-TTFT-Ms", -1.0 if empty else Config.buffered_ttft_ms),
+                             ("X-Tweebyte-E2E-Ms", Config.buffered_e2e_ms)):
+                value = f"{ms:.3f}"
+                self.send_header(name, value.replace(".", ",") if "headers-comma" in ctl else value)
             self.end_headers()
             self.wfile.write(body)
             return
@@ -266,10 +281,15 @@ def main() -> int:
     ap.add_argument("--prom-file", default=None, help="serve this file at /actuator/prometheus (mocked scrape)")
     ap.add_argument("--control-file", default=None, help="re-read per request; see the module docstring")
     ap.add_argument("--model-id", default=Config.model_id, help="model id reported by /v1/models")
+    ap.add_argument("--buffered-ttft-ms", type=float, default=Config.buffered_ttft_ms,
+                    help="X-Tweebyte-TTFT-Ms value of a non-empty /buffered answer")
+    ap.add_argument("--buffered-e2e-ms", type=float, default=Config.buffered_e2e_ms,
+                    help="X-Tweebyte-E2E-Ms value of every /buffered answer")
     args = ap.parse_args()
     Config.prom_file = args.prom_file
     Config.control_file = args.control_file
     Config.model_id = args.model_id
+    Config.buffered_ttft_ms, Config.buffered_e2e_ms = args.buffered_ttft_ms, args.buffered_e2e_ms
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind a non-loopback address", file=sys.stderr)
         return 2

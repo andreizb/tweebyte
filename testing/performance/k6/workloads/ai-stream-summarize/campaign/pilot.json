@@ -1,5 +1,5 @@
 {
-  "_comment": "Small Mac pilot, a SEPARATE campaign definition with its own id (tweebyte-pilot-v1) and directory; its runs never enter the standard matrix (the directory carries campaign-definition.json and refuses the other definition). It covers all three arms with the standard protocol (T=400, Q=4000, abort, 150 tokens, 20 s ramp, 60 s warmup, 180 s main): each workload at the two ends of its historical H1 bracket on MVC-pinned, MVC-handoff and WebFlux, one pool-scaling spot check at T=200 and T=800, and the live prompt-length slice. Use the results to lock transition.json and pool-sweep.json and to confirm the provisional live settings.",
+  "_comment": "Small Mac pilot, a SEPARATE campaign definition with its own id (tweebyte-pilot-v1) and directory; its runs never enter the standard matrix (the directory carries campaign-definition.json and refuses the other definition). It covers all three arms with the standard protocol (T=400, Q=4000, abort, 150 tokens, 20 s ramp, 60 s warmup, 180 s main): each workload at the two ends of its historical H1 bracket on MVC-pinned, MVC-handoff and WebFlux, one pool-scaling spot check at T=200 and T=800, one buffered W1 run per stack, and the live prompt-length slice. Use the results to lock transition.json and pool-sweep.json and to confirm the provisional live settings.",
   "grid_rps": [
     210,
     225
@@ -90,7 +90,18 @@
     "arms": []
   },
   "probe_buffered": {
-    "arms": []
+    "basis": "one buffered W1 run per stack at the lowest rate of the standard buffered probe (RESULTS.md 4.5), below the W1 knee (T / 2.0 s = 200 rps). It checks the /buffered path end to end on the Mac, including the server's X-Tweebyte-TTFT-Ms header (Locale.ROOT since #70 b67e05c), which is the buffered TTFT in the report. Same cell and run id as the standard probe-buffered rep 1.",
+    "workloads": [
+      "W1"
+    ],
+    "rates": [
+      100
+    ],
+    "reps": 1,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ]
   },
   "probe_live": {
     "basis": "pilot slice of the rebuilt live probe: every prompt size on both stacks, one run each, with exactly the standard probe's provisional settings, to verify them before the full campaign",
