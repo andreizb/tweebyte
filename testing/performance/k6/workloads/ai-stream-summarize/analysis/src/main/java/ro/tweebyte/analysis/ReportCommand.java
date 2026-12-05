@@ -1,6 +1,7 @@
 package ro.tweebyte.analysis;
 
 import org.apache.commons.math3.random.RandomDataGenerator;
+import org.apache.commons.math3.random.Well19937c;
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
 import org.apache.commons.math3.stat.inference.MannWhitneyUTest;
 import org.apache.commons.math3.stat.inference.TTest;
@@ -49,6 +50,11 @@ public class ReportCommand implements Callable<Integer> {
                     + "campaign appears in the list contribute to the report. Use to produce a single-campaign "
                     + "cells.csv from a single campaign without changing the runs.csv schema.")
     String filterCampaign;
+
+    @CommandLine.Option(names = "--seed", defaultValue = "20261205",
+            description = "Bootstrap seed. Each cell derives its own stream from (seed, cell key), so a cell's CI "
+                    + "is identical across runs and independent of which other cells are in the report.")
+    long seed;
 
     @CommandLine.Option(names = "--duration-secs", defaultValue = "180",
             description = "Main measurement-window duration per run, in seconds. Used only for delivered_rps.")
@@ -108,7 +114,32 @@ public class ReportCommand implements Callable<Integer> {
                     + "reject_total,app_reject_rate,publication_clean,"
                     // AI-streaming axes + derived metadata appended at the very tail
                     // so PlotCommand's positional cells.csv reader is unaffected.
-                    + "tokens_per_response,prompt_variant,ai_backend,prompt_chars,prompt_approx_tokens");
+                    + "tokens_per_response,prompt_variant,ai_backend,prompt_chars,prompt_approx_tokens,"
+                    // Window-correct, window-labelled evidence (script.js schema 2). EMPTY = unavailable.
+                    // delivered_rps above is the LEGACY request-completion rate (by start window, any outcome);
+                    // success_completion_rps_mean is validated successes FINISHED inside the main window.
+                    // e2e_p99_mean is the MEAN OF PER-RUN p99s (CI above is a bootstrap over those runs);
+                    // pooled_* is the exact p99 of ALL validated successes pooled across the cell's runs.
+                    + "dispatch_mode,arm,evidence_level,n_evidence_runs,attempted_rps_mean,success_completion_rps_mean,"
+                    + "success_completion_ratio,pooled_n,pooled_mean,pooled_p99,pooled_max,pooled_gt30,pooled_gt45,"
+                    + "pooled_basis,p99_of_runs_mean,incomplete_total,incomplete_rate,indeterminate_total,interrupted_total,"
+                    // SERVER evidence (distinct from the validated client completions above). All server figures
+                    // share each run's scrape-aligned span inside the main window; an aggregate exists only when
+                    // EVERY run of the cell has it (else the status names why). residency_mean_s is
+                    // sum(delta sum) / sum(delta count) of COMPLETED streams, never a mean of means.
+                    + "srv_term_status,srv_term_completed_total,srv_term_failed_total,srv_term_cancelled_total,srv_term_rejected_total,"
+                    // srv_runs / srv_*_ok_runs make a PARTIAL cell explicit: the aggregates are empty unless every run
+                    // has the figure, while each valid run keeps its own values in runs.csv (nothing is dropped).
+                    // reconcile_*: EXACT server and client counts and their difference; the advisory tolerance never
+                    // changes the status ("equal" | "differs" | unavailable-... | partial(...)).
+                    + "srv_runs,srv_term_ok_runs,srv_reconcile_ok_runs,"
+                    + "client_success_in_span_total,srv_reconcile_status,srv_reconcile_basis,srv_reconcile_server_total,"
+                    + "srv_reconcile_client_total,srv_reconcile_diff_total,srv_reconcile_advisory,"
+                    + "residency_status,residency_count_total,residency_mean_s,"
+                    + "busy_status,mean_occupied_workers,pool_size_scraped,pool_size_requested,pool_size_check,"
+                    + "worker_utilization,"
+                    + "srv_e2e_success_total,reject_main_total,"
+                    + "bootstrap_seed,bootstrap_samples,resource_window");
             w.newLine();
             for (var e : byCell.entrySet()) {
                 RunResult head = e.getValue().get(0);
@@ -130,8 +161,12 @@ public class ReportCommand implements Callable<Integer> {
                 double errorRate = totalReq > 0 ? (double) totalErr / totalReq : Double.NaN;
                 double droppedRate = (totalReq + totalDropped) > 0
                         ? (double) totalDropped / (totalReq + totalDropped) : Double.NaN;
+                // LEGACY definition kept for compatibility: request completions (any outcome, started in
+                // main) per main second. Uses each run's own main duration when the run recorded it.
                 double deliveredRps = contributing.isEmpty() || durationSecs <= 0
-                        ? Double.NaN : (double) totalReq / (contributing.size() * durationSecs);
+                        ? Double.NaN : contributing.stream().mapToDouble(r ->
+                                (double) r.requests() / (r.evidence() != null && r.evidence().mainSecs() != null
+                                        ? r.evidence().mainSecs() : durationSecs)).sum() / contributing.size();
 
                 // Error CLASSIFICATION split — keep transport/admission collapse out of the
                 // application-level rejection signal. transport_error_rate = dial-timeout +
@@ -150,9 +185,12 @@ public class ReportCommand implements Callable<Integer> {
                 double[] qFailedP99s = quarantined.stream()
                         .filter(r -> r.e2eFailedP99() != null).mapToDouble(RunResult::e2eFailedP99).toArray();
 
-                double[] e2eCi = bootstrapMeanCi(e2eP99s, bootstrapSamples, alpha);
-                double[] ttftCi = bootstrapMeanCi(ttftP99s, bootstrapSamples, alpha);
-                double[] e2eFailedCi = bootstrapMeanCi(e2eFailedP99s, bootstrapSamples, alpha);
+                RandomDataGenerator rng = new RandomDataGenerator(new Well19937c(seed ^ (31L * e.getKey().hashCode())));
+                double[] e2eCi = bootstrapMeanCi(e2eP99s, bootstrapSamples, alpha, rng);
+                double[] ttftCi = bootstrapMeanCi(ttftP99s, bootstrapSamples, alpha, rng);
+                double[] e2eFailedCi = bootstrapMeanCi(e2eFailedP99s, bootstrapSamples, alpha, rng);
+                // every run of the cell (incl. all-failed ones): failures and truncated 200s must stay visible
+                EvidenceAgg ev = aggregateEvidence(e.getValue(), head.targetRps());
 
                 // Mean-of-per-run lower percentiles (tables/figures want p50/p95/p999, not just p99).
                 double e2eP50Mean = mean(contributing.stream()
@@ -163,6 +201,8 @@ public class ReportCommand implements Callable<Integer> {
                         .filter(r -> r.e2eP999() != null).mapToDouble(RunResult::e2eP999).toArray());
                 // Per-cell CPU/heap pooled from each contributing run's *_resources.csv.
                 ResourceAgg res = aggregateResources(contributing);
+                String resWindow = contributing.stream().allMatch(r -> r.evidence() != null && r.evidence().mainStartMs() != null)
+                        ? "main" : "legacy-unwindowed";
 
                 w.write(String.join(",",
                         head.stack(), head.workload(), head.transport(),
@@ -202,7 +242,27 @@ public class ReportCommand implements Callable<Integer> {
                         head.promptVariant() == null ? "" : head.promptVariant(),
                         head.aiBackend() == null ? "" : head.aiBackend(),
                         intOrEmpty(head.promptChars()),
-                        intOrEmpty(head.promptApproxTokens())));
+                        intOrEmpty(head.promptApproxTokens()),
+                        head.dispatchMode() == null ? "" : head.dispatchMode(), head.arm(),
+                        ev.level(), String.valueOf(ev.n()), fmt(ev.attemptedRpsMean()), fmt(ev.completionRpsMean()),
+                        fmt(ev.completionRpsMean() / head.targetRps()),
+                        ev.pooledN() < 0 ? "" : String.valueOf(ev.pooledN()), fmt(ev.pooledMean()), fmt(ev.pooledP99()),
+                        fmt(ev.pooledMax()), ev.pooledN() < 0 ? "" : String.valueOf(ev.pooledGt30()),
+                        ev.pooledN() < 0 ? "" : String.valueOf(ev.pooledGt45()), ev.pooledBasis(),
+                        fmt(mean(e2eP99s)),
+                        ev.n() == 0 ? "" : String.valueOf(ev.incomplete()),
+                        ev.n() == 0 || totalReq == 0 ? "" : fmt((double) ev.incomplete() / totalReq),
+                        ev.n() == 0 ? "" : String.valueOf(ev.indeterminate()),
+                        ev.n() == 0 ? "" : String.valueOf(ev.interrupted()),
+                        ev.termStatus(), fmt(ev.termCompleted()), fmt(ev.termFailed()), fmt(ev.termCancelled()), fmt(ev.termRejected()),
+                        String.valueOf(ev.n()), String.valueOf(ev.termOkRuns()), String.valueOf(ev.reconcileOkRuns()),
+                        fmt(ev.clientInSpan()), ev.reconcile(), ev.reconcileBasis(), fmt(ev.reconcileServer()),
+                        fmt(ev.reconcileClient()), fmt(ev.reconcileDiff()), ev.reconcileAdvisory(),
+                        ev.residencyStatus(), fmt(ev.residencyCount()), fmt(ev.residencyMean()),
+                        ev.busyStatus(), fmt(ev.occupiedWorkers()), fmt(ev.poolSize()), fmt(ev.poolRequested()),
+                        ev.poolCheck(), fmt(ev.utilization()),
+                        fmt(ev.e2eSuccess()), fmt(ev.rejectMain()),
+                        String.valueOf(seed), String.valueOf(bootstrapSamples), resWindow));
                 w.newLine();
             }
         }
@@ -222,6 +282,7 @@ public class ReportCommand implements Callable<Integer> {
 
         Map<String, List<CellRuns>> asyncByShared = new LinkedHashMap<>();
         Map<String, List<CellRuns>> reactiveByShared = new LinkedHashMap<>();
+        Map<String, List<CellRuns>> handoffByShared = new LinkedHashMap<>();
         for (var e : byCell.entrySet()) {
             RunResult h = e.getValue().get(0);
             String tag = h.calibrationTag() == null ? "" : h.calibrationTag();
@@ -240,13 +301,21 @@ public class ReportCommand implements Callable<Integer> {
                     .filter(r -> r.e2eP99() != null)
                     .mapToDouble(RunResult::e2eP99).toArray();
             CellRuns cell = new CellRuns(h, samples);
-            Map<String, List<CellRuns>> bucket = "async".equals(h.stack())
-                    ? asyncByShared : reactiveByShared;
+            Map<String, List<CellRuns>> bucket;
+            if ("async".equals(h.stack()) && "handoff".equals(h.dispatchMode())) {
+                bucket = handoffByShared;
+            } else if ("async".equals(h.stack())) {
+                bucket = asyncByShared;      // original MVC (pinned); legacy runs recorded no mode
+            } else {
+                bucket = reactiveByShared;
+            }
             bucket.computeIfAbsent(sharedKey, k -> new ArrayList<>()).add(cell);
         }
 
         System.out.println();
-        System.out.println("Headline paired tests (async vs reactive, per matched workload/transport/target_rps/cancel_rate/calibration_tag):");
+        System.out.println("Statistic: a_mean / r_mean are the MEAN OF PER-RUN p99s (not the p99 of pooled requests); "
+                + "the pooled p99 is reported separately in cells.csv (pooled_p99).");
+        System.out.println("Headline paired tests (async-pinned vs reactive, per matched workload/transport/target_rps/cancel_rate/calibration_tag):");
         System.out.println("Verdict is gated on the non-parametric Mann-Whitney U test only — Welch's t-test is");
         System.out.println("printed for reference but its normality assumption is unreliable for per-run p99s,");
         System.out.println("which are extreme values; relying on (welch_p < alpha OR mw_p < alpha) would propagate");
@@ -277,15 +346,42 @@ public class ReportCommand implements Callable<Integer> {
                                 welchP, mwP, significant ? "DIFFERENT" : "ns");
                     }
                 });
+        printArmComparison("async-handoff vs reactive", handoffByShared, reactiveByShared, false, tTest, mw);
+        printArmComparison("async-handoff vs async-pinned (same pool)", handoffByShared, asyncByShared, true, tTest, mw);
+    }
+
+    private void printArmComparison(String title, Map<String, List<CellRuns>> left, Map<String, List<CellRuns>> right,
+                                    boolean samePool, TTest tTest, MannWhitneyUTest mw) {
+        if (left.isEmpty()) return;
+        System.out.println();
+        System.out.println("Paired tests (" + title + "; mean of per-run p99s; verdict on Mann-Whitney U, alpha=" + alpha + "):");
+        left.entrySet().stream().sorted(Comparator.comparing(Map.Entry::getKey)).forEach(entry -> {
+            List<CellRuns> rs = right.get(entry.getKey());
+            if (rs == null) return;
+            for (CellRuns l : entry.getValue()) {
+                for (CellRuns r : rs) {
+                    if (samePool && !java.util.Objects.equals(l.head().poolSize(), r.head().poolSize())) continue;
+                    double[] a = l.samples(), b = r.samples();
+                    if (a.length < 2 || b.length < 2) {
+                        System.out.printf("%-72s l_n=%d r_n=%d  (needs >= 2 runs each; point estimates only)%n",
+                                entry.getKey() + " [pool=" + l.head().poolSize() + "]", a.length, b.length);
+                        continue;
+                    }
+                    double mwP = mw.mannWhitneyUTest(a, b);
+                    System.out.printf("%-72s l_n=%d l_mean=%.2f r_n=%d r_mean=%.2f welch_p=%.4g mw_p=%.4g %s%n",
+                            entry.getKey() + " [pool=" + l.head().poolSize() + "]", a.length, mean(a), b.length, mean(b),
+                            tTest.tTest(a, b), mwP, mwP < alpha ? "DIFFERENT" : "ns");
+                }
+            }
+        });
     }
 
     private record CellRuns(RunResult head, double[] samples) {
     }
 
-    private double[] bootstrapMeanCi(double[] xs, int samples, double alpha) {
+    private double[] bootstrapMeanCi(double[] xs, int samples, double alpha, RandomDataGenerator rng) {
         if (xs.length == 0) return new double[]{Double.NaN, Double.NaN};
         if (xs.length == 1) return new double[]{xs[0], xs[0]};
-        RandomDataGenerator rng = new RandomDataGenerator();
         double[] means = new double[samples];
         for (int i = 0; i < samples; i++) {
             double sum = 0;
@@ -315,6 +411,8 @@ public class ReportCommand implements Callable<Integer> {
             //   - 2026-04-28+ (26 cols):    adds campaign + cell_status at indices 8,9
             boolean hasCampaign = header.contains("campaign");
             boolean hasCalibration = hasCampaign || header.contains("calibration_tag");
+            // Campaign identity + window-correct evidence live at the tail; resolved by header name.
+            java.util.List<String> allCols = java.util.Arrays.asList(header.split(",", -1));
             // W0-residency metadata columns live at the tail of runs.csv,
             // after source_file. Resolve them by header so the positional parsing above
             // is untouched and older CSVs (without these columns) still load.
@@ -379,6 +477,9 @@ public class ReportCommand implements Callable<Integer> {
                 String aiBackend = (abIdx >= 0 && abIdx < f.length) ? f[abIdx] : "";
                 Integer promptChars = (pcIdx >= 0 && pcIdx < f.length) ? parseIntOrNull(f[pcIdx]) : null;
                 Integer promptApproxTokens = (patIdx >= 0 && patIdx < f.length) ? parseIntOrNull(f[patIdx]) : null;
+                Map<String, String> byName = new LinkedHashMap<>();
+                for (int ci = 0; ci < allCols.size() && ci < f.length; ci++) byName.put(allCols.get(ci), f[ci]);
+                String rep = byName.getOrDefault("rep", "");
                 out.add(new RunResult(stack, workload, transport, rps, poolSize,
                         rejectPolicy, cancelRate, calibrationTag, campaign, cellStatus,
                         requests, errors, cancels, dropped,
@@ -388,7 +489,10 @@ public class ReportCommand implements Callable<Integer> {
                         sourceFile, mockTokens, mockItlMs, workloadVariant,
                         errorsByType, rejectDelta,
                         tokensPerResponse, promptVariant, aiBackend,
-                        promptChars, promptApproxTokens));
+                        promptChars, promptApproxTokens,
+                        byName.getOrDefault("dispatch_mode", ""), byName.getOrDefault("run_id", ""),
+                        rep.isBlank() ? null : Integer.valueOf(rep.trim()),
+                        RunEvidence.fromCells(byName)));
             }
         }
         return out;
@@ -441,12 +545,26 @@ public class ReportCommand implements Callable<Integer> {
                 String header = br.readLine();
                 if (header == null) continue;
                 List<String> hc = java.util.Arrays.asList(header.split(",", -1));
+                int tsi = hc.indexOf("ts_iso");
+                // Window the samples to the MAIN window when the run recorded it. Without it the
+                // legacy file is kept whole (it then includes warmup tail / idle gap; labelled
+                // legacy-unwindowed in cells.csv resource_window).
+                long w0 = r.evidence() != null && r.evidence().mainStartMs() != null ? r.evidence().mainStartMs() : -1;
+                long w1 = r.evidence() != null && r.evidence().mainEndMs() != null ? r.evidence().mainEndMs() : -1;
                 int ci = hc.indexOf("cpu_usage_pct");
                 int hi = hc.indexOf("heap_used_mb");
                 int ki = hc.indexOf("heap_committed_mb");
                 String ln;
                 while ((ln = br.readLine()) != null) {
                     String[] f = ln.split(",", -1);
+                    if (w0 >= 0 && tsi >= 0 && tsi < f.length) {
+                        try {
+                            long t = java.time.Instant.parse(f[tsi]).toEpochMilli();
+                            if (t < w0 || t > w1) continue;
+                        } catch (java.time.format.DateTimeParseException ignored) {
+                            continue;
+                        }
+                    }
                     addIfNum(cpu, ci, f);
                     addIfNum(heap, hi, f);
                     addIfNum(committed, ki, f);
@@ -464,6 +582,151 @@ public class ReportCommand implements Callable<Integer> {
                 committed.getN() > 0 ? committed.getMean() : Double.NaN,
                 committed.getN() > 0 ? committed.getMax() : Double.NaN,
                 (int) cpu.getN());
+    }
+
+    /** Per-cell evidence aggregate; every field is "unavailable" (empty/NaN/-1) for legacy-only cells. */
+    private record EvidenceAgg(String level, int n, double attemptedRpsMean, double completionRpsMean,
+                               long pooledN, double pooledMean, double pooledP99, double pooledMax,
+                               long pooledGt30, long pooledGt45, String pooledBasis, long incomplete,
+                               long indeterminate, long interrupted,
+                               String termStatus, double termCompleted, double termFailed, double termCancelled,
+                               double termRejected, double clientInSpan, String reconcile, String reconcileBasis,
+                               double reconcileServer, double reconcileClient, double reconcileDiff, String reconcileAdvisory,
+                               int termOkRuns, int reconcileOkRuns, String residencyStatus, double residencyCount,
+                               double residencyMean, String busyStatus, double occupiedWorkers, double poolSize,
+                               double poolRequested, String poolCheck, double utilization,
+                               double e2eSuccess, double rejectMain) {
+    }
+
+    /** Sum of an optional per-run figure; NaN unless EVERY run has it. */
+    private static double sumAll(List<RunResult> runs, java.util.function.Function<RunEvidence, Double> f) {
+        double s = 0;
+        for (RunResult r : runs) {
+            Double v = f.apply(r.evidence());
+            if (v == null) return Double.NaN;
+            s += v;
+        }
+        return runs.isEmpty() ? Double.NaN : s;
+    }
+
+    /** "ok" when every run reports ok; otherwise the first non-ok status (or partial(k/n ok)). */
+    private static String allStatus(List<RunResult> runs, java.util.function.Function<RunEvidence, String> f) {
+        if (runs.isEmpty()) return "";
+        long ok = runs.stream().filter(r -> "ok".equals(f.apply(r.evidence()))).count();
+        if (ok == runs.size()) return "ok";
+        String first = runs.stream().map(r -> f.apply(r.evidence())).filter(x -> x != null && !x.isEmpty() && !"ok".equals(x))
+                .findFirst().orElse("unavailable");
+        return ok == 0 ? first : "partial(" + ok + "/" + runs.size() + " ok; first non-ok: " + first + ")";
+    }
+
+    private EvidenceAgg aggregateEvidence(List<RunResult> runs, int targetRps) {
+        List<RunResult> evRuns = runs.stream().filter(r -> r.evidence() != null).toList();
+        int n = evRuns.size();
+        String level = n == 0 ? "legacy-summary" : (n == runs.size() ? "raw-outcomes" : "mixed");
+        if (n > 0 && evRuns.stream().anyMatch(r -> !"raw-outcomes".equals(r.evidence().level()))) level = "summary-only";
+        double att = mean(evRuns.stream().map(r -> r.evidence().attemptedRps()).filter(java.util.Objects::nonNull)
+                .mapToDouble(Double::doubleValue).toArray());
+        double comp = mean(evRuns.stream().map(r -> r.evidence().successCompletionRps()).filter(java.util.Objects::nonNull)
+                .mapToDouble(Double::doubleValue).toArray());
+        long inc = 0, ind = 0, intr = 0;
+        for (RunResult r : evRuns) {
+            inc += r.evidence().out("incomplete");
+            ind += r.evidence().out("indeterminate");
+            intr += r.evidence().interruptedMain() == null ? 0 : r.evidence().interruptedMain();
+        }
+        // pooled successes: only when EVERY contributing run has its raw log (never a partial pool)
+        long pooledN = -1;
+        double pMean = Double.NaN, pP99 = Double.NaN, pMax = Double.NaN;
+        long g30 = 0, g45 = 0;
+        String basis;
+        if (n == 0) {
+            basis = "unavailable-legacy";
+        } else if (n != runs.size()) {
+            basis = "unavailable-mixed-legacy-and-raw";
+        } else {
+            List<double[]> parts = new ArrayList<>();
+            boolean ok = true;
+            for (RunResult r : evRuns) {
+                Path raw = r.sourceFile() == null ? null : RawOutcomes.siblingOf(Path.of(r.sourceFile()));
+                if (raw == null) { ok = false; break; }
+                try {
+                    parts.add(RawOutcomes.read(raw).successDurations());
+                } catch (java.io.IOException ex) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok) {
+                basis = "unavailable-raw-missing";
+            } else {
+                double[] all = parts.stream().flatMapToDouble(java.util.Arrays::stream).toArray();
+                Stats.Summary su = Stats.Summary.of(all);
+                pooledN = su.count(); pMean = su.mean(); pP99 = su.p99(); pMax = su.max(); g30 = su.gt30s(); g45 = su.gt45s();
+                basis = "pooled-raw-successes(" + n + " runs)";
+            }
+        }
+        // ---- server evidence: all-or-nothing across the cell's runs; statuses say why not ----
+        String termStatus = allStatus(evRuns, RunEvidence::termStatus);
+        boolean termOk = "ok".equals(termStatus);
+        double tc = termOk ? sumAll(evRuns, RunEvidence::termCompleted) : Double.NaN;
+        double tf = termOk ? sumAll(evRuns, RunEvidence::termFailed) : Double.NaN;
+        double tx = termOk ? sumAll(evRuns, RunEvidence::termCancelled) : Double.NaN;
+        double tr = termOk ? sumAll(evRuns, RunEvidence::termRejected) : Double.NaN;
+        double inSpan = sumAll(evRuns, e -> e.clientSuccessInSpan() == null ? null : (double) e.clientSuccessInSpan());
+        // reconcile: EXACT counts. A cell total exists only when every run has both counts; the status is
+        // "equal" when the totals match, "differs" otherwise. No tolerance is applied here.
+        int recOk = (int) evRuns.stream().filter(r -> r.evidence().reconcileDiff() != null).count();
+        int termOkRuns = (int) evRuns.stream().filter(r -> "ok".equals(r.evidence().termStatus())).count();
+        String recBasis = n == 0 ? "" : evRuns.get(0).evidence().reconcileBasis();
+        double recServer = Double.NaN, recClient = Double.NaN, recDiff = Double.NaN;
+        String recStatus, recAdvisory = "";
+        if (n > 0 && recOk == n) {
+            recServer = sumAll(evRuns, RunEvidence::reconcileServer);
+            recClient = sumAll(evRuns, RunEvidence::reconcileClient);
+            recDiff = recServer - recClient;
+            recStatus = recDiff == 0.0 ? "equal" : "differs";
+            long outside = evRuns.stream().filter(r -> r.evidence().reconcileAdvisory().startsWith("outside")).count();
+            recAdvisory = outside == 0 ? "all-runs-within-advisory-tolerance" : outside + "-of-" + n + "-runs-outside-advisory-tolerance";
+        } else if (recOk > 0) {
+            recStatus = "partial(" + recOk + "/" + n + " runs have exact counts; first unavailable: "
+                    + evRuns.stream().map(r -> r.evidence().reconcileStatus()).filter(x -> x != null && x.startsWith("unavailable"))
+                            .findFirst().orElse("unavailable") + ")";
+        } else {
+            recStatus = n == 0 ? "" : allStatus(evRuns, RunEvidence::reconcileStatus);
+        }
+        // residency: sum(delta sum) / sum(delta count) over completed streams; never a mean of per-run means
+        String resStatus = allStatus(evRuns, RunEvidence::residencyStatus);
+        double resCount = Double.NaN, resMean = Double.NaN;
+        if ("ok".equals(resStatus)) {
+            resCount = sumAll(evRuns, RunEvidence::residencyCount);
+            double resSum = sumAll(evRuns, RunEvidence::residencySumS);
+            if (resCount > 0 && !Double.isNaN(resSum)) resMean = resSum / resCount;
+        }
+        // utilization: sum(busy) / sum(elapsed) workers; divided by the scraped pool size (must agree across runs)
+        String busyStatus = allStatus(evRuns, RunEvidence::busyStatus);
+        double occ = Double.NaN, poolSz = Double.NaN, util = Double.NaN, poolReq = Double.NaN;
+        String poolCheck = n == 0 ? "" : allStatus(evRuns, RunEvidence::poolSizeCheck);
+        if (evRuns.stream().anyMatch(r -> r.evidence().poolSizeCheck() != null && r.evidence().poolSizeCheck().startsWith("MISMATCH"))) {
+            poolCheck = evRuns.stream().map(r -> r.evidence().poolSizeCheck()).filter(x -> x != null && x.startsWith("MISMATCH")).findFirst().get();
+        }
+        if ("ok".equals(busyStatus)) {
+            double busy = sumAll(evRuns, RunEvidence::busyDeltaS);
+            double elapsed = sumAll(evRuns, RunEvidence::spanElapsedS);
+            if (elapsed > 0 && !Double.isNaN(busy)) occ = busy / elapsed;
+            List<Double> sizes = evRuns.stream().map(r -> r.evidence().poolSizeScraped()).distinct().toList();
+            List<Double> reqs = evRuns.stream().map(r -> r.evidence().poolSizeRequested()).distinct().toList();
+            if (reqs.size() == 1 && reqs.get(0) != null) poolReq = reqs.get(0);
+            if (sizes.size() == 1 && sizes.get(0) != null && !Double.isNaN(occ)) {
+                poolSz = sizes.get(0);
+                util = occ / poolSz;      // fraction of configured capacity
+            }
+        }
+        double e2e = sumAll(evRuns, RunEvidence::e2eSuccess);
+        double rej = sumAll(evRuns, RunEvidence::rejectDeltaMain);
+        return new EvidenceAgg(level, n, att, comp, pooledN, pMean, pP99, pMax, g30, g45, basis, inc, ind, intr,
+                termStatus, tc, tf, tx, tr, inSpan, recStatus == null ? "" : recStatus, recBasis == null ? "" : recBasis,
+                recServer, recClient, recDiff, recAdvisory, termOkRuns, recOk, resStatus, resCount, resMean,
+                busyStatus, occ, poolSz, poolReq, poolCheck, util, e2e, rej);
     }
 
     private void addIfNum(DescriptiveStatistics ds, int idx, String[] f) {

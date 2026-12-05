@@ -70,6 +70,8 @@ public class IngestCommand implements Callable<Integer> {
     private static final DateTimeFormatter DIR_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
     private static final Pattern DIR_TS_PATTERN = Pattern.compile("(\\d{8})_(\\d{6})");
 
+    private long skippedAttempts;
+    private long evidenceRuns;
     private java.util.Map<String, String> campaignManifestMap = java.util.Collections.emptyMap();
     private java.util.List<java.util.Map.Entry<LocalDateTime, String>> campaignCutoffs = new ArrayList<>();
 
@@ -88,6 +90,12 @@ public class IngestCommand implements Callable<Integer> {
                     .forEach(p -> parse(p, cutoff).ifPresent(results::add));
         }
         System.out.printf("Parsed %d k6 runs under %s%n", results.size(), resultsRoot);
+        if (skippedAttempts > 0) {
+            System.out.printf("  skipped %d run(s) whose campaign attempt is not status=ok (evidence stays on disk; never aggregated)%n",
+                    skippedAttempts);
+        }
+        System.out.printf("  window-correct evidence (schema 2): %d run(s); %d legacy run(s) report those fields as unavailable%n",
+                evidenceRuns, results.size() - evidenceRuns);
         java.util.Map<String, Long> tagCounts = new java.util.TreeMap<>();
         for (RunResult r : results) tagCounts.merge(r.calibrationTag(), 1L, Long::sum);
         for (var e : tagCounts.entrySet()) {
@@ -136,6 +144,10 @@ public class IngestCommand implements Callable<Integer> {
 
     private java.util.Optional<RunResult> parse(Path file, LocalDateTime cutoff) {
         try {
+            if (!attemptIsOk(file)) {
+                skippedAttempts++;
+                return java.util.Optional.empty();
+            }
             String content = Files.readString(file);
             int startIdx = content.indexOf('{');
             if (startIdx < 0) return java.util.Optional.empty();
@@ -151,6 +163,15 @@ public class IngestCommand implements Callable<Integer> {
                 errorsByType.put(k, ebt.path(k).isNumber() ? ebt.path(k).asInt() : 0);
             }
             Integer rejectDelta = rejectDeltaFromProm(file);
+            // Window-correct evidence (schema 2). When the raw outcome log is present the exported
+            // success percentiles come from IT (validated successes started in main), not from the
+            // k6 summary: one source of truth, and a run with zero validated successes has NO p99.
+            RunEvidence ev = evidence(file, root);
+            boolean rawBased = ev != null && "raw-outcomes".equals(ev.level()) && ev.success() != null;
+            Double e2e50 = rawBased ? finiteOrNull(ev.success().p50()) : nullOrDouble(root, "e2e_ms", "p50");
+            Double e2e95 = rawBased ? finiteOrNull(ev.success().p95()) : nullOrDouble(root, "e2e_ms", "p95");
+            Double e2e99 = rawBased ? finiteOrNull(ev.success().p99()) : nullOrDouble(root, "e2e_ms", "p99");
+            Double e2e999 = rawBased ? finiteOrNull(ev.success().p999()) : nullOrDouble(root, "e2e_ms", "p999");
             return java.util.Optional.of(new RunResult(
                     root.path("stack").asText(""),
                     root.path("workload").asText(""),
@@ -169,10 +190,7 @@ public class IngestCommand implements Callable<Integer> {
                     nullOrDouble(root, "ttft_ms", "p50"),
                     nullOrDouble(root, "ttft_ms", "p95"),
                     nullOrDouble(root, "ttft_ms", "p99"),
-                    nullOrDouble(root, "e2e_ms", "p50"),
-                    nullOrDouble(root, "e2e_ms", "p95"),
-                    nullOrDouble(root, "e2e_ms", "p99"),
-                    nullOrDouble(root, "e2e_ms", "p999"),
+                    e2e50, e2e95, e2e99, e2e999,
                     nullOrDouble(root, "e2e_failed_ms", "p50"),
                     nullOrDouble(root, "e2e_failed_ms", "p95"),
                     nullOrDouble(root, "e2e_failed_ms", "p99"),
@@ -187,7 +205,11 @@ public class IngestCommand implements Callable<Integer> {
                     root.path("prompt_variant").asText(""),
                     root.path("ai_backend").asText(""),
                     root.path("prompt_chars").isNumber() ? root.path("prompt_chars").asInt() : null,
-                    root.path("prompt_approx_tokens").isNumber() ? root.path("prompt_approx_tokens").asInt() : null));
+                    root.path("prompt_approx_tokens").isNumber() ? root.path("prompt_approx_tokens").asInt() : null,
+                    root.path("dispatch_mode").asText(""),
+                    root.path("run_id").asText(""),
+                    root.path("rep").asText("").isBlank() ? null : Integer.valueOf(root.path("rep").asText().trim()),
+                    ev));
         } catch (Exception e) {
             System.err.printf("skip %s: %s%n", file, e.getMessage());
             return java.util.Optional.empty();
@@ -323,6 +345,36 @@ public class IngestCommand implements Callable<Integer> {
         }
     }
 
+    private static Double finiteOrNull(double d) {
+        return Double.isNaN(d) || Double.isInfinite(d) ? null : d;
+    }
+
+    private RunEvidence evidence(Path file, JsonNode root) {
+        RunEvidence ev = EvidenceBuilder.build(file, root, root.path("workload").asText(""), root.path("target_rps").asInt(0));
+        if (ev != null) evidenceRuns++;
+        return ev;
+    }
+
+    /**
+     * A campaign attempt directory carries provenance.json. Only status=ok attempts are ingested;
+     * failed/quarantined/interrupted/running attempts remain on disk as evidence but never enter the
+     * statistics. Directories without provenance.json (every legacy run) are always ingested.
+     */
+    private boolean attemptIsOk(Path file) {
+        for (Path p = file.getParent(); p != null; p = p.getParent()) {
+            Path prov = p.resolve("provenance.json");
+            if (Files.exists(prov)) {
+                try {
+                    return "ok".equals(new ObjectMapper().readTree(prov.toFile()).path("status").asText(""));
+                } catch (IOException e) {
+                    return false;
+                }
+            }
+            if (p.equals(resultsRoot)) break;
+        }
+        return true;
+    }
+
     private Double nullOrDouble(JsonNode root, String group, String key) {
         JsonNode n = root.path(group).path(key);
         return n.isNumber() ? n.asDouble() : null;
@@ -340,7 +392,8 @@ public class IngestCommand implements Callable<Integer> {
                     + "tokens_per_response,prompt_variant,ai_backend,prompt_chars,prompt_approx_tokens,"
                     + RunResult.ERROR_TYPES.stream().map(t -> "err_" + t)
                         .collect(java.util.stream.Collectors.joining(","))
-                    + ",reject_delta");
+                    + ",reject_delta,dispatch_mode,run_id,rep,"
+                    + String.join(",", RunEvidence.COLUMNS));
             w.newLine();
             for (RunResult r : results) {
                 w.write(String.join(",",
@@ -365,7 +418,11 @@ public class IngestCommand implements Callable<Integer> {
                         + "," + RunResult.ERROR_TYPES.stream()
                             .map(t -> String.valueOf(r.errorsOfType(t)))
                             .collect(java.util.stream.Collectors.joining(","))
-                        + "," + intOrEmpty(r.rejectDelta()));
+                        + "," + intOrEmpty(r.rejectDelta())
+                        + "," + csv(r.dispatchMode()) + "," + csv(r.runId()) + "," + intOrEmpty(r.rep())
+                        + "," + String.join(",", r.evidence() == null
+                            ? java.util.Collections.nCopies(RunEvidence.COLUMNS.size(), "")
+                            : r.evidence().toCells().stream().map(this::csv).toList()));
                 w.newLine();
             }
         }

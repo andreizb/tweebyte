@@ -70,21 +70,36 @@ public record RunResult(
         String promptVariant,
         String aiBackend,
         Integer promptChars,
-        Integer promptApproxTokens
+        Integer promptApproxTokens,
+        // Campaign identity. dispatchMode is part of cellKey() ONLY when it is "handoff": the
+        // original MVC executor mode is "pinned" and legacy runs recorded nothing, so pinned and
+        // legacy runs deliberately share one cell (same behaviour, same configuration).
+        String dispatchMode,
+        String runId,
+        Integer rep,
+        // Window-correct evidence; null for legacy runs (every field then reads "unavailable").
+        RunEvidence evidence
 ) {
     /** Fixed column order for the classified error breakdown in runs.csv. */
     public static final java.util.List<String> ERROR_TYPES = java.util.List.of(
             "http_4xx", "http_5xx", "dial_timeout", "req_timeout", "addr_unavail",
-            "conn_reset", "conn_refused", "eof", "lgen", "other");
+            "conn_reset", "conn_refused", "eof", "lgen", "other", "incomplete");
 
-    /** Status==0 transport/admission failures (everything except application 4xx/5xx). */
+    /** Status==0 transport/admission failures. {@code incomplete} (a 200 that failed the SSE contract) is NOT transport. */
+    public static final java.util.List<String> TRANSPORT_TYPES = java.util.List.of(
+            "dial_timeout", "req_timeout", "addr_unavail", "conn_reset", "conn_refused", "eof", "lgen", "other");
+
     public int transportErrors() {
         if (errorsByType == null) return 0;
         int n = 0;
-        for (String k : ERROR_TYPES) {
-            if (!k.startsWith("http_")) n += errorsByType.getOrDefault(k, 0);
-        }
+        for (String k : TRANSPORT_TYPES) n += errorsByType.getOrDefault(k, 0);
         return n;
+    }
+
+    /** Arm label used in tables/figures: async-handoff, async-pinned (also legacy async) or reactive. */
+    public String arm() {
+        if (!"async".equals(stack)) return stack;
+        return "handoff".equals(dispatchMode) ? "async-handoff" : "async-pinned";
     }
 
     public int errorsOfType(String type) {
@@ -102,6 +117,7 @@ public record RunResult(
                 campaign == null ? "" : campaign,
                 tokensPerResponse == null ? "" : String.valueOf(tokensPerResponse),
                 promptVariant == null ? "" : promptVariant,
-                aiBackend == null ? "" : aiBackend);
+                aiBackend == null ? "" : aiBackend,
+                "handoff".equals(dispatchMode) ? "handoff" : "");
     }
 }

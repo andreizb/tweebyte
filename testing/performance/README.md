@@ -90,7 +90,7 @@ The AI-stream-summarize analysis pipeline ingests k6 result directories into a f
 Load-bearing rules, documented with the retained measurements in [`../RESULTS.md`](../RESULTS.md):
 
 - **Open-loop arrival-rate executors for new benchmarks.** Closed-loop conflates SUT response time with arrival rate at saturation.
-- **Use per-run tail latency for inference.** Report the mean of per-run p99s with a bootstrap 95 % CI (10 k resamples); label it as that statistic, not as the p99 of pooled requests.
+- **Use per-run tail latency for inference.** Report the mean of per-run p99s with a bootstrap 95 % CI (10 k resamples, seeded); label it as that statistic, not as the p99 of pooled requests. The pooled p99 over validated successes is exported separately (`pooled_p99`) and has no CI.
 - **Significance gate: Mann-Whitney U** at α = 0.05 paired async-vs-reactive. Welch's t-test is computed for reference only.
 - **Failed-request latency goes to a separate Trend** so reject-policy 5xx don't compress success p99.
 - **GC log pinned on the `benchmark` profile** (configured in [`../../deployment/docker-compose/`](../../deployment/docker-compose/)).
@@ -125,7 +125,7 @@ The engine drivers and workload wrappers use [`lib/cleanup.sh`](lib/cleanup.sh).
 - After a successful JMeter aggregation, remove only that owned directory's raw `*.jtl` files, including `*_filtered.jtl`, after checking `cells.csv` contains data and all registered writers have exited.
 - `KEEP_RAW=1` preserves raw files on success, failure, and cancellation.
 - On failure or cancellation, retain incomplete results and diagnostic artifacts. Do not delete an entire result directory because it is partial. A surviving writer or missing aggregation leaves raw data intact and produces a cleanup notice.
-- k6 text/JSON summaries and validation records are retained; k6 does not produce JTL files or a driver-level `cells.csv`. Its analysis pipeline aggregates the retained artifacts later.
+- k6 text/JSON summaries, validation records and, for the AI workload, the payload-free per-request outcome log (`*_outcomes.jsonl.gz`) are retained; k6 does not produce JTL files or a driver-level `cells.csv`. Its analysis pipeline aggregates the retained artifacts later.
 - Completed results from earlier cells, other sweeps, or other operators remain outside the current run's cleanup authority.
 
 ### What stays
@@ -210,7 +210,9 @@ The AI surface lives in tweet-service on both stacks:
 - **Input:** W2 uses seeded UUID `00000000-0000-0000-0000-000000000001`; seeding is idempotent and owned by `prepare.py`.
 - **Load:** the retained W0/W1/W2 primary grid uses target rates `10 25 50 75 100 125 150 175 190 200 210 225 250 300 350 400 500 650`, open-loop ramping to constant arrival rate, 60-second warmup, and 180-second measurement.
 - **Cell identity:** stack, workload, transport, target rate, pool, reject policy, cancellation rate, calibration, campaign, output tokens, prompt variant, and backend. These analysis dimensions prevent accidental pooling; they are operational metadata rather than result labels.
-- **Analysis:** the Maven analysis module ingests k6 summaries, calculates per-run-p99 bootstrap intervals and Mann–Whitney U comparisons, and generates CSV/PNG outputs. Run each subcommand with `--help`.
+- **Analysis:** the Maven analysis module ingests k6 summaries and the per-request raw outcome log, calculates per-run-p99 bootstrap intervals (seeded, reproducible) and Mann–Whitney U comparisons, and generates CSV/PNG outputs. Run each subcommand with `--help`.
+- **Success is a validated stream, not HTTP 200.** `k6/workloads/ai-stream-summarize/lib/sse-contract.js` is imported by `script.js`; truncated or malformed 200s, a missing or misordered W2 tool event, and short streams are `incomplete` and never enter success statistics. Attempted rate (by start), successful steady-state completions per second (by finish inside main) and drain are separate columns.
+- **Standard campaign:** `k6/workloads/ai-stream-summarize/run.sh campaign` runs the historical grid, the MVC handoff arm, the probes and the pool sweep with one command and resumes on re-run; `AI_DRY_RUN=1` prints the exact run list and estimated time. Contract, phase definitions, resume rules and the backend metrics still to be added: [`k6/workloads/ai-stream-summarize/campaign/README.md`](k6/workloads/ai-stream-summarize/campaign/README.md).
 - **Live backend:** `testing/performance/k6/workloads/ai-stream-summarize/realism-backend.sh up|down|status` manages host `mlx_lm.server`; it stays outside Compose because Docker Desktop cannot expose Apple Metal.
 
 ## Pinned versions (recorded benchmark environment)

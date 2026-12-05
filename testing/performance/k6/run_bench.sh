@@ -52,6 +52,10 @@ DOCKER_K6_ARGS=()
 
 CONCURRENCIES_RAW="${CONCURRENCIES:-1 5 10 15 20 25 50 75 100 200 400 600 800 1000}"
 RUNS="${RUNS:-5}"
+FIRST_RUN="${FIRST_RUN:-1}"
+CURRENT_REP=""
+OUTCOMES_JSONL=""
+SAMPLER_START_OFFSET=""
 WARMUP_SECS_RAW="${WARMUP_SECS:-60s}"
 DURATION="${DURATION:-3m}"
 COLLECT_RESOURCES="${COLLECT_RESOURCES:-1}"
@@ -163,6 +167,19 @@ ai-stream-summarize flags:
                                  same calibration parameters can appear in multiple
                                  campaigns, and the analysis pipeline treats them as
                                  separate cells. Default: ad-hoc.
+  --ai-dispatch-mode <mode>      Recorded dispatch mode (pinned|handoff) for the MVC arm. Metadata
+                                 only: the runner sets app.concurrency.stream.dispatch-mode on the
+                                 JVM; k6 never changes it. Empty for legacy/reactive runs.
+  --ai-run-id <id>               Stable campaign run id, recorded in the k6 summary.
+  --ai-ramp <secs>               Warmup ramp seconds (default 20); also positions the main-window
+                                 resource sampler.
+  --ai-graceful-stop <secs>      k6 gracefulStop = quiet gap before main AND drain after main
+                                 (default 60).
+  --ai-tool-after <N>            app.ai.tool-call-after-tokens, for the W2 tool-order contract
+                                 (default 75).
+  --first-run <N>                Repetition number of the first run (default 1). With --runs 1 this
+                                 makes the file names <c>_<N>.* so a campaign can run ONE
+                                 repetition per invocation and keep its repetition number.
   --readiness-grace <secs>       Seconds the SUT must respond to /actuator/health = UP
                                  and /actuator/prometheus = 200 before warmup begins.
                                  If either fails during this window, the cell is
@@ -298,6 +315,12 @@ parse_args() {
       --ai-reject-policy-tag) AI_REJECT_POLICY_TAG="$2"; shift 2 ;;
       --ai-calibration-tag) AI_CALIBRATION_TAG="$2"; shift 2 ;;
       --ai-campaign) AI_CAMPAIGN="$2"; shift 2 ;;
+      --ai-dispatch-mode) AI_DISPATCH_MODE="$2"; shift 2 ;;
+      --ai-run-id) AI_RUN_ID="$2"; shift 2 ;;
+      --ai-ramp) AI_RAMP_SECS="$2"; shift 2 ;;
+      --ai-graceful-stop) AI_GRACEFUL_STOP="$2"; shift 2 ;;
+      --ai-tool-after) AI_TOOL_AFTER_TOKENS="$2"; shift 2 ;;
+      --first-run) FIRST_RUN="$2"; shift 2 ;;
       --readiness-grace) READINESS_GRACE_SECS="$2"; shift 2 ;;
       --prom-poll-secs) PROM_POLL_SECS="$2"; shift 2 ;;
 
@@ -320,6 +343,7 @@ validate_generic_args() {
   COLLECT_RESOURCES="$(normalize_bool "COLLECT_RESOURCES" "$COLLECT_RESOURCES")"
   AUTO_PREPARE="$(normalize_bool "AUTO_PREPARE" "$AUTO_PREPARE")"
   require_positive_int "RUNS" "$RUNS"
+  require_positive_int "FIRST_RUN" "$FIRST_RUN"
   require_positive_int "SAMPLE_EVERY_SECS" "$SAMPLE_EVERY_SECS"
 
   read -r -a CONCURRENCY_LIST <<<"$CONCURRENCIES_RAW"
@@ -383,6 +407,7 @@ resolve_docker_addressing() {
     --network "$COMPOSE_NETWORK"
     --ulimit "nofile=1048576:1048576"
     -v "${WORKLOAD_HOME}:/work"
+    -v "${OUT_DIR}:/out"
     -w /work
     "$K6_DOCKER_IMAGE"
   )
@@ -859,6 +884,12 @@ build_k6_env_args() {
         -e "REJECT_POLICY_TAG=${AI_REJECT_POLICY_TAG:-}"
         -e "CALIBRATION_TAG=${AI_CALIBRATION_TAG:-mock-defaults}"
         -e "CAMPAIGN=${AI_CAMPAIGN:-ad-hoc}"
+        -e "DISPATCH_MODE=${AI_DISPATCH_MODE:-}"
+        -e "RUN_ID=${AI_RUN_ID:-}"
+        -e "REP=${CURRENT_REP:-}"
+        -e "RAMP_SECS=${AI_RAMP_SECS:-20}s"
+        -e "GRACEFUL_STOP=${AI_GRACEFUL_STOP:-60}s"
+        -e "TOOL_AFTER_TOKENS=${AI_TOOL_AFTER_TOKENS:-75}"
       )
       # The realistic microblogging activity-summary prompt is the default. It lives
       # canonically in script.js (single source of truth); only forward PROMPT when the
@@ -958,6 +989,36 @@ prom_poll_loop() {
     rcanc=$(extract "tweebyte_reactive_streams_cancelled_total")
     rerr=$(extract "tweebyte_reactive_streams_errored_total")
     printf '%d,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$t" "$pa" "$qd" "$ps" "$pcs" "$pms" "$qc" "$tc" "$rt" "$rin" "$rcomp" "$rcanc" "$rerr" >> "$out_csv"
+    sleep "$interval"
+  done
+}
+
+prom_poll_loop_ai() {
+  # AI-streaming poller. Columns come from lib/prom_metrics.tsv, so the scrape list lives in ONE
+  # reviewed file. Differences from the legacy loop (kept above for other workloads):
+  #   * reactive in-flight is read from tweebyte_reactive_inflight_streams (the registered gauge;
+  #     the old tweebyte_reactive_streams_in_flight never existed, so the column was always 0);
+  #   * an absent series yields an EMPTY cell (unavailable), not 0;
+  #   * every row carries ts_ms (epoch ms) so the ingester can window deltas on the k6 main window
+  #     instead of subtracting first-from-last over warmup + idle gap + main + drain;
+  #   * server terminal evidence: tweebyte_ai_e2e_seconds_count by outcome (W1/W2 only).
+  local actuator_url="$1" out_csv="$2"
+  local interval="${PROM_POLL_SECS:-1}"
+  local lib="${WORKLOADS_ROOT}/ai-stream-summarize/lib"
+  # shellcheck source=/dev/null
+  source "${lib}/preflight.sh"
+  local spec="${lib}/prom_metrics.tsv" awkf="${lib}/prom_extract.awk"
+  local hdr snap row ts now t0 t
+  hdr="$(awk -F'\t' -v mode=header -f "$awkf" "$spec")"
+  echo "t_secs,${hdr},ts_ms" > "$out_csv"
+  t0=$(date +%s)
+  while :; do
+    snap="$(prom_snapshot "$actuator_url" 2>/dev/null || true)"
+    ts="$(epoch_ms)"
+    now=$(date +%s)
+    t=$((now - t0))
+    row="$(printf '%s\n' "$snap" | awk -F'\t' -v mode=row -f "$awkf" "$spec" -)"
+    printf '%d,%s,%s\n' "$t" "$row" "$ts" >> "$out_csv"
     sleep "$interval"
   done
 }
@@ -1102,6 +1163,15 @@ main() {
   require_positive_int "WARMUP seconds" "$(secs_from_duration "$WARMUP_SECS_RAW")"
   MAIN_SECS="$(secs_from_duration "$DURATION")"
   require_positive_int "DURATION seconds" "$MAIN_SECS"
+  # Resource sampling must start when the MAIN window opens. The AI script delays main by
+  # ramp + warmup + gracefulStop (quiet gap); sampling from `warmup` seconds, as before, put the
+  # warmup tail and the idle gap into the per-cell CPU/heap aggregates. Other workloads keep the
+  # legacy offset because their scripts start main right after warmup.
+  if [[ "$WORKLOAD" == "ai-stream-summarize" ]]; then
+    SAMPLER_START_OFFSET=$(( ${AI_RAMP_SECS:-20} + $(secs_from_duration "$WARMUP_SECS_RAW") + ${AI_GRACEFUL_STOP:-60} ))
+  else
+    SAMPLER_START_OFFSET="$(secs_from_duration "$WARMUP_SECS_RAW")"
+  fi
 
   mkdir -p "$RESULTS_ROOT"
   OUT_DIR="$(mktemp -d "${RESULTS_ROOT}/results_${WORKLOAD_SLUG}_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
@@ -1114,12 +1184,17 @@ main() {
     echo "base_url=${BASE_URL}"
     echo "actuator_url=${ACTUATOR_URL}"
     echo "created_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    echo "k6_version=$("$K6_BIN" version 2>/dev/null | head -1 | tr -d ',')"
+    echo "ai_run_id=${AI_RUN_ID:-}"
+    echo "ai_dispatch_mode=${AI_DISPATCH_MODE:-}"
+    echo "first_run=${FIRST_RUN}"
   } > "${OUT_DIR}/run_metadata.env"
 
   print_config
 
   for c in "${CONCURRENCY_LIST[@]}"; do
-    for i in $(seq 1 "$RUNS"); do
+    for i in $(seq "$FIRST_RUN" $((FIRST_RUN + RUNS - 1))); do
+      CURRENT_REP="$i"
       echo "Running workload=$WORKLOAD concurrency=$c iteration=$i..."
 
       RUN_TXT="$OUT_DIR/${c}_${i}.txt"
@@ -1144,26 +1219,42 @@ main() {
 
       # in-run Prometheus poller. Captures pool/queue/rejections time-series
       # alongside the k6 run — the data the §5.12 attribution figure needs.
-      prom_poll_loop "$ACTUATOR_URL" "$PROM_CSV" &
+      if [[ "$WORKLOAD" == "ai-stream-summarize" ]]; then
+        prom_poll_loop_ai "$ACTUATOR_URL" "$PROM_CSV" &
+      else
+        prom_poll_loop "$ACTUATOR_URL" "$PROM_CSV" &
+      fi
       PROM_PID=$!
       cleanup_track_writer "$PROM_PID"
 
+      # AI workload: one payload-free JSON record per request is captured through
+      # `k6 --console-output` (VUs cannot share memory, so a handleSummary cannot see them).
+      # --log-format raw keeps each line a bare JSON object. The file is <c>_<i>_outcomes.jsonl.
+      local -a K6_OUT_ARGS=()
+      OUTCOMES_JSONL="$OUT_DIR/${c}_${i}_outcomes.jsonl"
+      if [[ "$WORKLOAD" == "ai-stream-summarize" ]]; then
+        if [[ "$MODE" == "docker" ]]; then
+          K6_OUT_ARGS=(--log-format raw "--console-output=/out/${c}_${i}_outcomes.jsonl")
+        else
+          K6_OUT_ARGS=(--log-format raw "--console-output=${OUTCOMES_JSONL}")
+        fi
+      fi
       if [[ "$MODE" == "docker" ]]; then
         # Run k6 as a sibling container inside the compose network with the
         # host-fd-starvation workaround applied. SCRIPT_JS becomes /work/script.js
         # after the bind-mount of WORKLOAD_HOME. K6_ENV_ARGS already uses
         # K6_BASE_URL (container IP) for BASE_URL.
-        docker "${DOCKER_K6_ARGS[@]}" run "${K6_ENV_ARGS[@]}" /work/script.js \
+        docker "${DOCKER_K6_ARGS[@]}" run "${K6_OUT_ARGS[@]}" "${K6_ENV_ARGS[@]}" /work/script.js \
           >> "$RUN_TXT" 2>&1 &
       else
-        "$K6_BIN" run "${K6_ENV_ARGS[@]}" "$SCRIPT_JS" >> "$RUN_TXT" 2>&1 &
+        "$K6_BIN" run "${K6_OUT_ARGS[@]}" "${K6_ENV_ARGS[@]}" "$SCRIPT_JS" >> "$RUN_TXT" 2>&1 &
       fi
       K6_PID=$!
       cleanup_track_writer "$K6_PID"
 
       if [[ "$COLLECT_RESOURCES" == "1" ]]; then
         (
-          sleep "$(secs_from_duration "$WARMUP_SECS_RAW")"
+          sleep "$SAMPLER_START_OFFSET"
           if kill -0 "$K6_PID" >/dev/null 2>&1; then
             sample_resources "$K6_PID" "$c" "$i" "$RES_CSV" "$ACTUATOR_URL" "$SAMPLE_EVERY_SECS"
           fi
@@ -1186,6 +1277,12 @@ main() {
 
       # post-run scan for transport-error signatures inside the run text.
       scan_for_connection_errors "$RUN_TXT" "$VAL_TXT"
+
+      # Raw outcome log: lossless gzip after the run (the ingester reads .jsonl or .jsonl.gz).
+      # Bench-owned file only; never touches another directory.
+      if [[ "$WORKLOAD" == "ai-stream-summarize" && "${AI_GZIP_OUTCOMES:-1}" == "1" && -s "$OUTCOMES_JSONL" ]]; then
+        gzip -f "$OUTCOMES_JSONL"
+      fi
 
       print_pretty_summary "$RUN_TXT" "$RES_CSV" "$c" "$i"
     done
