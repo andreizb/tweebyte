@@ -41,7 +41,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 WORKLOAD_DIR = HERE.parent
 REPO = WORKLOAD_DIR.parents[4]
-PINNED_K6 = "1.7.1"
+# Pilot-local pin: this detached pilot worktree runs the installed Homebrew k6 v2.4.0.
+# Focused SSE and W2 driver fixtures pass on it; the upstream campaign pin remains v1.7.1.
+PINNED_K6 = "2.4.0"
 ARM_ORDER = ["async-pinned", "async-handoff", "reactive"]
 # plan.jsonl columns computed from a run row (never part of its configuration hash)
 DERIVED_PLAN_FIELDS = ("order", "config_hash", "code_fp", "command", "labels")

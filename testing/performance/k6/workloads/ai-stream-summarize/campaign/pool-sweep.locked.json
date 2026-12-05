@@ -1,0 +1,99 @@
+{
+  "_comment": "Article revision: W1 T=800 spans clean 150 to overloaded 200 and 250 on Mac; W2 T=200 collision resolved with five explicit points. Other rates retain the declared residence-based candidates; not measured thresholds.",
+  "locked": true,
+  "arms": [
+    "async-pinned"
+  ],
+  "pools": [
+    200,
+    400,
+    800
+  ],
+  "runs_per_cell": 3,
+  "assumed_residency_s": {
+    "W0": 1.84,
+    "W1": 2.0,
+    "W2": 2.9
+  },
+  "bracket_factors": [
+    0.9,
+    0.95,
+    1.0,
+    1.05,
+    1.1
+  ],
+  "rate_step": 5,
+  "rates": {
+    "W0": {
+      "200": [
+        100,
+        105,
+        110,
+        115,
+        120
+      ],
+      "400": [
+        195,
+        205,
+        215,
+        230,
+        240
+      ],
+      "800": [
+        390,
+        415,
+        435,
+        455,
+        480
+      ]
+    },
+    "W1": {
+      "200": [
+        90,
+        95,
+        100,
+        105,
+        110
+      ],
+      "400": [
+        180,
+        190,
+        200,
+        210,
+        220
+      ],
+      "800": [
+        150,
+        160,
+        170,
+        180,
+        190,
+        200,
+        250
+      ]
+    },
+    "W2": {
+      "200": [
+        60,
+        65,
+        70,
+        75,
+        80
+      ],
+      "400": [
+        125,
+        130,
+        140,
+        145,
+        150
+      ],
+      "800": [
+        250,
+        260,
+        275,
+        290,
+        305
+      ]
+    }
+  }
+}

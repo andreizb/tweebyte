@@ -972,7 +972,9 @@ dependency_probe() {
   case "$1" in
     tool-user)
       body="$(curl -fs --max-time 3 "$2" 2>/dev/null)" || return 1
-      printf '%s' "$body" | grep -Eq '"userName"[[:space:]]*:[[:space:]]*"'"${AI_TOOL_USER:-benchmark_user}"'"'
+      # Async user-service serializes UserDto.userName as "user_name"; accept both
+      # spellings so the readiness gate matches the actual backend contract.
+      printf '%s' "$body" | grep -Eq '"(userName|user_name)"[[:space:]]*:[[:space:]]*"'"${AI_TOOL_USER:-benchmark_user}"'"'
       ;;
     live-model) curl -fs --max-time 3 -o /dev/null "$2" 2>/dev/null ;;
     *) return 1 ;;

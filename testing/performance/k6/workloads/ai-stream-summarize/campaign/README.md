@@ -53,6 +53,23 @@ AI_DRY_RUN=1 AI_DRY_RUN_STRICT=1 ./testing/performance/k6/workloads/ai-stream-su
 AI_CAMPAIGN_CONFIG=pilot AI_DRY_RUN=1 AI_DRY_RUN_STRICT=1 ./testing/performance/k6/workloads/ai-stream-summarize/run.sh campaign
 ```
 
+For the article revision, use the checked-in locked grids instead of the exploratory defaults.
+Set these from the repository root before both the strict dry run and the real campaign:
+
+```sh
+campaign_dir="$PWD/testing/performance/k6/workloads/ai-stream-summarize/campaign"
+export AI_CAMPAIGN_CONFIG=standard AI_CAMPAIGN_ID=tweebyte-article-final-v1
+export AI_POOL_SWEEP_FILE="$campaign_dir/pool-sweep.locked.json"
+export AI_TRANSITION_FILE="$campaign_dir/transition.locked.json"
+export KEEP_RAW=1
+```
+
+With the native live-probe environment set as above, this plan has 496 runs, including 11 live probes.
+Do not reuse pilot or exploratory results in this campaign. The final W1 pinned pool-800 grid includes
+150/160/170/180/190/200/250 requests/s; the interior points locate degradation rather than assuming
+the cutoff from the scout.
+
+
 Each prints the run counts, the proposed transition rates and repeat counts, every cell shared between groups,
 the rate collisions, the time estimate, the full run list, the preflight and the runtime environment it would
 record, and writes `plan.jsonl`, `plan.tsv`, `plan.summary.txt`, `plan.transition.tsv`, `plan.reuse.tsv`,
