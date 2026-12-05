@@ -1,0 +1,183 @@
+{
+  "_comment": "Standard campaign definition. Historical settings are reconstructed from testing/RESULTS.md sections 4.2-4.6 and the checked-in run.sh profiles; each block names its source. Items the retained record does not state are marked unknown or provisional, never invented. Matched transition points: transition.json; pool sweep: pool-sweep.json. The small Mac pilot is a separate definition (pilot.json, campaign id tweebyte-pilot-v1).",
+  "grid_rps": [
+    10,
+    25,
+    50,
+    75,
+    100,
+    125,
+    150,
+    175,
+    190,
+    200,
+    210,
+    225,
+    250,
+    300,
+    350,
+    400,
+    500,
+    650
+  ],
+  "historical": {
+    "basis": "RESULTS.md 4.2/4.3 (grid, n per cell) + run.sh full-current/one-day-current pins",
+    "pool": 400,
+    "queue_capacity": 4000,
+    "reject_policy": "abort",
+    "mock_tokens": 150,
+    "mock_itl_ms": 11,
+    "tokens_per_response": 150,
+    "prealloc_vus": 15000,
+    "max_vus": 30000,
+    "ramp_s": 20,
+    "warmup_s": 60,
+    "main_s": 180,
+    "graceful_stop_s": 60,
+    "calibration_tag": "qwen-3.5-4b-mlxlm-v2",
+    "reps_by_cell": {
+      "W0": {
+        "210": 5,
+        "225": 5
+      },
+      "W1": {
+        "190": 5,
+        "200": 5,
+        "210": 5
+      },
+      "W2": {
+        "125": 5,
+        "150": 5
+      }
+    },
+    "default_reps": 1,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ],
+    "workloads": [
+      "W0",
+      "W1",
+      "W2"
+    ]
+  },
+  "handoff": {
+    "basis": "new arm. W0: the complete historical grid, same rates and repetitions. W1/W2: the historical 5-repetition knee cells plus the next grid rate above each knee; repetitions equal the baseline's at that rate.",
+    "arm": "async-handoff",
+    "w0_rates": "grid",
+    "targeted_rates": {
+      "W1": [
+        190,
+        200,
+        210,
+        225
+      ],
+      "W2": [
+        125,
+        150,
+        175
+      ]
+    }
+  },
+  "probe_output": {
+    "basis": "RESULTS.md 4.4 (W1; tokens 64/150/400 x rps 100/200/400; n=1; both stacks) + run.sh output-token-scout. The scout script also lists W2 but 4.4 retains W1 only, so W1 only is reproduced.",
+    "workloads": [
+      "W1"
+    ],
+    "tokens": [
+      64,
+      150,
+      400
+    ],
+    "rates": [
+      100,
+      200,
+      400
+    ],
+    "reps": 1,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ]
+  },
+  "probe_buffered": {
+    "basis": "RESULTS.md 4.5 (buffered W1, rps 100/200/400, n=3, both stacks) + run.sh buffered-rep",
+    "workloads": [
+      "W1"
+    ],
+    "rates": [
+      100,
+      200,
+      400
+    ],
+    "reps": 3,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ]
+  },
+  "probe_live": {
+    "basis": "RESULTS.md 4.6 retains one or two runs per stack and prompt size: short 2 MVC / 2 WebFlux, medium 2 / 2, long 1 / 2 = 11 runs. The command that produced them is not recoverable (4.6 records prompt, stack, n, prompt size, TTFT/E2E percentiles and errors only), and the older section 5.13 realism subset was a Docker experiment. This is a rebuilt native-local low-rate prompt-length probe: host JVMs, host k6, and Qwen3.5-4B-MLX-4bit served on the same host by mlx_lm.server. Endpoint, offered rate, phases and token cap below are PROVISIONAL until the Mac pilot verifies them; both stacks use exactly the same settings.",
+    "endpoint": "W1: POST /tweets/ai/users/00000000-0000-0000-0000-000000000001/conversations/<fresh uuid>/summarize, Accept: text/event-stream, body {\"prompt\": <prompts.json short|medium|long>}; tweet-service then streams from LIVE_LLM_BASE_URL/v1/chat/completions with model LIVE_LLM_MODEL",
+    "workloads": [
+      "W1"
+    ],
+    "prompts": [
+      "short",
+      "medium",
+      "long"
+    ],
+    "rates": [
+      2
+    ],
+    "reps_by_prompt_arm": {
+      "short": {
+        "async-pinned": 2,
+        "reactive": 2
+      },
+      "medium": {
+        "async-pinned": 2,
+        "reactive": 2
+      },
+      "long": {
+        "async-pinned": 1,
+        "reactive": 2
+      }
+    },
+    "warmup_s": 30,
+    "main_s": 60,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ],
+    "default_live_max_tokens": 200,
+    "provisional": {
+      "offered_rps": "2: the lowest rate of the checked-in realism-live profile (RPS_LIST 2 5 10) and the documented live ceiling (old section 5.13.4); verify on the pilot that short and medium stay clean",
+      "phases": "ramp 20 s + warmup 30 s + quiet gap 60 s + main 60 s + drain up to 60 s (realism-live defaults)",
+      "max_tokens": "200 (LIVE_LLM_MAX_TOKENS default, as in old section 5.13.3)",
+      "request_timeout_s": "60 (script.js REQ_TIMEOUT default)",
+      "server": "mlx_lm.server --decode-concurrency 8 --prompt-concurrency 8 --chat-template-args '{\"enable_thinking\": false}' (realism-backend.sh defaults)"
+    },
+    "not_recorded_in_results_md": {
+      "endpoint": "unknown",
+      "offered_rps": "unknown",
+      "warmup_and_main": "unknown",
+      "max_tokens": "unknown",
+      "k6_vus_and_timeout": "unknown",
+      "mlx_lm_version_and_flags": "unknown",
+      "why_long_mvc_kept_one_run": "unknown"
+    },
+    "timing_label": "k6 first-byte time (timings.waiting) is HTTP TTFB, a proxy for TTFT; it is reported as http_ttfb_*"
+  },
+  "estimate_assumptions": {
+    "_note": "Wall-clock model for the dry-run. These are ASSUMPTIONS, not measurements; override with AI_EST_*.",
+    "infra_up_s": 120,
+    "analysis_build_and_ingest_s": 180,
+    "boot_s": 90,
+    "teardown_s": 20,
+    "per_run_overhead_s": 15,
+    "drain_worst_case_s": 60,
+    "drain_typical_s": 10
+  },
+  "calibration_sha256": "bd67945e84987a5eafbf5fc6f5c7fdeaa0e8266675d740f83637c3c4ac0ff7c6"
+}

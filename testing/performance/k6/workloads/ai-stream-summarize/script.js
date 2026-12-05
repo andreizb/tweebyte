@@ -21,12 +21,27 @@
 //   TOKENS_PER_RESPONSE: app's configured mock output count (recorded as metadata; W1/W2)
 //   PROMPT_VARIANT: label for the prompt sent (canonical|short|medium|long; default canonical)
 //   AI_BACKEND_TAG: mock|live, recorded as ai_backend so mock and live cells never pool
+//   RUN_ID / DISPATCH_MODE / REP: campaign identity recorded in the summary (metadata only)
+//   TOOL_AFTER_TOKENS: app.ai.tool-call-after-tokens (default 75), W2 tool-order contract
+//   TOOL_USER: expected user name inside the W2 `[tool:<name>]` event (default benchmark_user)
+//   RAW_OUTCOMES: 1 (default) logs one payload-free JSON record per request via console.log;
+//                 run_bench.sh captures it with `k6 --console-output` as <c>_<i>_outcomes.jsonl
+//
+// Success means a VALIDATED complete stream (lib/sse-contract.js), never HTTP 200 alone.
+// Phases: attempts are counted by START; successful completions/s by FINISH inside the main
+// window; requests finishing after the main window are drain and never inflate main completions.
 //
 // Uses ramping-arrival-rate → constant-arrival-rate (open-loop).
 // Do NOT switch to constant-vus (closed-loop invalidates H1 claims).
 
 import http from 'k6/http';
+import exec from 'k6/execution';
+import { sha256 } from 'k6/crypto';
 import { Trend, Counter } from 'k6/metrics';
+import { expectationFor } from './lib/sse-contract.js';
+import {
+  classifyOutcome, completionPhase, buildRecord, OUTCOMES, FAILURE_OUTCOMES,
+} from './lib/outcome.js';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:9092';
 const WORKLOAD = (__ENV.WORKLOAD || 'W1').toUpperCase();
@@ -74,6 +89,12 @@ const WORKLOAD_VARIANT = __ENV.WORKLOAD_VARIANT || (
 const TOKENS_PER_RESPONSE = Number(__ENV.TOKENS_PER_RESPONSE || 150);
 const PROMPT_VARIANT = __ENV.PROMPT_VARIANT || 'canonical';
 const AI_BACKEND = (__ENV.AI_BACKEND_TAG || 'mock').toLowerCase();
+const RUN_ID = __ENV.RUN_ID || '';
+const DISPATCH_MODE = __ENV.DISPATCH_MODE || '';
+const REP = __ENV.REP || '';
+const TOOL_AFTER_TOKENS = Number(__ENV.TOOL_AFTER_TOKENS || 75);
+const TOOL_USER = __ENV.TOOL_USER || 'benchmark_user';
+const RAW_OUTCOMES = (__ENV.RAW_OUTCOMES || '1') !== '0';
 const REQ_TIMEOUT = __ENV.REQ_TIMEOUT || '60s';
 const PREALLOC_VUS = Number(__ENV.PREALLOC_VUS || Math.max(100, TARGET_RPS * 5));
 const MAX_VUS = Number(__ENV.MAX_VUS || PREALLOC_VUS * 3);
@@ -100,10 +121,18 @@ if (WORKLOAD === 'W0' && TRANSPORT === 'buffered') {
   );
 }
 
-// Steady-state metrics — emitted ONLY from the `main` scenario so warmup ramp
-// samples (which include cold JIT, lazy class loading, and unsteady arrivals)
-// don't leak into the per-run p99 reported in handleSummary. Errors and cancels
-// are also gated to `main` so the per-cell error rate matches the latency window.
+// Steady-state metrics — emitted ONLY from the `main` scenario so warmup ramp samples (cold JIT,
+// lazy class loading, unsteady arrivals) never leak into the reported statistics.
+//
+// Populations (all counted by where the request STARTED unless noted):
+//   ai_e2e_ms / ai_ttft_ms   validated successes started in main (finish may be in drain, so slow
+//                            requests are NOT censored out of the tail)
+//   ai_e2e_failed_ms         every failure (incomplete 200, 4xx/5xx, transport): kept separate so
+//                            reject-policy 5xx never compress success p99
+//   ai_attempts              iterations STARTED in main (offered/attempted rate numerator);
+//                            incremented at start, so requests killed at gracefulStop still count
+//   ai_main_success_done     successes that FINISHED inside the main window (steady-state
+//                            completions/s numerator); ai_drain_success_done finished in drain
 const ttft = new Trend('ai_ttft_ms', true);
 const e2e = new Trend('ai_e2e_ms', true);
 const e2eFailed = new Trend('ai_e2e_failed_ms', true);
@@ -111,46 +140,28 @@ const reqCount = new Counter('ai_requests');
 const errCount = new Counter('ai_errors');
 const cancelCount = new Counter('ai_cancels');
 const dropCount = new Counter('ai_dropped_arrivals');
-
-// Error CLASSIFICATION — split the failed population so transport/admission
-// collapse (k6 ↔ connector) is never silently counted as application-level
-// AbortPolicy rejection. status>=500 ≈ app failure (incl. the streamExecutor's
-// AbortPolicy 5xx); status==0 carries a Go transport error string we bucket by
-// signature. The authoritative AbortPolicy count is Prometheus reject_delta
-// (added by the analysis ingester), not anything k6 can see.
-const errHttp4xx = new Counter('ai_err_http_4xx');
-const errHttp5xx = new Counter('ai_err_http_5xx');
-const errDialTimeout = new Counter('ai_err_dial_timeout');
-const errReqTimeout = new Counter('ai_err_req_timeout');
-const errAddrUnavail = new Counter('ai_err_addr_unavail');
-const errConnReset = new Counter('ai_err_conn_reset');
-const errConnRefused = new Counter('ai_err_conn_refused');
-const errEof = new Counter('ai_err_eof');
-const errLgen = new Counter('ai_err_lgen');   // load-generator failure (k6 fd/DNS) — SUT never saw it
-const errOther = new Counter('ai_err_other');
-
-function classifyError(res) {
-  if (res.status >= 500) return errHttp5xx;
-  if (res.status >= 400) return errHttp4xx;
-  // status 0 — transport failure; the Go net error string carries the cause.
-  const e = (res.error || '').toLowerCase();
-  // Load-generator-side failures: the SUT never received the request. These invalidate the
-  // cell (it measures k6's limits, not the server's) — bucketed apart from server transport.
-  if (e.indexOf('too many open files') >= 0 || e.indexOf('no such host') >= 0) return errLgen;
-  // Client transport/buffer exhaustion (ephemeral ports / socket buffers).
-  if (e.indexOf('assign requested address') >= 0 || e.indexOf('no buffer space') >= 0) return errAddrUnavail;
-  // TCP connect / accept-backlog collapse.
-  if (e.indexOf('i/o timeout') >= 0 || e.indexOf('operation timed out') >= 0) return errDialTimeout;
-  // Connected but no response within REQ_TIMEOUT.
-  if (e.indexOf('request timeout') >= 0 || e.indexOf('context deadline') >= 0
-      || e.indexOf('client.timeout') >= 0 || e.indexOf('awaiting response headers') >= 0) return errReqTimeout;
-  // Mid-stream / write-side close.
-  if (e.indexOf('connection reset') >= 0 || e.indexOf('reset by peer') >= 0
-      || e.indexOf('broken pipe') >= 0) return errConnReset;
-  if (e.indexOf('connection refused') >= 0) return errConnRefused;
-  if (e.indexOf('eof') >= 0) return errEof;
-  return errOther;
+const attemptCount = new Counter('ai_attempts');
+const mainDone = new Counter('ai_main_done');
+const mainSuccessDone = new Counter('ai_main_success_done');
+const drainDone = new Counter('ai_drain_done');
+const drainSuccessDone = new Counter('ai_drain_success_done');
+const gt30 = new Counter('ai_success_gt_30s');
+const gt45 = new Counter('ai_success_gt_45s');
+// One Counter per retained outcome class (started-in-main population).
+const outcomeCounters = {};
+for (const o of OUTCOMES) {
+  outcomeCounters[o] = new Counter('ai_out_' + o);
 }
+
+const EXPECTATION = expectationFor({
+  workload: WORKLOAD,
+  transport: TRANSPORT,
+  backend: AI_BACKEND,
+  tokensPerResponse: TOKENS_PER_RESPONSE,
+  mockTokens: MOCK_TOKENS,
+  toolAfter: TOOL_AFTER_TOKENS,
+  toolUser: TOOL_USER,
+});
 
 // Standard UUIDv4. Math.random is fine here — the conversationId is a path
 // uniqueness token, not a secret. A fresh id per call makes every iteration a
@@ -243,17 +254,37 @@ export const options = {
   summaryTrendStats: ['count', 'min', 'avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'p(99.9)', 'max'],
 };
 
-// Warmup invocations exercise the same endpoint but emit no Trend / Counter
-// data so warmup samples never touch the per-cell p99 reported in the summary.
+// Warmup invocations exercise the same endpoint and are logged (scenario 'w') so the raw record
+// is complete, but they emit no Trend/Counter data: they never touch the per-cell statistics.
 export function hitWarmup() {
-  doRequest({ recordMetrics: false });
+  doRequest('w');
 }
 
 export function hit() {
-  doRequest({ recordMetrics: true });
+  doRequest('m');
 }
 
-function doRequest({ recordMetrics }) {
+function logWindowOnce(scenario) {
+  // One header per VU per scenario carrying the scenario's absolute start (epoch ms). The main
+  // window is [t0, t0 + durationMs]; the ingester anchors prom/resource windows on it.
+  if (!RAW_OUTCOMES || exec.vu.iterationInScenario !== 0) return;
+  console.log(JSON.stringify({
+    k: 'w', sc: scenario, t0: exec.scenario.startTime,
+    dur_ms: parseDurationSecs(DURATION) * 1000,
+    ramp_s: parseDurationSecs(RAMP_SECS), warm_s: parseDurationSecs(WARMUP_SECS),
+    grace_s: parseDurationSecs(GRACEFUL_STOP),
+  }));
+}
+
+function mainWindowEndMs() {
+  return exec.scenario.startTime + parseDurationSecs(DURATION) * 1000;
+}
+
+function doRequest(scenario) {
+  logWindowOnce(scenario);
+  if (scenario === 'm') {
+    attemptCount.add(1); // by START: counted even if the request is later killed at gracefulStop
+  }
   const call = resolveCall();
   // k6 has no true mid-stream cancellation; emulate by using a very short timeout
   // on a configurable fraction of requests to force client-side abort.
@@ -272,55 +303,94 @@ function doRequest({ recordMetrics }) {
     res = http.post(call.url, call.body, params);
   }
   const finished = Date.now();
-
-  if (!recordMetrics) {
-    return;
-  }
-
-  reqCount.add(1);
-
-  // Capture observed e2e for ALL outcomes (success, cancel, error) so the
-  // per-cell distribution doesn't censor pool-overflow rejections (which
-  // typically come back fast — censoring them collapses the p99 we want
-  // to show). Successes feed the headline Trend; non-successes feed a
-  // separate Trend so the latency-of-failures distribution is auditable.
   const observedMs = finished - started;
 
-  if (shouldCancel) {
-    cancelCount.add(1);
-    // Short-timeout aborts land as status 0; do not feed e2e so the
-    // headline distribution isn't dragged down by emulated cancellations.
-    return;
+  // HTTP 200 alone is NOT success: validate the actual stream/body against the contract.
+  const verdict = classifyOutcome({
+    cancelled: shouldCancel,
+    status: res.status,
+    error: res.error || '',
+    contentType: (res.headers && (res.headers['Content-Type'] || res.headers['content-type'])) || '',
+    body: typeof res.body === 'string' ? res.body : '',
+  }, EXPECTATION);
+
+  const completion = completionPhase(scenario, finished, scenario === 'm' ? mainWindowEndMs() : 0);
+
+  // TTFT: server header (buffered) else TTFB of the first data chunk (sse).
+  const ttftHeader = res.headers && (res.headers['X-Tweebyte-Ttft-Ms'] || res.headers['X-Tweebyte-TTFT-Ms']);
+  let ttftMs = null;
+  if (ttftHeader) {
+    ttftMs = Number(ttftHeader);
+  } else if (TRANSPORT === 'sse' && res.timings && typeof res.timings.waiting === 'number') {
+    ttftMs = res.timings.waiting;
   }
-  if (res.status === 0 || res.status >= 400) {
-    errCount.add(1);
-    e2eFailed.add(observedMs);
-    classifyError(res).add(1);
+
+  if (RAW_OUTCOMES) {
+    console.log(JSON.stringify(buildRecord({
+      scenario, startMs: started, endMs: finished, status: res.status, outcome: verdict.outcome,
+      why: verdict.why, basis: verdict.basis, events: verdict.events, tokens: verdict.tokens,
+      tools: verdict.tools, toolIndex: verdict.toolIndex, completion, ttftMs,
+      bytes: typeof res.body === 'string' ? res.body.length : 0, errorCode: res.error_code,
+    })));
+  }
+
+  if (scenario !== 'm') {
     return;
   }
 
-  // TTFT source depends on transport:
-  //   - buffered: server returns X-Tweebyte-TTFT-Ms after collecting the stream.
-  //   - sse:      server can't set headers after flushing, so we approximate via
-  //               res.timings.waiting (time between send-complete and first byte
-  //               received, a.k.a. TTFB). For SSE the first byte is the first
-  //               data chunk, which is effectively the first token.
-  //
-  //   Authoritative server-side TTFT lives in the Prometheus histogram
-  //   tweebyte_ai_ttft_seconds. The k6 value here is the client-observed pair
-  //   to cross-check Prometheus against.
-  const ttftHeader = res.headers['X-Tweebyte-Ttft-Ms'] || res.headers['X-Tweebyte-TTFT-Ms'];
-  if (ttftHeader) {
-    ttft.add(Number(ttftHeader));
-  } else if (TRANSPORT === 'sse' && res.timings && typeof res.timings.waiting === 'number') {
-    ttft.add(res.timings.waiting);
-  }
-  const e2eHeader = res.headers['X-Tweebyte-E2E-Ms'];
-  if (e2eHeader) {
-    e2e.add(Number(e2eHeader));
+  // ---- main-scenario statistics (population: started in main) ----
+  reqCount.add(1);
+  outcomeCounters[verdict.outcome].add(1);
+  if (completion === 'm') {
+    mainDone.add(1);
   } else {
-    e2e.add(observedMs);
+    drainDone.add(1);
   }
+
+  if (verdict.outcome === 'cancelled') {
+    // Emulated aborts land as status 0; never feed e2e so the headline isn't dragged down.
+    cancelCount.add(1);
+    return;
+  }
+  if (verdict.outcome === 'indeterminate') {
+    // Completeness cannot be determined: not a success, not an error. Preserved separately.
+    return;
+  }
+  if (FAILURE_OUTCOMES.indexOf(verdict.outcome) >= 0) {
+    errCount.add(1);
+    e2eFailed.add(observedMs);
+    return;
+  }
+
+  // validated success
+  if (completion === 'm') {
+    mainSuccessDone.add(1);
+  } else {
+    drainSuccessDone.add(1);
+  }
+  e2e.add(observedMs);
+  if (observedMs > 30000) gt30.add(1);
+  if (observedMs > 45000) gt45.add(1);
+  if (ttftMs !== null && !Number.isNaN(ttftMs)) {
+    ttft.add(ttftMs);
+  }
+}
+
+function cnt(data, name) {
+  return data.metrics[name]?.values?.count ?? 0;
+}
+
+function trendStats(data, name) {
+  const v = data.metrics[name]?.values;
+  return {
+    count: v?.count ?? 0,
+    mean: v?.avg,
+    p50: v?.['med'],
+    p95: v?.['p(95)'],
+    p99: v?.['p(99)'],
+    p999: v?.['p(99.9)'],
+    max: v?.max,
+  };
 }
 
 export function handleSummary(data) {
@@ -328,7 +398,17 @@ export function handleSummary(data) {
   if (dropped && dropped.values && dropped.values.count) {
     dropCount.add(dropped.values.count);
   }
+  const outcomes = {};
+  for (const o of OUTCOMES) {
+    outcomes[o] = cnt(data, 'ai_out_' + o);
+  }
+  const e2eStats = trendStats(data, 'ai_e2e_ms');
+  const ttftStats = trendStats(data, 'ai_ttft_ms');
+  const failedStats = trendStats(data, 'ai_e2e_failed_ms');
+  const attempted = cnt(data, 'ai_attempts');
+  const recorded = cnt(data, 'ai_requests');
   const summary = {
+    schema: 2,
     workload: WORKLOAD,
     workload_variant: WORKLOAD_VARIANT,
     transport: TRANSPORT,
@@ -347,47 +427,66 @@ export function handleSummary(data) {
     ai_backend: AI_BACKEND,
     prompt_chars: PROMPT.length,
     prompt_approx_tokens: Math.ceil(PROMPT.length / 4),
+    prompt_sha256: sha256(PROMPT, 'hex'),
+    tool_after_tokens: TOOL_AFTER_TOKENS,
     pool_size: POOL_SIZE_TAG,
     stack: STACK_TAG,
+    dispatch_mode: DISPATCH_MODE,
+    run_id: RUN_ID,
+    rep: REP,
     reject_policy: REJECT_POLICY_TAG,
     calibration_tag: CALIBRATION_TAG,
     campaign: CAMPAIGN,
-    requests: data.metrics['ai_requests']?.values?.count ?? 0,
-    errors: data.metrics['ai_errors']?.values?.count ?? 0,
-    cancels: data.metrics['ai_cancels']?.values?.count ?? 0,
+    phase_secs: {
+      ramp: parseDurationSecs(RAMP_SECS),
+      warmup: parseDurationSecs(WARMUP_SECS),
+      graceful_stop: parseDurationSecs(GRACEFUL_STOP),
+      main: parseDurationSecs(DURATION),
+      main_start_offset: parseDurationSecs(RAMP_SECS) + parseDurationSecs(WARMUP_SECS)
+        + parseDurationSecs(GRACEFUL_STOP),
+    },
+    // Legacy-compatible fields. `requests` = main-scenario requests that COMPLETED (started in
+    // main); `errors` now also counts HTTP-200 streams that failed the contract.
+    requests: recorded,
+    errors: cnt(data, 'ai_errors'),
+    cancels: cnt(data, 'ai_cancels'),
     dropped: dropped?.values?.count ?? 0,
-    // Classified failed population (transport vs application). reject_delta
-    // (authoritative AbortPolicy count) is added downstream by the analysis ingester
-    // from the per-cell *_prom.csv, since k6 cannot distinguish an AbortPolicy 5xx
-    // from any other 5xx.
+    // Window-correct accounting (schema 2).
+    attempted_main: attempted,
+    interrupted_main: Math.max(0, attempted - recorded), // started in main, killed before finishing
+    main_done: cnt(data, 'ai_main_done'),
+    main_success_done: cnt(data, 'ai_main_success_done'),
+    drain_done: cnt(data, 'ai_drain_done'),
+    drain_success_done: cnt(data, 'ai_drain_success_done'),
+    outcomes,
+    // Classified failed population (transport vs application) — legacy shape.
     errors_by_type: {
-      http_4xx: data.metrics['ai_err_http_4xx']?.values?.count ?? 0,
-      http_5xx: data.metrics['ai_err_http_5xx']?.values?.count ?? 0,
-      dial_timeout: data.metrics['ai_err_dial_timeout']?.values?.count ?? 0,
-      req_timeout: data.metrics['ai_err_req_timeout']?.values?.count ?? 0,
-      addr_unavail: data.metrics['ai_err_addr_unavail']?.values?.count ?? 0,
-      conn_reset: data.metrics['ai_err_conn_reset']?.values?.count ?? 0,
-      conn_refused: data.metrics['ai_err_conn_refused']?.values?.count ?? 0,
-      eof: data.metrics['ai_err_eof']?.values?.count ?? 0,
-      lgen: data.metrics['ai_err_lgen']?.values?.count ?? 0,
-      other: data.metrics['ai_err_other']?.values?.count ?? 0,
+      http_4xx: outcomes.http_4xx,
+      http_5xx: outcomes.http_5xx,
+      dial_timeout: outcomes.dial_timeout,
+      req_timeout: outcomes.req_timeout,
+      addr_unavail: outcomes.addr_unavail,
+      conn_reset: outcomes.conn_reset,
+      conn_refused: outcomes.conn_refused,
+      eof: outcomes.eof,
+      lgen: outcomes.lgen,
+      other: outcomes.other,
+      incomplete: outcomes.incomplete,
     },
-    ttft_ms: {
-      p50: data.metrics['ai_ttft_ms']?.values?.['med'],
-      p95: data.metrics['ai_ttft_ms']?.values?.['p(95)'],
-      p99: data.metrics['ai_ttft_ms']?.values?.['p(99)'],
-    },
-    e2e_ms: {
-      p50: data.metrics['ai_e2e_ms']?.values?.['med'],
-      p95: data.metrics['ai_e2e_ms']?.values?.['p(95)'],
-      p99: data.metrics['ai_e2e_ms']?.values?.['p(99)'],
-      p999: data.metrics['ai_e2e_ms']?.values?.['p(99.9)'],
-    },
+    // The SAME validated-success population: count, mean, tail, max and the >30 s / >45 s counts.
+    success: Object.assign({}, e2eStats, {
+      gt_30s: cnt(data, 'ai_success_gt_30s'),
+      gt_45s: cnt(data, 'ai_success_gt_45s'),
+    }),
+    ttft_ms: { p50: ttftStats.p50, p95: ttftStats.p95, p99: ttftStats.p99 },
+    // For SSE ttft_ms is k6's timings.waiting: HTTP time to first byte, a PROXY for TTFT (the server may commit the
+    // response headers before the first token). Buffered ttft_ms is the server's X-Tweebyte-TTFT-Ms header only (the
+    // first byte of a buffered body arrives after the last token); a missing or unparseable header leaves it unavailable.
+    // E2E is always the client-measured duration; the X-Tweebyte-E2E-Ms header is not read.
+    ttft_basis: TRANSPORT === 'sse' ? 'http_ttfb_proxy' : 'x_tweebyte_ttft_ms_header',
+    e2e_ms: { p50: e2eStats.p50, p95: e2eStats.p95, p99: e2eStats.p99, p999: e2eStats.p999 },
     e2e_failed_ms: {
-      p50: data.metrics['ai_e2e_failed_ms']?.values?.['med'],
-      p95: data.metrics['ai_e2e_failed_ms']?.values?.['p(95)'],
-      p99: data.metrics['ai_e2e_failed_ms']?.values?.['p(99)'],
-      count: data.metrics['ai_e2e_failed_ms']?.values?.count ?? 0,
+      p50: failedStats.p50, p95: failedStats.p95, p99: failedStats.p99, count: failedStats.count,
     },
   };
   return { stdout: JSON.stringify(summary, null, 2) + '\n' };
