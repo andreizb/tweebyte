@@ -67,6 +67,12 @@ public class IngestCommand implements Callable<Integer> {
                     + "Anything before the earliest cutoff defaults to 'early-pilot-2026-04-27'.")
     String campaignCutoffsRaw;
 
+    @CommandLine.Option(names = "--campaign-aliases",
+            description = "Optional TSV written by the campaign planner (plan.reuse-map.tsv): run_id<TAB>campaign label. "
+                    + "A listed run (one execution) is also emitted under that label, so a cell that two campaign groups "
+                    + "need with the same configuration and protocol is never run twice. '#' starts a comment.")
+    Path campaignAliases;
+
     private static final DateTimeFormatter DIR_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
     private static final Pattern DIR_TS_PATTERN = Pattern.compile("(\\d{8})_(\\d{6})");
 
@@ -90,6 +96,11 @@ public class IngestCommand implements Callable<Integer> {
                     .forEach(p -> parse(p, cutoff).ifPresent(results::add));
         }
         System.out.printf("Parsed %d k6 runs under %s%n", results.size(), resultsRoot);
+        int aliased = addAliases(results);
+        if (aliased > 0) {
+            System.out.printf("  shared runs: %d extra row(s) from %s (one execution, counted under each label)%n",
+                    aliased, campaignAliases);
+        }
         if (skippedAttempts > 0) {
             System.out.printf("  skipped %d run(s) whose campaign attempt is not status=ok (evidence stays on disk; never aggregated)%n",
                     skippedAttempts);
@@ -114,6 +125,28 @@ public class IngestCommand implements Callable<Integer> {
         writeCsv(outPath, results);
         System.out.printf("Wrote %s%n", outPath.toAbsolutePath());
         return 0;
+    }
+
+    /** Appends one copy per alias label for every parsed run listed in --campaign-aliases; returns the count. */
+    private int addAliases(List<RunResult> results) throws IOException {
+        if (campaignAliases == null || !Files.exists(campaignAliases)) return 0;
+        java.util.Map<String, List<String>> labels = new java.util.HashMap<>();
+        for (String line : Files.readAllLines(campaignAliases)) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            String[] kv = t.split("\t", 2);
+            if (kv.length == 2 && !kv[0].isBlank() && !kv[1].isBlank()) {
+                labels.computeIfAbsent(kv[0].trim(), k -> new ArrayList<>()).add(kv[1].trim());
+            }
+        }
+        List<RunResult> extra = new ArrayList<>();
+        for (RunResult r : results) {
+            for (String label : labels.getOrDefault(r.runId(), List.of())) {
+                if (!label.equals(r.campaign())) extra.add(r.withCampaign(label));
+            }
+        }
+        results.addAll(extra);
+        return extra.size();
     }
 
     private void loadCampaignManifest() throws IOException {

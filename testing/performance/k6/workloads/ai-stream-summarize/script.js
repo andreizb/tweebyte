@@ -479,6 +479,9 @@ export function handleSummary(data) {
       gt_45s: cnt(data, 'ai_success_gt_45s'),
     }),
     ttft_ms: { p50: ttftStats.p50, p95: ttftStats.p95, p99: ttftStats.p99 },
+    // For SSE ttft_ms is k6's timings.waiting: HTTP time to first byte, a PROXY for TTFT (the server may commit the
+    // response headers before the first token). Buffered responses use the X-Tweebyte-Ttft-Ms header when present.
+    ttft_basis: TRANSPORT === 'sse' ? 'http_ttfb_proxy' : 'x_tweebyte_ttft_ms_header_else_http_ttfb_proxy',
     e2e_ms: { p50: e2eStats.p50, p95: e2eStats.p95, p99: e2eStats.p99, p999: e2eStats.p999 },
     e2e_failed_ms: {
       p50: failedStats.p50, p95: failedStats.p95, p99: failedStats.p99, count: failedStats.count,

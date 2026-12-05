@@ -76,6 +76,34 @@ class PipelineTest {
     }
 
     @Test
+    void sharedRunIsIngestedOncePerLabelAndFormsACellInEach(@TempDir Path dir) throws Exception {
+        // one execution needed by two campaign groups (e.g. a primary knee cell that a transition cell reuses)
+        Path root = dir.resolve("res");
+        addRun(root, "results_a", "W1", "async", "pinned", 200, 1, "c.primary", 10, 2_000, 0, false);
+        addRun(root, "results_b", "W1", "async", "pinned", 200, 2, "c.primary", 10, 3_000, 0, false);
+        Path aliases = dir.resolve("plan.reuse-map.tsv");
+        Files.writeString(aliases, "# run_id<TAB>alias label\nW1.async.1\tc.transition\nW1.async.2\tc.transition\n"
+                + "W1.async.9\tc.transition\n");
+        Path runs = dir.resolve("runs.csv"), cells = dir.resolve("cells.csv");
+        assertEquals(0, run("ingest", "--results-root", root.toString(), "--out", runs.toString(),
+                "--campaign-aliases", aliases.toString()));
+        List<Map<String, String>> r = csv(runs);
+        assertEquals(4, r.size(), "2 runs, each under its own label and the alias label (an unknown run id adds nothing)");
+        assertEquals(2, r.stream().filter(x -> "c.transition".equals(x.get("campaign"))).count());
+        assertEquals(r.stream().filter(x -> "c.primary".equals(x.get("campaign"))).map(x -> x.get("success_p99")).sorted().toList(),
+                r.stream().filter(x -> "c.transition".equals(x.get("campaign"))).map(x -> x.get("success_p99")).sorted().toList(),
+                "the alias rows are the same runs (same statistics)");
+        assertEquals(0, run("report", "--runs-csv", runs.toString(), "--out", cells.toString(), "--bootstrap-samples", "50"));
+        List<Map<String, String>> c = csv(cells);
+        assertEquals(2, c.size());
+        for (Map<String, String> cell : c) assertEquals("2", cell.get("n_runs"), cell.get("campaign"));
+        assertEquals(c.get(0).get("e2e_p99_mean"), c.get(1).get("e2e_p99_mean"));
+        // without the alias file nothing is duplicated
+        assertEquals(0, run("ingest", "--results-root", root.toString(), "--out", runs.toString()));
+        assertEquals(2, csv(runs).size());
+    }
+
+    @Test
     void pooledP99AndMeanOfRunP99AreSeparateLabelledColumns(@TempDir Path dir) throws Exception {
         Path root = dir.resolve("res");
         // run 1: durations 1..100 s   -> run p99 = 99.01 s ; run 2: durations 1..10 s -> p99 = 9.91 s

@@ -18,9 +18,16 @@ Behaviour is selected by the {userId} path segment, so script.js needs no test h
 Wire format mirrors the backend: bare `data:<token>` events, no event names and no
 terminal sentinel; W2 injects `data:[tool:benchmark_user]` after --tool-after tokens.
 
---control-file FILE is re-read on every request. When it contains `saturate`, the fixture imitates an
-overloaded async stack for every user: of each 5 requests, one is rejected with HTTP 503 (AbortPolicy at
-admission) and one is a truncated 200 (a write rejected after the 200); the rest are served normally.
+--control-file FILE is re-read on every request; it holds space-separated words:
+  saturate    imitates an overloaded async stack for every user: of each 5 requests, one is rejected with HTTP 503
+              (AbortPolicy at admission) and one is a truncated 200 (a write rejected after the 200)
+  user-down   GET /users/summary/<id> (the W2 tool user on user-service) answers 503
+  model-down  GET /v1/models and POST /v1/chat/completions answer 503
+  reasoning   /v1/chat/completions streams only `reasoning` deltas (Qwen thinking mode left on)
+
+It also stands in for the two scoped dependencies: user-service (GET /users/summary/<id> -> {"userName":
+"benchmark_user"}) and an OpenAI-compatible mlx_lm.server (GET /v1/models, POST /v1/chat/completions, streaming or
+not), so the dependency checks and the live smoke check can be exercised offline.
 """
 from __future__ import annotations
 
@@ -48,7 +55,8 @@ ROUTE = re.compile(
 
 class Config:
     prom_file = None   # optional Prometheus text served at /actuator/prometheus (mocked scrape)
-    control_file = None  # optional; "saturate" => 503s and truncated 200s (see module docstring)
+    control_file = None  # optional; see the module docstring for the words it may contain
+    model_id = "Qwen3.5-4B-MLX-4bit"
     tokens = 150
     tool_after = 75
     cut = 40
@@ -70,14 +78,67 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     @staticmethod
-    def _saturated() -> bool:
+    def _control() -> set:
         if not Config.control_file:
-            return False
+            return set()
         try:
             with open(Config.control_file) as fh:
-                return fh.read().strip() == "saturate"
+                return set(fh.read().split())
         except OSError:
+            return set()
+
+    @classmethod
+    def _saturated(cls) -> bool:
+        return "saturate" in cls._control()
+
+    def _json(self, status: int, obj) -> None:
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _tool_user(self) -> bool:
+        m = re.match(r"^/users/summary/([0-9a-fA-F-]{36})$", self.path)
+        if not m:
             return False
+        if "user-down" in self._control():
+            self._json(503, {"status": "DOWN"})
+        elif m.group(1) == VALID:
+            self._json(200, {"id": VALID, "userName": "benchmark_user"})
+        else:
+            self._json(404, {"error": "not found"})
+        return True
+
+    def _model(self, body: bytes) -> bool:
+        if self.path not in ("/v1/models", "/v1/chat/completions"):
+            return False
+        ctl = self._control()
+        if "model-down" in ctl:
+            self._json(503, {"error": "model server down"})
+            return True
+        if self.path == "/v1/models":
+            self._json(200, {"object": "list", "data": [{"id": Config.model_id, "object": "model"}]})
+            return True
+        req = json.loads(body or b"{}")
+        n = min(int(req.get("max_tokens") or 16), 16)
+        key = "reasoning" if "reasoning" in ctl else "content"
+        if not req.get("stream"):
+            self._json(200, {"choices": [{"message": {"role": "assistant", key: " ".join(f"w{i}" for i in range(n))}}]})
+            return True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        for i in range(n):
+            chunk = {"id": "fx", "object": "chat.completion.chunk", "model": Config.model_id,
+                     "choices": [{"index": 0, "delta": {key: f"w{i} "}, "finish_reason": None}]}
+            _chunk(self.wfile, f"data: {json.dumps(chunk)}\n\n".encode())
+        _chunk(self.wfile, b"data: [DONE]\n\n")
+        self.wfile.write(b"0\r\n\r\n")
+        self.wfile.flush()
+        return True
 
     def _record(self, mode: str, endpoint: str) -> None:
         with Handler.log_lock:
@@ -108,12 +169,15 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self._tool_user() or self._model(b""):
+            return
         self._serve()
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        body = self.rfile.read(length) if length else b""
+        if self._model(body):
+            return
         self._serve()
 
     def _serve(self):
@@ -200,10 +264,12 @@ def main() -> int:
     ap.add_argument("--cut", type=int, default=40, help="events sent before a broken stream breaks")
     ap.add_argument("--itl-ms", type=float, default=0.0)
     ap.add_argument("--prom-file", default=None, help="serve this file at /actuator/prometheus (mocked scrape)")
-    ap.add_argument("--control-file", default=None, help="re-read per request; 'saturate' imitates an overloaded stack")
+    ap.add_argument("--control-file", default=None, help="re-read per request; see the module docstring")
+    ap.add_argument("--model-id", default=Config.model_id, help="model id reported by /v1/models")
     args = ap.parse_args()
     Config.prom_file = args.prom_file
     Config.control_file = args.control_file
+    Config.model_id = args.model_id
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind a non-loopback address", file=sys.stderr)
         return 2

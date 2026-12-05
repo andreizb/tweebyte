@@ -19,7 +19,8 @@ from datetime import datetime, timezone
 
 T0 = 1_800_000_000_000
 RATES = (50, 100, 150, 200)
-# (rps) -> residency of a completed stream (s) and mean occupied workers, per arm
+# (rps) -> residency of a completed stream (s) and mean occupied workers, per arm. Busy seconds accrue only
+# inside the main window, so a whole-run average would read lower than the main-window value.
 PINNED = {50: (2.0, 100), 100: (2.0, 200), 150: (2.1, 300), 200: (3.5, 390)}
 HANDOFF = {50: (0.2, 12), 100: (0.2, 25), 150: (0.2, 38), 200: (0.2, 50)}
 # arm -> rps -> (CPU %, heap used MB) sampled inside the main window
@@ -76,7 +77,7 @@ def build(root):
             k = sum(1 for x in ends if x <= T0 + off)
             if stack == "async":
                 v = [min(workers, 400) if off > 0 else 0, 0, 400, 400, 1000 + off * (50 if arm == "handoff" else 1), 0, "", "",
-                     workers * max(0, (off + 3000) / 1000), k, k, k * res_s, k]
+                     workers * min(max(0, off), MAIN_MS) / 1000, k, k, k * res_s, k]
             else:
                 v = ["", "", "", "", "", "", min(50, k), k, "", "", "", "", k]
             rows.append(",".join([str(off // 1000)] + [str(x) for x in v] + [str(T0 + off)]))

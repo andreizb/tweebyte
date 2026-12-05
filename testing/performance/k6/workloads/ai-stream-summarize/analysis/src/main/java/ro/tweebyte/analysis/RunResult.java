@@ -96,6 +96,19 @@ public record RunResult(
         return n;
     }
 
+    /**
+     * The same run under another campaign label. A campaign cell needed by two groups with the same configuration
+     * and protocol is executed once and counted in both labels (the planner's plan.reuse-map.tsv); everything except
+     * the label stays the run's own, including {@code runId} and {@code sourceFile}.
+     */
+    public RunResult withCampaign(String label) {
+        return new RunResult(stack, workload, transport, targetRps, poolSize, rejectPolicy, cancelRate, calibrationTag,
+                label, cellStatus, requests, errors, cancels, dropped, ttftP50, ttftP95, ttftP99, e2eP50, e2eP95, e2eP99,
+                e2eP999, e2eFailedP50, e2eFailedP95, e2eFailedP99, e2eFailedCount, sourceFile, mockTokens, mockItlMs,
+                workloadVariant, errorsByType, rejectDelta, tokensPerResponse, promptVariant, aiBackend, promptChars,
+                promptApproxTokens, dispatchMode, runId, rep, evidence);
+    }
+
     /** Arm label used in tables/figures: async-handoff, async-pinned (also legacy async) or reactive. */
     public String arm() {
         if (!"async".equals(stack)) return stack;

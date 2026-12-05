@@ -1,5 +1,5 @@
 {
-  "_comment": "Standard campaign definition. Historical settings are reconstructed from testing/RESULTS.md sections 4.2-4.6 and the checked-in run.sh profiles; each block names its source. Nothing here is invented: items the retained record does not state are marked basis=script-default.",
+  "_comment": "Standard campaign definition. Historical settings are reconstructed from testing/RESULTS.md sections 4.2-4.6 and the checked-in run.sh profiles; each block names its source. Items the retained record does not state are marked unknown or provisional, never invented. Matched transition points: transition.json; pool sweep: pool-sweep.json. The small Mac pilot is a separate definition (pilot.json, campaign id tweebyte-pilot-v1).",
   "grid_rps": [
     10,
     25,
@@ -117,10 +117,10 @@
     ]
   },
   "probe_live": {
-    "basis": "script-default (run.sh realism-live): RESULTS.md 4.6 records prompt, stack and n only, NOT rates or workloads, so the checked-in profile defaults are used and marked as such.",
+    "basis": "RESULTS.md 4.6 retains one or two runs per stack and prompt size: short 2 MVC / 2 WebFlux, medium 2 / 2, long 1 / 2 = 11 runs. The command that produced them is not recoverable (4.6 records prompt, stack, n, prompt size, TTFT/E2E percentiles and errors only), and the older section 5.13 realism subset was a Docker experiment. This is a rebuilt native-local low-rate prompt-length probe: host JVMs, host k6, and Qwen3.5-4B-MLX-4bit served on the same host by mlx_lm.server. Endpoint, offered rate, phases and token cap below are PROVISIONAL until the Mac pilot verifies them; both stacks use exactly the same settings.",
+    "endpoint": "W1: POST /tweets/ai/users/00000000-0000-0000-0000-000000000001/conversations/<fresh uuid>/summarize, Accept: text/event-stream, body {\"prompt\": <prompts.json short|medium|long>}; tweet-service then streams from LIVE_LLM_BASE_URL/v1/chat/completions with model LIVE_LLM_MODEL",
     "workloads": [
-      "W1",
-      "W2"
+      "W1"
     ],
     "prompts": [
       "short",
@@ -128,18 +128,46 @@
       "long"
     ],
     "rates": [
-      2,
-      5,
-      10
+      2
     ],
-    "reps": 3,
+    "reps_by_prompt_arm": {
+      "short": {
+        "async-pinned": 2,
+        "reactive": 2
+      },
+      "medium": {
+        "async-pinned": 2,
+        "reactive": 2
+      },
+      "long": {
+        "async-pinned": 1,
+        "reactive": 2
+      }
+    },
     "warmup_s": 30,
     "main_s": 60,
     "arms": [
       "async-pinned",
       "reactive"
     ],
-    "default_live_max_tokens": 200
+    "default_live_max_tokens": 200,
+    "provisional": {
+      "offered_rps": "2: the lowest rate of the checked-in realism-live profile (RPS_LIST 2 5 10) and the documented live ceiling (old section 5.13.4); verify on the pilot that short and medium stay clean",
+      "phases": "ramp 20 s + warmup 30 s + quiet gap 60 s + main 60 s + drain up to 60 s (realism-live defaults)",
+      "max_tokens": "200 (LIVE_LLM_MAX_TOKENS default, as in old section 5.13.3)",
+      "request_timeout_s": "60 (script.js REQ_TIMEOUT default)",
+      "server": "mlx_lm.server --decode-concurrency 8 --prompt-concurrency 8 --chat-template-args '{\"enable_thinking\": false}' (realism-backend.sh defaults)"
+    },
+    "not_recorded_in_results_md": {
+      "endpoint": "unknown",
+      "offered_rps": "unknown",
+      "warmup_and_main": "unknown",
+      "max_tokens": "unknown",
+      "k6_vus_and_timeout": "unknown",
+      "mlx_lm_version_and_flags": "unknown",
+      "why_long_mvc_kept_one_run": "unknown"
+    },
+    "timing_label": "k6 first-byte time (timings.waiting) is HTTP TTFB, a proxy for TTFT; it is reported as http_ttfb_*"
   },
   "estimate_assumptions": {
     "_note": "Wall-clock model for the dry-run. These are ASSUMPTIONS, not measurements; override with AI_EST_*.",

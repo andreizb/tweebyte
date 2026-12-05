@@ -3,24 +3,34 @@
 
 Reads each run's <c>_<i>_prom.csv (in-run Prometheus time-series) anywhere under --results-root and writes:
 
-1. attribution-summary.csv — one row per (arm-aware label, run): pool_active_max, queue_depth_max,
-   rejections_delta, executor_tasks_delta_diag, occupied_workers_mean (from tweebyte_pool_worker_busy_seconds_total).
-   `executor_tasks_delta_diag` is EXECUTOR TASKS, a diagnostic only: one handoff stream runs many tasks, so it is never a
-   stream count or throughput.
+1. attribution-summary.csv: one row per run. The label carries the full cell configuration (arm, workload, transport,
+   pool, rate, output tokens, prompt, backend, calibration, campaign), so the output-length and prompt-length probe
+   cells never share a label. Every aggregate is taken over the MAIN window only: the scrape-aligned span from the
+   first scrape at or after the main-window start to the last scrape at or before its end (the same rule as the Java
+   analysis), read from the run's raw outcome log header. Columns:
+     pool_active_max, queue_depth_max   largest sampled value inside the span
+     rejections_total_delta             AbortPolicy rejections inside the span
+     executor_tasks_delta_diag          EXECUTOR TASKS, a diagnostic only (one handoff stream runs many tasks), never a
+                                        stream count or throughput
+     occupied_workers_mean              delta(tweebyte_pool_worker_busy_seconds_total) / span seconds
+     reactive_in_flight_max             WebFlux in-flight gauge maximum inside the span
+   A run without a main-window header (legacy layout) has window=unavailable and EMPTY aggregates, never whole-run
+   numbers. A counter that decreases inside the span (restart) is EMPTY too. A series the scrape did not contain is
+   EMPTY, never 0.
 
-2. attribution_<cell-label>_run<i>.png — time series for the selected rate(s): pool_active, queue_depth, cumulative
-   rejections and (MVC, when emitted) mean occupied workers from busy seconds; for WebFlux in-flight streams and
-   completed streams.
+2. attribution_<label>_run<i>.png: the whole run's time series for the selected rate(s) (pool_active, queue_depth,
+   cumulative rejections and, for MVC when emitted, occupied workers from busy seconds; for WebFlux in-flight and
+   completed streams), with the main window shaded.
 
-Arms are separate: the label carries the dispatch mode, so async-pinned and async-handoff never merge. A blank scrape
-cell (series not emitted) is a gap, never 0. Campaign layouts are discovered recursively and attempts whose
-provenance.json is not status=ok are skipped (their evidence stays on disk; it is simply not plotted).
+Campaign layouts are discovered recursively and attempts whose provenance.json is not status=ok are skipped (their
+evidence stays on disk; it is simply not plotted).
 
   python3 gen-attribution-figures.py [--results-root DIR] [--out-dir DIR] [--summary-out CSV] [--rps 500 [--rps 650 ...]]
 Defaults are repo-relative: <repo>/testing-results/performance/k6, .../figures, .../attribution-summary.csv.
 """
 import argparse
 import csv
+import gzip
 import json
 import math
 import sys
@@ -85,6 +95,29 @@ def run_summary(run_txt):
     return None
 
 
+def main_window(run_txt):
+    """(start_ms, end_ms) of the main window from the sibling raw outcome log's first main header, or None."""
+    stem = str(run_txt)[:-len(".txt")]
+    for ext, opener in (("_outcomes.jsonl.gz", gzip.open), ("_outcomes.jsonl", open)):
+        p = Path(stem + ext)
+        if not p.exists():
+            continue
+        try:
+            with opener(p, "rt") as fh:
+                for line in fh:
+                    if not line.startswith("{") or ('"k":"w"' not in line and '"k": "w"' not in line):
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue
+                    if rec.get("sc") == "m" and rec.get("t0") is not None and rec.get("dur_ms") is not None:
+                        return int(rec["t0"]), int(rec["t0"]) + int(rec["dur_ms"])
+        except (OSError, ValueError, EOFError):
+            return None
+    return None
+
+
 def arm_of(summary):
     if summary.get("stack") == "async":
         return "async-handoff" if summary.get("dispatch_mode") == "handoff" else "async-pinned"
@@ -92,9 +125,13 @@ def arm_of(summary):
 
 
 def label_of(summary):
-    return "_".join([arm_of(summary), summary.get("workload", ""), f"p{summary.get('pool_size') or '-'}",
-                     f"rps{summary.get('target_rps', '-')}", summary.get("calibration_tag") or "-",
-                     summary.get("campaign") or "-"]).replace("/", "-")
+    """Arm + the cell configuration of the Java cell key (transport, pool, rate, tokens, prompt, backend, calibration,
+    campaign), so different probe configurations never share a label."""
+    parts = [arm_of(summary), summary.get("workload", ""), summary.get("transport") or "sse",
+             f"p{summary.get('pool_size') or '-'}", f"rps{summary.get('target_rps', '-')}",
+             f"k{summary.get('tokens_per_response', '-')}", summary.get("prompt_variant") or "canonical",
+             summary.get("ai_backend") or "mock", summary.get("calibration_tag") or "-", summary.get("campaign") or "-"]
+    return "_".join(str(p) for p in parts).replace("/", "-")
 
 
 def attempt_ok(prom_csv, root):
@@ -111,7 +148,7 @@ def attempt_ok(prom_csv, root):
 
 
 def occupied_workers(rows):
-    """Per-sample mean occupied workers from the busy-seconds counter; NaN where it cannot be computed."""
+    """Per-sample mean occupied workers from the busy-seconds counter (for the time-series plot); NaN where unknown."""
     out = [NAN]
     for a, b in zip(rows, rows[1:]):
         dt = (b["ts_ms"] - a["ts_ms"]) / 1000.0
@@ -124,9 +161,32 @@ def finite(xs):
     return [x for x in xs if not math.isnan(x)]
 
 
-def delta(rows, key):
-    v = finite([r[key] for r in rows])
-    return v[-1] - v[0] if len(v) >= 2 and v[-1] >= v[0] else NAN
+def good(r):
+    """A scrape row with a timestamp and at least one metric value (a failed scrape is all blank)."""
+    return not math.isnan(r["ts_ms"]) and any(not math.isnan(r[k]) for k in r if k not in ("t", "ts_ms"))
+
+
+def span(rows, window):
+    """Rows of the scrape-aligned main span: first good scrape at/after the start .. last at/before the end."""
+    if window is None:
+        return None
+    t0, t1 = window
+    idx = [i for i, r in enumerate(rows) if good(r)]
+    i0 = next((i for i in idx if rows[i]["ts_ms"] >= t0), None)
+    i1 = next((i for i in reversed(idx) if rows[i]["ts_ms"] <= t1), None)
+    if i0 is None or i1 is None or i1 <= i0:
+        return None
+    return rows[i0:i1 + 1]
+
+
+def delta(sp, key):
+    """Counter delta over the span; NaN when an endpoint is blank or the counter decreased inside the span."""
+    if not sp or math.isnan(sp[0][key]) or math.isnan(sp[-1][key]):
+        return NAN
+    v = finite([r[key] for r in sp])
+    if any(b < a for a, b in zip(v, v[1:])):
+        return NAN
+    return sp[-1][key] - sp[0][key]
 
 
 def mx(xs):
@@ -158,19 +218,25 @@ def main(argv=None):
             run_idx = int(stem.split("_")[1])
         except (IndexError, ValueError):
             run_idx = 0
+        window = main_window(run_txt)
+        sp = span(rows, window)
         occ = occupied_workers(rows) if not math.isnan(rows[0]["ts_ms"]) else [NAN] * len(rows)
+        span_s = (sp[-1]["ts_ms"] - sp[0]["ts_ms"]) / 1000.0 if sp else NAN
+        busy = delta(sp, "busy_s")
         summary_rows.append({
-            "label": label, "arm": arm_of(summ), "run_idx": run_idx,
-            "t_secs_observed": max(r["t"] for r in rows),
-            "pool_active_max": mx([r["pool_active"] for r in rows]),
-            "queue_depth_max": mx([r["queue_depth"] for r in rows]),
-            "executor_tasks_delta_diag": delta(rows, "tasks"),
-            "rejections_total_delta": delta(rows, "rejections_total"),
-            "occupied_workers_mean": (sum(finite(occ)) / len(finite(occ))) if finite(occ) else NAN,
-            "reactive_in_flight_max": mx([r["reactive_in_flight"] for r in rows]),
+            "label": label, "arm": arm_of(summ), "run_id": summ.get("run_id", ""), "run_idx": run_idx,
+            "window": "main" if sp else "unavailable",
+            "window_start_ms": int(sp[0]["ts_ms"]) if sp else "", "window_end_ms": int(sp[-1]["ts_ms"]) if sp else "",
+            "window_s": span_s,
+            "pool_active_max": mx([r["pool_active"] for r in sp]) if sp else NAN,
+            "queue_depth_max": mx([r["queue_depth"] for r in sp]) if sp else NAN,
+            "executor_tasks_delta_diag": delta(sp, "tasks"),
+            "rejections_total_delta": delta(sp, "rejections_total"),
+            "occupied_workers_mean": busy / span_s if sp and span_s > 0 and not math.isnan(busy) else NAN,
+            "reactive_in_flight_max": mx([r["reactive_in_flight"] for r in sp]) if sp else NAN,
             "prom_file": str(prom_csv), "rps": str(summ.get("target_rps")),
         })
-        cell_runs.setdefault(label, []).append((run_idx, rows, occ, summ))
+        cell_runs.setdefault(label, []).append((run_idx, rows, occ, summ, window))
 
     if not summary_rows:
         print("no per-cell prom.csv files found; nothing to generate")
@@ -183,18 +249,22 @@ def main(argv=None):
         for r in summary_rows:
             w.writerow({k: ("" if isinstance(v, float) and math.isnan(v) else v) for k, v in r.items()})
     print(f"wrote {args.summary_out} with {len(summary_rows)} rows across {len(cell_runs)} cells "
-          f"({len({r['arm'] for r in summary_rows})} arms)")
+          f"({len({r['arm'] for r in summary_rows})} arms; {sum(r['window'] == 'main' for r in summary_rows)} main-window rows)")
     if not HAVE_MPL:
         return 0
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for label, runs_list in sorted(cell_runs.items()):
-        run_idx, rows, occ, summ = sorted(runs_list, key=lambda x: x[0])[0]
+        run_idx, rows, occ, summ, window = sorted(runs_list, key=lambda x: x[0])[0]
         if str(summ.get("target_rps")) not in plot_rps:
             continue
         ts = [r["t"] for r in rows]
         fig, ax1 = plt.subplots(figsize=(10, 5))
-        ax1.set_xlabel("Time (s)")
+        ax1.set_xlabel("Time since the poller started (s)")
+        if window is not None and not math.isnan(rows[0]["ts_ms"]):
+            # map epoch-ms window onto the t_secs axis via the first row's (t, ts_ms) pair
+            off = rows[0]["ts_ms"] / 1000.0 - rows[0]["t"]
+            ax1.axvspan(window[0] / 1000.0 - off, window[1] / 1000.0 - off, color="0.92", label="main window")
         if summ.get("stack") == "async":
             ax1.set_ylabel("workers / queue")
             lines = ax1.plot(ts, [r["pool_active"] for r in rows], label="pool_active (sampled)", color="tab:blue")
@@ -214,8 +284,9 @@ def main(argv=None):
             base = next((r["reactive_completed"] for r in rows if not math.isnan(r["reactive_completed"])), NAN)
             lines += ax2.plot(ts, [r["reactive_completed"] - base for r in rows], label="completed Δ", color="tab:green", linestyle="--")
             ax2.tick_params(axis="y", labelcolor="tab:green")
-        ax1.legend(lines, [l.get_label() for l in lines], loc="upper left")
-        plt.title(f"Attribution time-series — {label} (run {run_idx})")
+        handles = lines + [h for h in ax1.get_legend_handles_labels()[0] if h.get_label() == "main window"]
+        ax1.legend(handles, [h.get_label() for h in handles], loc="upper left")
+        plt.title(f"Attribution time-series — {label} (run {run_idx})", fontsize=9)
         plt.tight_layout()
         out = args.out_dir / f"attribution_{label}_run{run_idx}.png"
         plt.savefig(out, dpi=150)

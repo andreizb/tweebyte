@@ -22,9 +22,10 @@ Usage:
 
 Profile — standard campaign (ONE command runs everything; re-run to resume):
   campaign           Historical W0/W1/W2 on original MVC + WebFlux with historical repetitions,
-                     the new MVC handoff arm, output-length/buffered/live probes and the T=200/400/800
-                     pool sweep. AI_DRY_RUN=1 prints the exact run list + estimated time. Takes no
-                     stack argument. Details: ./run.sh campaign --help
+                     the new MVC handoff arm, matched transition points, output-length/buffered/live
+                     probes and the T=200/400/800 pool sweep; native-local Mac only.
+                     AI_CAMPAIGN_CONFIG=pilot runs the separate pilot. AI_DRY_RUN=1 prints the exact
+                     run list + estimated time. Takes no stack argument. Details: ./run.sh campaign --help
 
 Profiles — primary grid:
   full-current       FULL exhaustive matrix: W0-equal/W1/W2 SSE, pool 400, 5 reps,

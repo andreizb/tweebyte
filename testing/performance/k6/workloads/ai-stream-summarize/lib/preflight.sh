@@ -116,6 +116,31 @@ preflight_ai_config() {
   return 0
 }
 
+# preflight_native_listener <port> <label>
+# The TCP listener on <port> must be a host process (java, postgres, redis-server, vault, python for mlx_lm.server),
+# never Docker Desktop's port forwarder. Prints the listening command names and returns 0; returns 1 (message on
+# stderr) when nothing listens or Docker owns the port; returns 2 when lsof is unavailable (unverifiable).
+# lsof truncates command names (com.docker.backend -> com.docke), so the patterns match the prefix.
+preflight_native_listener() {
+  local port="$1" label="$2" names
+  if ! command -v lsof >/dev/null 2>&1; then
+    echo "PREFLIGHT: lsof unavailable; cannot verify that ${label} :${port} is a host process" >&2
+    return 2
+  fi
+  names="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -Fc 2>/dev/null | sed -n 's/^c//p' | sort -u | tr '\n' ' ')"
+  if [[ -z "$names" ]]; then
+    echo "PREFLIGHT: nothing listens on :${port} (${label})" >&2
+    return 1
+  fi
+  case "$names" in
+    *com.docke*|*docker*|*Docker*|*vpnkit*|*qemu*)
+      echo "PREFLIGHT: ${label} :${port} is served by Docker (${names% }); the campaign measures host processes only" >&2
+      return 1 ;;
+  esac
+  printf '%s\n' "$names"
+  return 0
+}
+
 # sha256 of a file, portable across Linux (sha256sum) and macOS (shasum).
 sha256_file() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'

@@ -6,14 +6,15 @@ means, delivered_rps, error_rate, dropped_rate, and per-cell cpu/heap aggregates
 and emits the readable target-RPS curves the operator requires beyond the Java
 `plot` command's p99-scaling + residency-collapse figures.
 
-One figure family per (workload, transport, calibration_tag, campaign) group,
-async and reactive overlaid:
+One figure family per (workload, transport, calibration_tag, campaign, pool size, tokens, prompt, backend)
+group, the arms (async-pinned, async-handoff, reactive) overlaid as separate series:
 
   latency_percentiles_<group>.png  — p50/p95/p99 vs target RPS (log-y), both stacks
-  p99_ratio_<group>.png            — async_p99 / reactive_p99 vs target RPS, marker at y=1
+  p99_ratio_<group>.png            — MVC p99 / WebFlux p99 vs target RPS (pinned and handoff), parity at 1
+                                     and the H1 line at ratio 5
   delivered_rps_<group>.png        — delivered vs target RPS, with the ideal y=x line
   errors_drops_<group>.png         — SUT error_rate + k6 dropped_rate vs target RPS
-  cpu_heap_<group>.png             — CPU avg/p95 (left axis) + heap avg/max MB (right) vs RPS
+  cpu_heap_<group>.png             — CPU avg/p95 (left axis) + heap max MB (right) vs RPS, main window
   server_evidence_<group>.png      — MVC server evidence: completed-stream worker residency (left) and
                                      worker utilization (right) vs RPS. Only MEASURED points are drawn:
                                      cells whose status is not "ok" (reactive, buffered, reset, missing,
@@ -61,12 +62,15 @@ def load_cells(path, campaign_filter):
 
 
 def group_key(r):
+    """One figure family per configuration. The pool size is part of the key: cells of different pools (the
+    pool sweep's T=200/400/800 share one campaign label) must never be joined into one line."""
     cal = r.get("calibration_tag") or "untagged"
     camp = r.get("campaign") or "uncampaigned"
     tpr = r.get("tokens_per_response") or "tprNA"
     pv = r.get("prompt_variant") or "pvNA"
     ab = r.get("ai_backend") or "mock"
-    return f"{r['workload']}_{r['transport']}_{cal}_{camp}_t{tpr}_{pv}_{ab}"
+    pool = r.get("pool_size") or "poolNA"
+    return f"{r['workload']}_{r['transport']}_{cal}_{camp}_p{pool}_t{tpr}_{pv}_{ab}"
 
 
 def arm_of(r):
@@ -76,9 +80,10 @@ def arm_of(r):
     return r.get("stack", "")
 
 
-# H1 is a p99 degradation of MORE THAN 500 % relative to reactive: async_p99 > reactive_p99 x (1 + 5.00), a
-# ratio above 6. (A 5x ratio is a +400 % degradation, so the line must not be labelled 5x.)
-H1_P99_RATIO = 6.0
+# H1 (submitted manuscript): the first rejection-free point where p99(MVC) / p99(WebFlux) > 5 during the 180 s
+# main phase. The line marks that ratio.
+H1_P99_RATIO = 5.0
+H1_LABEL = "H1 threshold (MVC/WebFlux p99 ratio > 5)"
 
 # Series colours per arm; the legacy "async"/"reactive" names map onto the same arms.
 ARM_COLORS = {"async-pinned": "#c0392b", "async-handoff": "#e67e22", "reactive": "#2471a3"}
@@ -152,7 +157,7 @@ def plot_p99_ratio(group, rows, out_dir):
     if hx:
         ax.plot(hx, [h[x] / r_[x] for x in hx], "-s", color="#e67e22", ms=4, label="async-handoff p99 / reactive p99")
     ax.axhline(1.0, color="gray", ls="--", lw=1, label="parity (1×)")
-    ax.axhline(H1_P99_RATIO, color="#c0392b", ls=":", lw=1, label="H1 threshold (p99 +500 %, ratio 6×)")
+    ax.axhline(H1_P99_RATIO, color="#c0392b", ls=":", lw=1, label=H1_LABEL)
     ax.set_yscale("log")
     ax.set_xlabel("Target RPS")
     ax.set_ylabel("p99 ratio (async / reactive)")

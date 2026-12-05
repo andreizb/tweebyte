@@ -78,5 +78,37 @@ done
 grep -q 'tweebyte_reactive_streams_in_flight' "$SPEC" && bad "wrong reactive in-flight name present in spec" || ok "wrong in-flight spelling absent from spec"
 grep -q 'stream_write_rejected\|proposed' "$SPEC" && bad "stale proposed metrics still in spec" || ok "no stale proposed metrics in the spec"
 
+echo "# native-local listener check (preflight_native_listener with a fake lsof)"
+FAKE="$(mktemp -d)"; trap 'rm -rf "$FAKE"' EXIT
+cat > "$FAKE/lsof" <<'EOF'
+#!/usr/bin/env bash
+port=""
+for a in "$@"; do case "$a" in -iTCP:*) port="${a#-iTCP:}" ;; esac; done
+for kv in ${FAKE_LSOF_MAP:-}; do
+  if [[ "${kv%%=*}" == "$port" ]]; then
+    IFS=, read -ra names <<< "${kv#*=}"
+    for n in "${names[@]}"; do printf 'p%s\nc%s\n' "$RANDOM" "$n"; done
+    exit 0
+  fi
+done
+exit 1
+EOF
+chmod +x "$FAKE/lsof"
+mkdir -p "$FAKE/nolsof"; for b in sed sort tr; do ln -s "$(command -v "$b")" "$FAKE/nolsof/$b"; done
+export FAKE_LSOF_MAP="9092=java,java 8081=Python 54322=com.docke 9998=vpnkit-bridge 9997=java,com.docke 9996=qemu-system-aarch64"
+listener() { local p="$1"; shift; ( PATH="$p"; preflight_native_listener "$@" ); }
+out="$(listener "$FAKE:$PATH" 9092 tweet-service 2>/dev/null)"; rc=$?
+[[ $rc -eq 0 && "$out" == "java " ]] && ok "host JVM: returns 0 and names the process once" || bad "host JVM ($rc,'$out')"
+out="$(listener "$FAKE:$PATH" 8081 mlx_lm.server 2>/dev/null)"; rc=$?
+[[ $rc -eq 0 && "$out" == "Python " ]] && ok "host mlx_lm.server (Python) passes" || bad "mlx ($rc,'$out')"
+for p in 54322 9998 9997 9996; do
+  msg="$(listener "$FAKE:$PATH" "$p" infra 2>&1 >/dev/null)"; rc=$?
+  [[ $rc -eq 1 && "$msg" == *"is served by Docker"* ]] && ok "Docker-owned :$p is refused (rc 1)" || bad "docker :$p ($rc,'$msg')"
+done
+msg="$(listener "$FAKE:$PATH" 1234 user-service 2>&1 >/dev/null)"; rc=$?
+[[ $rc -eq 1 && "$msg" == *"nothing listens on :1234 (user-service)"* ]] && ok "no listener is refused (rc 1)" || bad "no listener ($rc,'$msg')"
+msg="$(listener "$FAKE/nolsof" 9092 tweet-service 2>&1 >/dev/null)"; rc=$?
+[[ $rc -eq 2 && "$msg" == *"lsof unavailable"* ]] && ok "no lsof: rc 2 (unverifiable), never a pass" || bad "no lsof ($rc,'$msg')"
+
 echo "---- $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

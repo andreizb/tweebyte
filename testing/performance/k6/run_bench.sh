@@ -56,6 +56,9 @@ FIRST_RUN="${FIRST_RUN:-1}"
 CURRENT_REP=""
 OUTCOMES_JSONL=""
 SAMPLER_START_OFFSET=""
+# Scoped dependency checks (AI workload): empty = not checked.
+AI_TOOL_USER_URL="${AI_TOOL_USER_URL:-}"
+AI_LIVE_MODEL_URL="${AI_LIVE_MODEL_URL:-}"
 WARMUP_SECS_RAW="${WARMUP_SECS:-60s}"
 DURATION="${DURATION:-3m}"
 COLLECT_RESOURCES="${COLLECT_RESOURCES:-1}"
@@ -177,6 +180,13 @@ ai-stream-summarize flags:
                                  (default 60).
   --ai-tool-after <N>            app.ai.tool-call-after-tokens, for the W2 tool-order contract
                                  (default 75).
+  --ai-tool-user-url <url>       W2 dependency check: GET must return 200 with the expected W2 tool user
+                                 ("userName":"benchmark_user"), e.g. <user-service>/users/summary/<id>.
+  --ai-live-model-url <url>      Live dependency check: GET must return 200, e.g. <model>/v1/models.
+                                 Both are checked before the run (waiting up to AI_DEPENDENCY_WAIT_SECS,
+                                 default 60, then for the whole readiness grace) and once after it. A
+                                 failure before is READINESS_FAIL; after, dependency_post_check=FAIL in
+                                 <c>_<i>_validation.txt. Unset (default) = not checked.
   --first-run <N>                Repetition number of the first run (default 1). With --runs 1 this
                                  makes the file names <c>_<N>.* so a campaign can run ONE
                                  repetition per invocation and keep its repetition number.
@@ -320,6 +330,8 @@ parse_args() {
       --ai-ramp) AI_RAMP_SECS="$2"; shift 2 ;;
       --ai-graceful-stop) AI_GRACEFUL_STOP="$2"; shift 2 ;;
       --ai-tool-after) AI_TOOL_AFTER_TOKENS="$2"; shift 2 ;;
+      --ai-tool-user-url) AI_TOOL_USER_URL="$2"; shift 2 ;;
+      --ai-live-model-url) AI_LIVE_MODEL_URL="$2"; shift 2 ;;
       --first-run) FIRST_RUN="$2"; shift 2 ;;
       --readiness-grace) READINESS_GRACE_SECS="$2"; shift 2 ;;
       --prom-poll-secs) PROM_POLL_SECS="$2"; shift 2 ;;
@@ -919,7 +931,12 @@ readiness_gate() {
   local actuator_url="$1"
   local grace="${READINESS_GRACE_SECS:-5}"
   local health_url="${actuator_url%/prometheus}/health"
-  local probe_start probe_end probe
+  local probe_start probe_end probe name url
+  # Scoped dependencies (W2 tool user, live model) may still be recovering, e.g. a model server
+  # draining the previous run: wait for them first, then require them for the whole grace window.
+  if ! dependencies_ready; then
+    return 1
+  fi
   probe_start=$(date +%s)
   probe_end=$((probe_start + grace))
   while [[ $(date +%s) -lt $probe_end ]]; do
@@ -931,8 +948,54 @@ readiness_gate() {
       echo "READINESS_FAIL: $actuator_url unreachable at $(date +%H:%M:%S); cell aborted."
       return 1
     fi
+    while read -r name url; do
+      [[ -n "$name" ]] || continue
+      if ! dependency_probe "$name" "$url"; then
+        echo "READINESS_FAIL: dependency ${name} ${url} failed at $(date +%H:%M:%S); cell aborted."
+        return 1
+      fi
+    done < <(dependency_list)
     sleep 1
   done
+  return 0
+}
+
+# Scoped dependencies of the AI workload, one "<name> <url>" line each: the W2 tool user (user-service)
+# and the live model server. Only the ones passed on the command line are listed.
+dependency_list() {
+  if [[ -n "$AI_TOOL_USER_URL" ]]; then echo "tool-user $AI_TOOL_USER_URL"; fi
+  if [[ -n "$AI_LIVE_MODEL_URL" ]]; then echo "live-model $AI_LIVE_MODEL_URL"; fi
+  return 0
+}
+
+# dependency_probe <name> <url>: tool-user must return 200 with the W2 tool user the validator expects
+# (a different seeded name would make every W2 stream fail the tool payload check); live-model must return 200.
+dependency_probe() {
+  local body
+  case "$1" in
+    tool-user)
+      body="$(curl -fs --max-time 3 "$2" 2>/dev/null)" || return 1
+      printf '%s' "$body" | grep -Eq '"userName"[[:space:]]*:[[:space:]]*"'"${AI_TOOL_USER:-benchmark_user}"'"'
+      ;;
+    live-model) curl -fs --max-time 3 -o /dev/null "$2" 2>/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
+# Wait up to AI_DEPENDENCY_WAIT_SECS (default 60) for every listed dependency to answer.
+dependencies_ready() {
+  local name url deadline wait_secs="${AI_DEPENDENCY_WAIT_SECS:-60}"
+  while read -r name url; do
+    [[ -n "$name" ]] || continue
+    deadline=$(( $(date +%s) + wait_secs ))
+    until dependency_probe "$name" "$url"; do
+      if (( $(date +%s) >= deadline )); then
+        echo "READINESS_FAIL: dependency ${name} ${url} not ready within ${wait_secs}s at $(date +%H:%M:%S); cell aborted."
+        return 1
+      fi
+      sleep 1
+    done
+  done < <(dependency_list)
   return 0
 }
 
@@ -1209,6 +1272,7 @@ main() {
         {
           echo "cell_status=READINESS_FAIL"
           echo "actuator_url=$ACTUATOR_URL"
+          echo "readiness_detail=$(grep 'READINESS_FAIL:' "$RUN_TXT" | tail -1 | sed 's/^READINESS_FAIL: //')"
           echo "skipped_at=$(date +%Y-%m-%dT%H:%M:%S%z)"
         } > "$VAL_TXT"
         echo "  cell_status=READINESS_FAIL — skipping run."
@@ -1284,6 +1348,15 @@ main() {
       echo "k6_exit_code=${k6_rc}" >> "$VAL_TXT"
       if (( k6_rc != 0 )); then
         echo "  WARN: k6 exited ${k6_rc} for ${RUN_TXT}; this run is not a valid measurement."
+      fi
+      # A scoped dependency that died during the run makes its failures infrastructure, not load.
+      if [[ -n "$(dependency_list)" ]]; then
+        if dependencies_ready >> "$RUN_TXT" 2>&1; then
+          echo "dependency_post_check=ok" >> "$VAL_TXT"
+        else
+          echo "dependency_post_check=FAIL $(grep 'READINESS_FAIL:' "$RUN_TXT" | tail -1 | sed 's/^READINESS_FAIL: //; s/; cell aborted\.$//')" >> "$VAL_TXT"
+          echo "  WARN: a scoped dependency is down after ${RUN_TXT}; this run is not a valid measurement."
+        fi
       fi
 
       # Raw outcome log: lossless gzip after the run (the ingester reads .jsonl or .jsonl.gz).
