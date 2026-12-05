@@ -8,7 +8,7 @@ The current FE sign-off rests on three repo-local checks:
 
 | Evidence | Current state |
 |---|---|
-| Unit tests | 2424 `@Test` methods: 1210 async / 1214 reactive. Unit-only line + branch coverage clears 0.90 on all 8 modules, and every service pair is within 5 % count parity. |
+| Unit tests | 2446 `@Test` methods: 1231 async / 1215 reactive. Unit-only line + branch coverage clears 0.90 on all 8 modules, and every service pair is within 5 % count parity. |
 | Cucumber | 400 scenarios under `testing/functional-equivalence/src/test/resources/features/`; the same `.feature` files run on both stacks and passed on async and reactive on 2026-07-05. |
 | Cucumber coverage | `coverage-gate.sh cucumber` clears 0.90 line + branch on all 8 modules using the FE black-box boundary denominator. |
 | Runtime path isolation | FE uses the `functional-equivalence` compose profile; `prod` and `benchmark` paths do not load the JaCoCo overlay. |
@@ -21,17 +21,17 @@ Counts are exact `@Test`-annotated method counts in the service modules. Each ro
 |---|---|---:|---:|---:|---:|---|---|
 | async | gateway-service | **60** | 0.0 % | 0.9806 | 0.9535 | PASS | PASS |
 | async | user-service | **300** | 1.3 % | 0.9456 | 0.9579 | PASS | PASS |
-| async | tweet-service | **400** | 0.0 % | 0.9839 | 0.9403 | PASS | PASS |
+| async | tweet-service | **421** | 4.75 % | 0.9889 | 0.9628 | PASS | PASS |
 | async | interaction-service | **450** | 0.0 % | 0.9892 | 0.9626 | PASS | PASS |
-| async | **subtotal** | **1210** | — | | | | |
+| async | **subtotal** | **1231** | — | | | | |
 | reactive | gateway-service | **60** | 0.0 % | 0.9608 | 0.9355 | PASS | PASS |
 | reactive | user-service | **304** | 1.3 % | 0.9401 | 0.9068 | PASS | PASS |
-| reactive | tweet-service | **400** | 0.0 % | 0.9817 | 0.9414 | PASS | PASS |
+| reactive | tweet-service | **401** | 4.75 % | 0.9817 | 0.9369 | PASS | PASS |
 | reactive | interaction-service | **450** | 0.0 % | 0.9763 | 0.9246 | PASS | PASS |
-| reactive | **subtotal** | **1214** | — | | | | |
-| **Total** | | **2424** | — | | | | |
+| reactive | **subtotal** | **1215** | — | | | | |
+| **Total** | | **2446** | — | | | | |
 
-All 8 modules clear the unit-only line + branch ≥ 0.90 coverage gate. The per-service `@Test` count parity gate now clears on every service.
+The tweet-service rows reflect the unit runs for `b67e05c` (async 425 / reactive 404 executed cases in Maven, not the source `@Test` counts). Relative to the documented base `5658fcf`, the comparator change adds 21 async and 1 reactive `@Test` methods. The documented parity formula gives `20 / 421 = 4.75%`. Other modules retain their previous verified coverage.
 
 **FE acceptance criteria:**
 1. **Per-service unit-only line + branch ≥ 0.90** on every module (`./testing/functional-equivalence/coverage-gate.sh unit`).
@@ -78,7 +78,7 @@ Forward maintenance:
 
 ### 1.3 AI streaming tests
 
-Both stacks ship 10 unit tests per stack covering the AI surface:
+The mock model and its calibration have 10 unit tests per stack:
 - `MockStreamingChatModelTest` (4 tests): token-count, indexed-token order, call-concatenation, accessor parity.
 - `MockCalibrationTest` (6 tests): blank/null path → defaults, missing file → defaults, incomplete JSON → defaults, parse-error → defaults, valid JSON → fitted params.
 
