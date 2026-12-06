@@ -118,6 +118,20 @@ campaign_execute_run() {
     --note "${infra:+infrastructure failure: ${infra}}" || true
   log "RUN ${run_id} attempt=${attempt} status=${status} exit=${rc}${infra:+ infrastructure failure: ${infra}}"
   CURRENT_RUN_ID=""; CURRENT_ATTEMPT=""
+  if [[ "${AI_W0_CHECKPOINTS:-0}" == "1" ]]; then
+    case "$run_id" in
+      primary.W0.async-pinned.sse.r75.p400.k150.canonical.mock.n1|primary.W0.async-pinned.sse.r210.p400.k150.canonical.mock.n1)
+        local checkpoint
+        if checkpoint="$(python3 "${SCRIPT_DIR}/campaign/w0_checkpoint.py" "$adir" "${SCRIPT_DIR}/analysis" "$run_id" "$status" 2>&1)"; then
+          log "CHECKPOINT PASS $run_id: $checkpoint"
+        else
+          log "CHECKPOINT STOP $run_id: $checkpoint"
+          campaign_plan status --campaign-dir "$CDIR" > "$CDIR/status.txt" 2>&1 || true
+          die "W0 environment checkpoint failed; no next run was started; evidence kept in $adir"
+        fi
+        ;;
+    esac
+  fi
   if [[ -n "$infra" ]]; then
     CAMPAIGN_INFRA_FAILURE="${run_id} attempt ${attempt}: ${infra}; evidence kept in ${adir}"
   fi
