@@ -469,3 +469,32 @@ K6_BIN=/opt/homebrew/bin/k6 ./testing/performance/k6/workloads/ai-stream-summari
 
 It runs the real `script.js` in k6 against a loopback fixture (one request per case), then the real Java ingest and
 report, then asserts on the exported `runs.csv`/`cells.csv` that only the valid stream has success statistics.
+
+### Article handoff completion (30 runs, separate evidence)
+
+Run only after the original article campaign's timed runs and postprocessing exit.
+This adds 14 previously unplanned W1 rates, 15 previously unplanned W2 rates, and
+W1/190 repetition 1 (the original attempts stopped before load). Preserve all
+previous valid outcomes. The supplement has its own output directory and ledger;
+do not copy attempts between ledgers. Join accepted results by workload, arm,
+protocol, rate and repetition for figures, checking for duplicates. Report the
+supplement's launch date/order and commit alongside the original evidence.
+
+Use the same native Mac toolchain, kernel settings, quiet host and Terminal.app
+launch as the original. Do not execute from an agent or while the original is
+running. The original source SHA is `2a7d9ac596dd974d516f5650d8532222909884bc`;
+the supplement changes only the planner selector, config and documentation.
+Use the checked-in wrapper below. A dry run performs no timed benchmark.
+
+```bash
+./testing/performance/k6/workloads/ai-stream-summarize/campaign/run-handoff-completion.zsh --dry-run /absolute/path/to/original-campaign-dir
+./testing/performance/k6/workloads/ai-stream-summarize/campaign/run-handoff-completion.zsh /absolute/path/to/original-campaign-dir
+```
+
+W0 handoff/650 is not part of this supplement. Do not connect its p99 across
+an invalid attempt. If a later load-generator control changes the VU or network
+settings, first establish that it sustains 650 intended arrivals/s across the
+180-second main window without missing arrivals or transport contamination. Use
+matched baseline arms under the same settings before drawing a comparison, and
+report any changed protocol. If it remains transport-limited, retain the target
+and the failure reason but leave p99 unplotted.

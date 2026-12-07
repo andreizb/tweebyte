@@ -51,7 +51,8 @@ DERIVED_PLAN_FIELDS = ("order", "config_hash", "code_fp", "command", "labels")
 GROUP_ORDER = ["primary", "transition", "probe-output", "probe-buffered", "pool-sweep", "probe-live"]
 # Campaign definitions selectable with AI_CAMPAIGN_CONFIG. Each has its own default campaign id, so the
 # pilot's evidence lives in its own directory and never enters the standard campaign.
-CAMPAIGN_CONFIGS = {"standard": ("campaign.json", "tweebyte-standard-v1"), "pilot": ("pilot.json", "tweebyte-pilot-v1")}
+CAMPAIGN_CONFIGS = {"standard": ("campaign.json", "tweebyte-standard-v1"), "pilot": ("pilot.json", "tweebyte-pilot-v1"),
+                    "handoff-completion": ("handoff-completion.json", "tweebyte-article-handoff-completion-v1")}
 DEFINITION_MARKER = "campaign-definition.json"
 # The seeded W2 tool user (prepare.py seed) and the request parameters only W0 sends (/mock-stream query).
 BENCH_USER_ID = "00000000-0000-0000-0000-000000000001"
