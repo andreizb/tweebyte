@@ -162,6 +162,23 @@ sudo sysctl -w kern.ipc.somaxconn=4096
 ```
 macOS default is **128**, which caps the servlet accept queue far below what long-residency streaming needs. When it overflows, k6 reports `dial: i/o timeout` while the stream executor may show zero rejections because the connection never reached it. Pair the host setting with `server.tomcat.accept-count=4096` and `server.tomcat.max-connections=16384` in every async service's `application-benchmark.properties`; the OS backlog caps the effective value. `server.tomcat.threads.max` stays at Spring Boot's default 200 because the request thread only submits and returns the `SseEmitter`. The k6 harness quarantines transport-dominated cells as `cell_status=TRANSPORT_LIMITED` when transport errors exceed 0.5% or 50 requests; clean cells must stay at or below 0.1%.
 
+**macOS ephemeral TCP ports (separate from the listen backlog):**
+For native-local streaming, record both port ranges before the campaign and after any resume:
+
+```bash
+sysctl net.inet.ip.portrange.first net.inet.ip.portrange.last \
+       net.inet.ip.portrange.hifirst net.inet.ip.portrange.hilast net.inet.tcp.msl
+```
+
+With a 49152–65535 source range, W0 MVC handoff at 650 requests/s encountered client-side dial failures while
+about 16,300 distinct source ports to the benchmark listener were visible. The server reported no stream
+rejections in the failed attempts. Do not treat such a transport-limited point as an application result.
+Check warmup and the measured phase separately; a clean main window does not rule out warmup transport errors.
+
+If an isolated control needs more ports, follow the [temporary port-range procedure](k6/workloads/ai-stream-summarize/campaign/README.md#temporary-ephemeral-port-control).
+Confirm the control on the local host before adopting its settings for a campaign; do not silently change
+kernel settings in the runner.
+
 **Dockerized k6 (available for high-VU transport probes):**
 At conc ≥ 500-800, local k6 can hit a wall on macOS. The Docker-bridge mode remains available for workloads/probes that need it:
 ```bash

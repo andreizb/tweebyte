@@ -27,6 +27,27 @@ export LIVE_LLM_MAX_TOKENS=200
 Native-local infra needs `initdb pg_ctl pg_isready createdb psql postgres redis-server redis-cli vault` on PATH
 (`deployment/local/local-infra.sh`), plus `lsof`, `curl`, `python3` and Maven.
 
+#### Temporary ephemeral-port control
+
+`kern.ipc.somaxconn=4096` controls the listen backlog, not the client source-port range.
+Record the current normal and high ranges and the TCP MSL settings using the read-only commands in
+[host preparation](../../../../README.md#load-tool-execution-modes). Do not change them during a measured run.
+If the local generator is transport-limited, test a wider range in an isolated run with the same workload
+and offered rate. For a Mac with both lower bounds initially at `49152` and upper bounds at `65535`:
+
+```bash
+# With the campaign stopped; run only for the separate control.
+sudo sysctl -w net.inet.ip.portrange.first=32768 net.inet.ip.portrange.hifirst=32768
+sysctl net.inet.ip.portrange.first net.inet.ip.portrange.hifirst
+# After the control, restore the actual values recorded before changing them.
+sudo sysctl -w net.inet.ip.portrange.first=49152 net.inet.ip.portrange.hifirst=49152
+```
+
+No automatic system-wide change is made by the campaign. Do not label the wider range a canonical
+requirement until the isolated control and checks at shared rates establish what it changes. Preserve prior
+attempts and record the applied ranges per run segment; do not silently combine results under different
+transport conditions. Restore the original listen backlog separately after all benchmark runs.
+
 ### 1. Model server and the Qwen smoke check
 
 ```bash
