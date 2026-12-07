@@ -148,6 +148,16 @@ Inspect the exact output path printed by the driver and its cleanup status. If a
 
 Preserve these measured failure modes and their mitigations when changing benchmark execution. Read this section when preparing or changing load-tool execution; it is not a prerequisite for unrelated tasks.
 
+**Native macOS article campaign (Terminal.app):**
+Start and resume the campaign directly from an interactive Terminal.app session on the Mac.
+Do not start timed runs via launchd, a coding agent, or another background launcher.
+Close AdGuard, Ollama, OpenCode, and other nonessential background workloads before starting or resuming,
+and keep them off throughout timed measurements. Leave the benchmark's required services running,
+including the local MLX endpoint for the live probes. Agents may monitor logs and ledger progress
+read-only; do not run additional probes or analysis on the measured host during a timed cell.
+Pin and record the actual toolchain, environment, manifest, and source revision for the run.
+This reproduces the launch posture used for the article rerun; it does not isolate a causal effect of any one app.
+
 **Host-side fd limit (local k6 / local JMeter):**
 Before invoking the local load tool, raise the shell open-file limit:
 ```bash
