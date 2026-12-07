@@ -43,10 +43,11 @@ sysctl net.inet.ip.portrange.first net.inet.ip.portrange.hifirst
 sudo sysctl -w net.inet.ip.portrange.first=49152 net.inet.ip.portrange.hifirst=49152
 ```
 
-No automatic system-wide change is made by the campaign. Do not label the wider range a canonical
-requirement until the isolated control and checks at shared rates establish what it changes. Preserve prior
-attempts and record the applied ranges per run segment; do not silently combine results under different
-transport conditions. Restore the original listen backlog separately after all benchmark runs.
+The isolated 650 requests/s control eliminated address-allocation errors with the wider range, but
+still failed transport validation: dial and request timeouts and dropped arrivals remained. The source range
+is therefore not a sufficient correction and is not a requirement for the campaign. Do not silently change
+kernel settings in the runner. Preserve prior attempts, record effective transport settings per run segment,
+and restore the original listen backlog separately after all benchmark runs.
 
 ### 1. Model server and the Qwen smoke check
 
