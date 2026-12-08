@@ -46,8 +46,12 @@ d=Path(sys.argv[1])
 planned={json.loads(l)['run_id'] for l in (d/'plan.jsonl').read_text().splitlines()}
 ok={json.loads(l)['run_id'] for l in (d/'ledger.jsonl').read_text().splitlines() if json.loads(l)['status']=='ok'}
 gaps={'primary.W0.async-handoff.sse.r650.p400.k150.canonical.mock.n1',
-      'primary.W1.async-handoff.sse.r190.p400.k150.canonical.mock.n1'}
-if len(planned)!=496 or len(ok)!=494 or planned-ok!=gaps:
+      'primary.W1.async-handoff.sse.r190.p400.k150.canonical.mock.n1',
+      'pool-sweep.W0.async-pinned.sse.r415.p800.k150.canonical.mock.n3',
+      'pool-sweep.W0.async-pinned.sse.r435.p800.k150.canonical.mock.n1',
+      'pool-sweep.W0.async-pinned.sse.r435.p800.k150.canonical.mock.n3',
+      'probe-output.W1.reactive.sse.r400.p400.k400.canonical.mock.n1'}
+if len(planned)!=496 or len(ok)!=490 or planned-ok!=gaps:
     sys.exit('Original ledger is not the expected terminal state. Review remaining cells before starting.')
 PY
 exec /usr/bin/caffeinate -dimsu "$here/../run.sh" campaign
