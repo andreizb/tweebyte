@@ -256,7 +256,14 @@ def build_runs(ctx: Ctx, cfg=None, arms=None, sweep=None, transition=None, notes
             raise SystemExit("Missing or changed frozen original plan; refusing to run.")
         rows = [json.loads(line) for line in source.read_text().splitlines() if line.strip()]
         index = {r["run_id"]: r for r in rows}
-        ids = cfg["frozen_pick_ids"]
+        supp = Path(ctx.env.get("AI_FROZEN_SUPPLEMENT_PLAN", ""))
+        if not supp.is_file() or sha256_file(supp) != cfg["supplement_source_sha256"]:
+            raise SystemExit("Missing or changed frozen supplement plan; refusing to run.")
+        supp_rows = [json.loads(line) for line in supp.read_text().splitlines() if line.strip()]
+        recovery_ids = cfg["supplement_pick_ids"]
+        index.update({r["run_id"]: r for r in supp_rows if r["run_id"] in recovery_ids})
+        rows.extend(r for r in supp_rows if r["run_id"] in recovery_ids)
+        ids = cfg["frozen_pick_ids"] + recovery_ids
         if len(index) != len(rows) or len(set(ids)) != len(ids) or set(ids) - index.keys():
             raise SystemExit("Non-unique or unknown frozen run IDs.")
         notes.update(reuse=[], aliases=[], sweep_locked=True)
@@ -266,6 +273,9 @@ def build_runs(ctx: Ctx, cfg=None, arms=None, sweep=None, transition=None, notes
             if run["backend"] != "mock":
                 raise SystemExit("Controlled follow-up accepts only original mock rows.")
             run["campaign_label"] = f'{ctx.campaign_id}.{run["group"]}'
+            if rid in recovery_ids:
+                # A fresh service boot for each transport recovery. This changes scheduling only.
+                run["boot_key"] += f"|isolated-r{run['rps']}"
             picked.append({**run, "order": i})
         return picked
     h = cfg["historical"]

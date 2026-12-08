@@ -13,7 +13,7 @@ export JAVA_HOME="$HOME/.sdkman/candidates/java/21.0.13.1+2-tem"
 export PATH="$JAVA_HOME/bin:$HOME/.sdkman/candidates/maven/3.10.2/bin:$PATH"
 export AI_JAVA_HOME="$JAVA_HOME" K6_BIN=/opt/homebrew/bin/k6 TOPOLOGY=native-local AI_K6_MODE=local KEEP_RAW=1
 export AI_CAMPAIGN_CONFIG=controlled-followup AI_CAMPAIGN_ID=tweebyte-article-controlled-followup-v1 AI_MAX_ATTEMPTS=1
-export AI_FROZEN_ORIGINAL_PLAN="$orig/plan.jsonl"
+export AI_FROZEN_ORIGINAL_PLAN="$orig/plan.jsonl" AI_FROZEN_SUPPLEMENT_PLAN="$supplement/plan.jsonl"
 unset AI_DRY_RUN AI_DRY_RUN_STRICT AI_W0_CHECKPOINTS
 cd "$repo"
 if [[ "$dry" == 1 ]]; then
@@ -22,6 +22,15 @@ fi
 [[ -t 0 && "${TERM_PROGRAM:-}" == Apple_Terminal ]] || { print -u2 "Use interactive Terminal.app."; exit 2; }
 test -f "$orig/resume-rest-exit-status"
 grep -Eq 'campaign (complete|INCOMPLETE):' "$supplement/run.log" || { print -u2 "The handoff supplement has not finished."; exit 2; }
+python3 - "$supplement/ledger.jsonl" <<'PY_LEDGER'
+import json,sys
+from pathlib import Path
+ledger=[json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines()]
+for rate in (500,650):
+    rid=f"primary.W1.async-handoff.sse.r{rate}.p400.k150.canonical.mock.n1"
+    if [(r["attempt"],r["status"]) for r in ledger if r["run_id"]==rid] != [(1,"quarantined")]:
+        sys.exit(f"Review already retried or changed W1 supplement status: {rid}")
+PY_LEDGER
 [[ "$(/usr/sbin/sysctl -n kern.ipc.somaxconn)" == 4096 ]] || exit 2
 for k in first hifirst; do
   [[ "$(/usr/sbin/sysctl -n "net.inet.ip.portrange.$k")" == 49152 ]] || exit 2

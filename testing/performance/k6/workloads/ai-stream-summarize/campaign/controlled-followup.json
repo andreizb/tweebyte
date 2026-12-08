@@ -1,5 +1,5 @@
 {
-  "_comment": "One prespecified ABBA/BAAB/ABBA W1 control sequence and one attempt per remaining original transport gap. Never merge ledgers; original rows for controls provide protocol, not data. W0/650 is not eligible if offered rate, completions or transport checks do not pass.",
+  "_comment": "One prespecified ABBA/BAAB/ABBA W1 control sequence and one attempt per remaining original transport gap. Never merge ledgers; original rows for controls provide protocol, not data. W0/650 is not eligible if offered rate, completions or transport checks do not pass. The two confirmed W1 handoff transport gaps get one isolated recovery attempt each in a fresh JVM.",
   "frozen_source_sha256": "df9742da87ca511b248d6c4a9782c536d426f6a8e5cb74d0b527e65c47bc6ccd",
   "frozen_pick_ids": [
     "transition.W1.async-pinned.sse.r195.p400.k150.canonical.mock.n1",
@@ -50,5 +50,10 @@
     "default_reps": 1,
     "arms": [],
     "workloads": []
-  }
+  },
+  "supplement_source_sha256": "9aaa879a07b67d8c24706e6ddcaeb83a2f8c23f8449b849e210de9a88e942c29",
+  "supplement_pick_ids": [
+    "primary.W1.async-handoff.sse.r500.p400.k150.canonical.mock.n1",
+    "primary.W1.async-handoff.sse.r650.p400.k150.canonical.mock.n1"
+  ]
 }
