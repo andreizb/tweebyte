@@ -52,7 +52,8 @@ GROUP_ORDER = ["primary", "transition", "probe-output", "probe-buffered", "pool-
 # Campaign definitions selectable with AI_CAMPAIGN_CONFIG. Each has its own default campaign id, so the
 # pilot's evidence lives in its own directory and never enters the standard campaign.
 CAMPAIGN_CONFIGS = {"standard": ("campaign.json", "tweebyte-standard-v1"), "pilot": ("pilot.json", "tweebyte-pilot-v1"),
-                    "handoff-completion": ("handoff-completion.json", "tweebyte-article-handoff-completion-v1")}
+                    "handoff-completion": ("handoff-completion.json", "tweebyte-article-handoff-completion-v1"),
+                    "live-handoff-integration": ("live-handoff-integration.json", "tweebyte-article-live-handoff-integration-v1")}
 DEFINITION_MARKER = "campaign-definition.json"
 # The seeded W2 tool user (prepare.py seed) and the request parameters only W0 sends (/mock-stream query).
 BENCH_USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -733,7 +734,18 @@ def preflight(ctx: Ctx, runs: list[dict], cfg: dict, probe_network=True, notes: 
                 f.append(("ERROR", f"live probe: model server not reachable at {base}/v1/models ({type(ex).__name__}); "
                                    "start it with realism-backend.sh up, then run campaign/live_smoke.py"))
         if any(r["backend"] == "live" and r["dispatch_mode"] == "handoff" for r in runs):
-            f.append(("ERROR", "live probe must not run on the handoff arm (completion cannot be verified)"))
+            expected = {(p, n) for p in ("short", "medium", "long") for n in (1, 2)}
+            integration = (
+                ctx.config_name == "live-handoff-integration"
+                and ctx.campaign_id == "tweebyte-article-live-handoff-integration-v1"
+                and len(runs) == 6 and {(r["prompt_variant"], r["rep"]) for r in runs} == expected
+                and all((r["backend"], r["workload"], r["arm"], r["transport"], r["rps"], r["pool"],
+                         r["tokens_per_response"], r["ramp_s"], r["warmup_s"], r["main_s"], r["graceful_stop_s"])
+                        == ("live", "W1", "async-handoff", "sse", 2, 400, 200, 20, 30, 60, 60) for r in runs))
+            if not integration:
+                f.append(("ERROR", "live probe must not run on the handoff arm (completion cannot be verified)"))
+            else:
+                f.append(("WARN", "INTEGRATION ONLY: clean-appearing EOF remains indeterminate; no verified success or latency report."))
         if ctx.live_max_tokens == 0:
             f.append(("WARN", f"LIVE_LLM_MAX_TOKENS unset; recording default {cfg['probe_live']['default_live_max_tokens']}"))
         pl = cfg.get("probe_live", {})
