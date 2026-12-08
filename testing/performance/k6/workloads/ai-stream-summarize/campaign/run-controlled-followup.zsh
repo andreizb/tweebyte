@@ -22,14 +22,13 @@ fi
 [[ -t 0 && "${TERM_PROGRAM:-}" == Apple_Terminal ]] || { print -u2 "Use interactive Terminal.app."; exit 2; }
 test -f "$orig/resume-rest-exit-status"
 grep -Eq 'campaign (complete|INCOMPLETE):' "$supplement/run.log" || { print -u2 "The handoff supplement has not finished."; exit 2; }
-python3 - "$supplement/ledger.jsonl" <<'PY_LEDGER'
+python3 - "$supplement/ledger.jsonl" "$here/controlled-followup.json" <<'PY_LEDGER'
 import json,sys
 from pathlib import Path
 ledger=[json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines()]
-for rate in (500,650):
-    rid=f"primary.W1.async-handoff.sse.r{rate}.p400.k150.canonical.mock.n1"
+for rid in json.loads(Path(sys.argv[2]).read_text())["supplement_pick_ids"]:
     if [(r["attempt"],r["status"]) for r in ledger if r["run_id"]==rid] != [(1,"quarantined")]:
-        sys.exit(f"Review already retried or changed W1 supplement status: {rid}")
+        sys.exit(f"Review already retried or changed handoff supplement status: {rid}")
 PY_LEDGER
 [[ "$(/usr/sbin/sysctl -n kern.ipc.somaxconn)" == 4096 ]] || exit 2
 for k in first hifirst; do

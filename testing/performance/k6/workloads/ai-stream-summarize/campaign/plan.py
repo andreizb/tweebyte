@@ -275,7 +275,7 @@ def build_runs(ctx: Ctx, cfg=None, arms=None, sweep=None, transition=None, notes
             run["campaign_label"] = f'{ctx.campaign_id}.{run["group"]}'
             if rid in recovery_ids:
                 # A fresh service boot for each transport recovery. This changes scheduling only.
-                run["boot_key"] += f"|isolated-r{run['rps']}"
+                run["boot_key"] += f"|isolated-{rid}-r{run['rps']}"
             picked.append({**run, "order": i})
         return picked
     h = cfg["historical"]
