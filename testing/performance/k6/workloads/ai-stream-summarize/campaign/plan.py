@@ -52,7 +52,8 @@ GROUP_ORDER = ["primary", "transition", "probe-output", "probe-buffered", "pool-
 # Campaign definitions selectable with AI_CAMPAIGN_CONFIG. Each has its own default campaign id, so the
 # pilot's evidence lives in its own directory and never enters the standard campaign.
 CAMPAIGN_CONFIGS = {"standard": ("campaign.json", "tweebyte-standard-v1"), "pilot": ("pilot.json", "tweebyte-pilot-v1"),
-                    "handoff-completion": ("handoff-completion.json", "tweebyte-article-handoff-completion-v1")}
+                    "handoff-completion": ("handoff-completion.json", "tweebyte-article-handoff-completion-v1"),
+                    "controlled-followup": ("controlled-followup.json", "tweebyte-article-controlled-followup-v1")}
 DEFINITION_MARKER = "campaign-definition.json"
 # The seeded W2 tool user (prepare.py seed) and the request parameters only W0 sends (/mock-stream query).
 BENCH_USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -249,6 +250,24 @@ def build_runs(ctx: Ctx, cfg=None, arms=None, sweep=None, transition=None, notes
     notes["sweep_locked"] = bool(sweep.get("locked"))
     notes["sweep_source"] = ("inline in " + ctx.config_file) if isinstance(cfg.get("pool_sweep"), dict) \
         else ctx.pool_sweep_file.name
+    if ctx.config_name == "controlled-followup":
+        source = Path(ctx.env.get("AI_FROZEN_ORIGINAL_PLAN", ""))
+        if not source.is_file() or sha256_file(source) != cfg["frozen_source_sha256"]:
+            raise SystemExit("Missing or changed frozen original plan; refusing to run.")
+        rows = [json.loads(line) for line in source.read_text().splitlines() if line.strip()]
+        index = {r["run_id"]: r for r in rows}
+        ids = cfg["frozen_pick_ids"]
+        if len(index) != len(rows) or len(set(ids)) != len(ids) or set(ids) - index.keys():
+            raise SystemExit("Non-unique or unknown frozen run IDs.")
+        notes.update(reuse=[], aliases=[], sweep_locked=True)
+        picked = []
+        for i, rid in enumerate(ids, 1):
+            run = {k: v for k, v in index[rid].items() if k not in DERIVED_PLAN_FIELDS}
+            if run["backend"] != "mock":
+                raise SystemExit("Controlled follow-up accepts only original mock rows.")
+            run["campaign_label"] = f'{ctx.campaign_id}.{run["group"]}'
+            picked.append({**run, "order": i})
+        return picked
     h = cfg["historical"]
     by_wl = cfg.get("grid_rps_by_workload", {})
 
