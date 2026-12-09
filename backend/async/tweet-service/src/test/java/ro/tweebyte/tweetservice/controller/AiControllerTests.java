@@ -7,6 +7,7 @@ package ro.tweebyte.tweetservice.controller;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -179,9 +180,37 @@ class AiControllerTests {
 		ResponseEntity<Map<String, String>> resp = result.get(10, TimeUnit.SECONDS);
 		assertThat(resp.getStatusCode().value()).isEqualTo(200);
 		assertThat(resp.getHeaders().getFirst("X-Tweebyte-TTFT-Ms")).isNotNull();
-		// ttft sentinel produces "-1" string per the controller's String.format.
+		// ttft sentinel produces "-1.000" string per the controller's Locale.ROOT format.
 		String ttftHeader = resp.getHeaders().getFirst("X-Tweebyte-TTFT-Ms");
-		assertThat(ttftHeader).isNotNull();
+		assertThat(ttftHeader).isEqualTo("-1.000");
+	}
+
+	@Test
+	void bufferedUsesDecimalPointHeadersUnderDecimalCommaLocale() throws Exception {
+		Locale previous = Locale.getDefault();
+		Locale previousFormat = Locale.getDefault(Locale.Category.FORMAT);
+		Locale.setDefault(Locale.GERMANY);
+		Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
+		try {
+			assertThat(String.format("%.3f", 1.25)).isEqualTo("1,250");
+
+			ResponseEntity<Map<String, String>> resp = this.controller.buffered(body("hello")).get(10, TimeUnit.SECONDS);
+			assertThat(resp.getStatusCode().value()).isEqualTo(200);
+			assertThat(resp.getHeaders().getFirst("X-Tweebyte-TTFT-Ms")).matches("\\d+\\.\\d{3}").doesNotContain(",");
+			assertThat(resp.getHeaders().getFirst("X-Tweebyte-E2E-Ms")).matches("\\d+\\.\\d{3}").doesNotContain(",");
+
+			MockStreamingChatModel zeroTokenModel = new MockStreamingChatModel(1.0, 0.2, 1.0, 2.0, 0.0, 0);
+			AiController zeroCtrl = new AiController(ChatClient.create(zeroTokenModel), this.metrics, this.userClient,
+					this.executor);
+			ResponseEntity<Map<String, String>> zeroResp = zeroCtrl.buffered(body("empty")).get(10, TimeUnit.SECONDS);
+			assertThat(zeroResp.getHeaders().getFirst("X-Tweebyte-TTFT-Ms")).isEqualTo("-1.000");
+			assertThat(zeroResp.getHeaders().getFirst("X-Tweebyte-E2E-Ms")).matches("\\d+\\.\\d{3}")
+				.doesNotContain(",");
+		}
+		finally {
+			Locale.setDefault(previous);
+			Locale.setDefault(Locale.Category.FORMAT, previousFormat);
+		}
 	}
 
 	@Test

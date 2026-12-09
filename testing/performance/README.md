@@ -70,7 +70,7 @@ Service workload wrappers expose these shapes; run each wrapper with `--help` or
 
 Smoke confirms a change quickly. The full grid matches the retained service tables in `testing/RESULTS.md`; confidence runs add repetitions and a longer measured interval. **Wrap unattended full-grid or confidence runs with `caffeinate -dimsu`** on macOS.
 
-AI streaming uses an open-loop 18-rate grid instead of closed-loop concurrency: `10 25 50 75 100 125 150 175 190 200 210 225 250 300 350 400 500 650`. Its runner owns the W0/W1/W2, executor-size, token-count, backend, and prompt variants.
+AI streaming uses open-loop arrivals. The [streaming runbook](k6/workloads/ai-stream-summarize/campaign/README.md) defines the W0/W1/W2 rates, repetitions and variants.
 
 ## Outputs
 
@@ -90,7 +90,7 @@ The AI-stream-summarize analysis pipeline ingests k6 result directories into a f
 Load-bearing rules, documented with the retained measurements in [`../RESULTS.md`](../RESULTS.md):
 
 - **Open-loop arrival-rate executors for new benchmarks.** Closed-loop conflates SUT response time with arrival rate at saturation.
-- **Use per-run tail latency for inference.** Report the mean of per-run p99s with a bootstrap 95 % CI (10 k resamples); label it as that statistic, not as the p99 of pooled requests.
+- **Use per-run tail latency for inference.** Report the mean of per-run p99s with a bootstrap 95 % CI (10 k resamples, seeded); label it as that statistic, not as the p99 of pooled requests. The pooled p99 over validated successes is exported separately (`pooled_p99`) and has no CI.
 - **Significance gate: Mann-Whitney U** at α = 0.05 paired async-vs-reactive. Welch's t-test is computed for reference only.
 - **Failed-request latency goes to a separate Trend** so reject-policy 5xx don't compress success p99.
 - **GC log pinned on the `benchmark` profile** (configured in [`../../deployment/docker-compose/`](../../deployment/docker-compose/)).
@@ -125,7 +125,7 @@ The engine drivers and workload wrappers use [`lib/cleanup.sh`](lib/cleanup.sh).
 - After a successful JMeter aggregation, remove only that owned directory's raw `*.jtl` files, including `*_filtered.jtl`, after checking `cells.csv` contains data and all registered writers have exited.
 - `KEEP_RAW=1` preserves raw files on success, failure, and cancellation.
 - On failure or cancellation, retain incomplete results and diagnostic artifacts. Do not delete an entire result directory because it is partial. A surviving writer or missing aggregation leaves raw data intact and produces a cleanup notice.
-- k6 text/JSON summaries and validation records are retained; k6 does not produce JTL files or a driver-level `cells.csv`. Its analysis pipeline aggregates the retained artifacts later.
+- k6 text/JSON summaries, validation records and, for the AI workload, the payload-free per-request outcome log (`*_outcomes.jsonl.gz`) are retained; k6 does not produce JTL files or a driver-level `cells.csv`. Its analysis pipeline aggregates the retained artifacts later.
 - Completed results from earlier cells, other sweeps, or other operators remain outside the current run's cleanup authority.
 
 ### What stays
@@ -148,6 +148,16 @@ Inspect the exact output path printed by the driver and its cleanup status. If a
 
 Preserve these measured failure modes and their mitigations when changing benchmark execution. Read this section when preparing or changing load-tool execution; it is not a prerequisite for unrelated tasks.
 
+**Native macOS benchmark (Terminal.app):**
+Start and resume the campaign directly from an interactive Terminal.app session on the Mac.
+Do not start timed runs via launchd, a coding agent, or another background launcher.
+Close AdGuard, Ollama, OpenCode, and other nonessential background workloads before starting or resuming,
+and keep them off throughout timed measurements. Leave the benchmark's required services running,
+including the local MLX endpoint for the live probes. Agents may monitor logs and ledger progress
+read-only; do not run additional probes or analysis on the measured host during a timed cell.
+Pin and record the actual toolchain, environment, manifest, and source revision for the run.
+These controls reduce interference; they do not isolate a causal effect of any one app.
+
 **Host-side fd limit (local k6 / local JMeter):**
 Before invoking the local load tool, raise the shell open-file limit:
 ```bash
@@ -161,6 +171,23 @@ Before a benchmark that opens many concurrent/long-lived connections (AI streami
 sudo sysctl -w kern.ipc.somaxconn=4096
 ```
 macOS default is **128**, which caps the servlet accept queue far below what long-residency streaming needs. When it overflows, k6 reports `dial: i/o timeout` while the stream executor may show zero rejections because the connection never reached it. Pair the host setting with `server.tomcat.accept-count=4096` and `server.tomcat.max-connections=16384` in every async service's `application-benchmark.properties`; the OS backlog caps the effective value. `server.tomcat.threads.max` stays at Spring Boot's default 200 because the request thread only submits and returns the `SseEmitter`. The k6 harness quarantines transport-dominated cells as `cell_status=TRANSPORT_LIMITED` when transport errors exceed 0.5% or 50 requests; clean cells must stay at or below 0.1%.
+
+**macOS ephemeral TCP ports (separate from the listen backlog):**
+For native-local streaming, record both port ranges before the campaign and after any resume:
+
+```bash
+sysctl net.inet.ip.portrange.first net.inet.ip.portrange.last \
+       net.inet.ip.portrange.hifirst net.inet.ip.portrange.hilast net.inet.tcp.msl
+```
+
+With a 49152–65535 source range, W0 MVC handoff at 650 requests/s encountered client-side dial failures while
+about 16,300 distinct source ports to the benchmark listener were visible. The server reported no stream
+rejections in the failed attempts. Do not treat such a transport-limited point as an application result.
+Check warmup and the measured phase separately; a clean main window does not rule out warmup transport errors.
+
+If an isolated control needs more ports, record the temporary range, apply it consistently across the compared runs, and restore the original settings afterward.
+Confirm the control on the local host before adopting its settings for a campaign; do not silently change
+kernel settings in the runner.
 
 **Dockerized k6 (available for high-VU transport probes):**
 At conc ≥ 500-800, local k6 can hit a wall on macOS. The Docker-bridge mode remains available for workloads/probes that need it:
@@ -208,12 +235,16 @@ The AI surface lives in tweet-service on both stacks:
 - **Calibration:** tag `qwen-3.5-4b-mlxlm-v2`; checked-in `calibration.json` sha256 `bd67945e84987a5eafbf5fc6f5c7fdeaa0e8266675d740f83637c3c4ac0ff7c6`. The calibration Maven module collects TTFT/ITL samples, fits candidate distributions, and validates mock output. Run its jar with `--help` for current flags.
 - **Async executor:** base pool 200, queue 0, `caller-runs`; benchmark cells pass the measured pool/queue values and use `abort`. The retained primary grid uses T=400 and Q=4000. The runner asserts executor, backend, and token configuration from Prometheus before load.
 - **Input:** W2 uses seeded UUID `00000000-0000-0000-0000-000000000001`; seeding is idempotent and owned by `prepare.py`.
-- **Load:** the retained W0/W1/W2 primary grid uses target rates `10 25 50 75 100 125 150 175 190 200 210 225 250 300 350 400 500 650`, open-loop ramping to constant arrival rate, 60-second warmup, and 180-second measurement.
+- **Load:** open-loop ramping to a constant arrival rate, with a 60-second warmup and 180-second main phase. Use the runbook below for the exact rates and repeat counts.
 - **Cell identity:** stack, workload, transport, target rate, pool, reject policy, cancellation rate, calibration, campaign, output tokens, prompt variant, and backend. These analysis dimensions prevent accidental pooling; they are operational metadata rather than result labels.
-- **Analysis:** the Maven analysis module ingests k6 summaries, calculates per-run-p99 bootstrap intervals and Mann–Whitney U comparisons, and generates CSV/PNG outputs. Run each subcommand with `--help`.
+- **Analysis:** the Maven analysis module ingests k6 summaries and the per-request raw outcome log, calculates per-run-p99 bootstrap intervals (seeded, reproducible) and Mann–Whitney U comparisons, and generates CSV/PNG outputs. Run each subcommand with `--help`.
+- **Success is a validated stream, not HTTP 200.** `k6/workloads/ai-stream-summarize/lib/sse-contract.js` is imported by `script.js`; truncated or malformed 200s, a missing or misordered W2 tool event, and short streams are `incomplete` and never enter success statistics. Attempted rate (by start), successful steady-state completions per second (by finish inside main) and drain are separate columns.
+- **Streaming benchmark:** one command runs the complete W0/W1/W2 grid against MVC pinned, MVC handoff and WebFlux, plus the designated controls. Use the [runbook](k6/workloads/ai-stream-summarize/campaign/README.md) for the exact grid, setup and resume command.
 - **Live backend:** `testing/performance/k6/workloads/ai-stream-summarize/realism-backend.sh up|down|status` manages host `mlx_lm.server`; it stays outside Compose because Docker Desktop cannot expose Apple Metal.
 
-## Pinned versions (recorded benchmark environment)
+## Pinned versions (Compose and general workloads)
+
+For native AI streaming, use the toolchain in the [streaming runbook](k6/workloads/ai-stream-summarize/campaign/README.md#run-on-a-native-macos-host). The table below describes the separate general benchmark environment.
 
 | Layer | Component | Pinned version | Where |
 |---|---|---|---|
