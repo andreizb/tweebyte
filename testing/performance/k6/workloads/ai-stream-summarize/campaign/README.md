@@ -13,7 +13,7 @@ runs never enter the standard campaign.
 All commands run from the repository root. Results go to
 `testing-results/performance/k6/ai-streaming-campaigns/<campaign id>/`.
 
-For the exact article revisions and actual tool versions, see [testing/RESULTS.md §4](../../../../RESULTS.md#4-ai-streaming-results).
+For the exact article revisions and actual tool versions, see [testing/RESULTS.md §4](../../../../../RESULTS.md#4-ai-streaming-results).
 The ordinary runner's software defaults below are not necessarily the pins from the measured
 article. Use a clean checkout of the recorded revision for each group, and record the actual
 binary/version. Start timed runs in interactive Terminal.app with AdGuard, Ollama, OpenCode,

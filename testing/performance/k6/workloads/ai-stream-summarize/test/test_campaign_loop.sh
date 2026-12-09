@@ -121,6 +121,16 @@ esac
 SH
 printf '#!/usr/bin/env bash\necho "$* $(date +%%s)" >> "$LOOP_WORK/infra.log"\n' > "$ROOT/deployment/local/local-infra.sh"
 printf '#!/bin/sh\nexit 0\n' > "$WORK/shim/psql"
+# Model the benchmark host backlog for this synthetic loop only; never change kernel settings.
+cat > "$WORK/shim/sysctl" <<'SH'
+#!/bin/sh
+if [ "$*" = "-n kern.ipc.somaxconn" ]; then
+    echo 4096
+    exit 0
+fi
+exec /usr/sbin/sysctl "$@"
+SH
+chmod +x "$WORK/shim/sysctl"
 # fake lsof: every listener is a host python process (the fixture and the DB-port stand-in)
 printf '#!/bin/sh\necho p4242; echo cpython3\n' > "$WORK/shim/lsof"
 cat > "$WORK/bin/k6" <<'SH'
