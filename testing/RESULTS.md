@@ -657,6 +657,9 @@ replacement for an unmeasured first repetition.
 | W0 | 200 | 150 | async-pinned | 115 | 3 | 62102 | 62102 | 23.148 | measured |
 | W0 | 200 | 150 | async-pinned | 120 | 3 | 64800 | 64800 | 31.737 | measured |
 | W0 | 400 | 150 | async-pinned | 195 | 3 | 105300 | 105300 | 1.967 | measured |
+| W0 | 400 | 150 | async-pinned | 205 | 3 | 110703 | 110703 | 1.966 | measured |
+| W0 | 400 | 150 | async-pinned | 215 | 3 | 116101 | 116101 | 5.369 | measured |
+| W0 | 400 | 150 | async-pinned | 230 | 3 | 124202 | 124202 | 19.743 | measured |
 | W0 | 400 | 150 | async-pinned | 240 | 3 | 129602 | 126082 | 21.642 | measured |
 | W0 | 800 | 150 | async-pinned | 390 | 3 | 210602 | 210602 | 10.540 | measured |
 | W0 | 800 | 150 | async-pinned | 415 | 2 | 149402 | 149402 | 10.110 | incomplete repeats |
@@ -669,6 +672,9 @@ replacement for an unmeasured first repetition.
 | W1 | 200 | 150 | async-pinned | 105 | 3 | 56701 | 56701 | 7.102 | measured |
 | W1 | 200 | 150 | async-pinned | 110 | 3 | 59403 | 59403 | 15.866 | measured |
 | W1 | 400 | 150 | async-pinned | 180 | 3 | 97202 | 87429 | 31.826 | measured |
+| W1 | 400 | 150 | async-pinned | 190 | 3 | 102603 | 102603 | 2.134 | measured |
+| W1 | 400 | 150 | async-pinned | 200 | 3 | 108003 | 108003 | 9.405 | measured |
+| W1 | 400 | 150 | async-pinned | 210 | 3 | 113402 | 113382 | 18.263 | measured |
 | W1 | 400 | 150 | async-pinned | 220 | 3 | 118802 | 87062 | 32.025 | measured |
 | W1 | 800 | 150 | async-pinned | 150 | 3 | 81001 | 81001 | 4.050 | measured |
 | W1 | 800 | 150 | async-pinned | 160 | 3 | 86401 | 86401 | 15.346 | measured |
@@ -682,6 +688,11 @@ replacement for an unmeasured first repetition.
 | W2 | 200 | 150 | async-pinned | 70 | 3 | 37802 | 37802 | 2.048 | measured |
 | W2 | 200 | 150 | async-pinned | 75 | 3 | 40503 | 40503 | 2.032 | measured |
 | W2 | 200 | 150 | async-pinned | 80 | 3 | 43202 | 43202 | 2.028 | measured |
+| W2 | 400 | 150 | async-pinned | 125 | 3 | 67502 | 67502 | 2.263 | measured |
+| W2 | 400 | 150 | async-pinned | 130 | 3 | 70201 | 70201 | 2.434 | measured |
+| W2 | 400 | 150 | async-pinned | 140 | 3 | 75600 | 75600 | 6.036 | measured |
+| W2 | 400 | 150 | async-pinned | 145 | 3 | 78301 | 78301 | 12.158 | measured |
+| W2 | 400 | 150 | async-pinned | 150 | 3 | 81003 | 81003 | 18.114 | measured |
 | W2 | 800 | 150 | async-pinned | 250 | 3 | 134999 | 71935 | 45.010 | measured |
 | W2 | 800 | 150 | async-pinned | 260 | 3 | 140402 | 71870 | 45.046 | measured |
 | W2 | 800 | 150 | async-pinned | 275 | 3 | 148503 | 71914 | 45.032 | measured |
@@ -698,6 +709,12 @@ replacement for an unmeasured first repetition.
 | W1 | 400 | 64 | reactive | 100 | 1 | 18001 | 18001 | 0.985 | measured |
 | W1 | 400 | 64 | reactive | 200 | 1 | 36001 | 36001 | 0.945 | measured |
 | W1 | 400 | 64 | reactive | 400 | 1 | 72001 | 72001 | 0.934 | measured |
+| W1 | 400 | 150 | async-pinned | 100 | 1 | 18000 | 18000 | 2.008 | measured |
+| W1 | 400 | 150 | async-pinned | 200 | 1 | 36001 | 36001 | 9.300 | measured |
+| W1 | 400 | 150 | async-pinned | 400 | 1 | 72000 | 38006 | 23.466 | measured |
+| W1 | 400 | 150 | reactive | 100 | 1 | 18001 | 18001 | 1.998 | measured |
+| W1 | 400 | 150 | reactive | 200 | 1 | 36001 | 36001 | 1.975 | measured |
+| W1 | 400 | 150 | reactive | 400 | 1 | 72001 | 72001 | 1.966 | measured |
 | W1 | 400 | 400 | async-pinned | 100 | 1 | 18000 | 18000 | 53.011 | measured |
 | W1 | 400 | 400 | async-pinned | 200 | 1 | 36001 | 18000 | 57.413 | measured |
 | W1 | 400 | 400 | async-pinned | 400 | 1 | 72000 | 17600 | 58.814 | measured |
