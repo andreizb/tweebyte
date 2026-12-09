@@ -13,12 +13,18 @@ runs never enter the standard campaign.
 All commands run from the repository root. Results go to
 `testing-results/performance/k6/ai-streaming-campaigns/<campaign id>/`.
 
+For the exact article revisions and actual tool versions, see [testing/RESULTS.md §4](../../../../RESULTS.md#4-ai-streaming-results).
+The ordinary runner's software defaults below are not necessarily the pins from the measured
+article. Use a clean checkout of the recorded revision for each group, and record the actual
+binary/version. Start timed runs in interactive Terminal.app with AdGuard, Ollama, OpenCode,
+and unrelated workloads closed. Do not start the runs via launchd or agent shells.
+
 ### 0. Host preparation (every session)
 
 ```bash
 sudo sysctl -w kern.ipc.somaxconn=4096        # resets at reboot; the preflight refuses < 4096
-export K6_BIN=/path/to/k6                     # only if `k6` on PATH is not v1.7.1 (the preflight refuses another version)
-export AI_JAVA_HOME=/path/to/jdk-21           # only if the pinned sdkman Temurin 21.0.7 path is absent; JDK 21 only
+export K6_BIN=/path/to/k6                     # set explicitly to k6 2.4.0 for the measured article setup
+export AI_JAVA_HOME=/path/to/jdk-21           # Temurin 21.0.13.1 for the measured article setup
 export LIVE_LLM_MODEL=/path/to/Qwen3.5-4B-MLX-4bit   # the pinned model directory (see "Pins" below)
 export LIVE_LLM_BASE_URL=http://127.0.0.1:8081
 export LIVE_LLM_MAX_TOKENS=200
@@ -50,6 +56,10 @@ kernel settings in the runner. Preserve prior attempts, record effective transpo
 and restore the original listen backlog separately after all benchmark runs.
 
 ### 1. Model server and the Qwen smoke check
+
+For the December article setup use `REALISM_MLX_LM_VERSION=0.32.2` and confirm MLX
+0.32.5, Transformers 5.26.0 and the model digest before use. The ordinary launcher default
+below is 0.31.3. Never count well-framed handoff EOF as verified model completion.
 
 ```bash
 ./testing/performance/k6/workloads/ai-stream-summarize/realism-backend.sh up --port 8081
