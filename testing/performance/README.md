@@ -242,6 +242,19 @@ The AI surface lives in tweet-service on both stacks:
 - **Standard campaign:** `k6/workloads/ai-stream-summarize/run.sh campaign` runs, on one native-local Mac (no Docker, no remote inference), the 108 historical primary cells with their repetitions, the MVC handoff arm, matched MVC/WebFlux points around each H1 transition, the output-length and buffered probes, the pool sweep and the rebuilt 11-run live probe with one command, and resumes on re-run. `AI_CAMPAIGN_CONFIG=pilot` selects the separate pilot; `AI_DRY_RUN=1` prints the exact run list and estimated time. Mac runbook, contract, phases, reuse rules and pins: [`k6/workloads/ai-stream-summarize/campaign/README.md`](k6/workloads/ai-stream-summarize/campaign/README.md).
 - **Live backend:** `testing/performance/k6/workloads/ai-stream-summarize/realism-backend.sh up|down|status` manages host `mlx_lm.server`; it stays outside Compose because Docker Desktop cannot expose Apple Metal.
 
+### Article revision figures
+
+The December revision's [retained results and exact measured source revisions](../RESULTS.md#4-ai-streaming-results) take precedence over the historical starter grid above when reproducing the article. The exact measured revisions are not the same as the current plotting revision.
+
+To regenerate the primary figures, run from the repository root with Matplotlib installed and a copy of the selected `figure-source-w0-w1-w2.csv` from the revision evidence:
+
+```sh
+python3 testing/performance/k6/workloads/ai-stream-summarize/analysis/plot-article-primary.py \
+  /path/to/figure-source-w0-w1-w2.csv testing-results/article-figures
+```
+
+This is a render-only step, not a new benchmark or a selection of attempts. It produces separate W0, W1, and W2 overviews and threshold details as PDF and PNG. Offered load is linear and labeled in requests/s; the p99 axis is logarithmic and covers validated successes only. Non-success outcomes sit in a separate panel. Dotted segments and marked points identify transport limits or majority non-success. The checked-in report is a public aggregate; the selected CSV is an input, not a bundled raw-data release.
+
 ## Pinned versions (recorded benchmark environment)
 
 | Layer | Component | Pinned version | Where |
