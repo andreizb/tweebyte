@@ -99,3 +99,16 @@ test('cancelled requests are never validated', () => {
   const r = classifyOutcome({ cancelled: true, status: 0, error: 'timeout', contentType: '', body: '' }, expectationFor({ workload: 'W1', transport: 'sse', backend: 'mock', tokensPerResponse: 150 }));
   assert.equal(r.outcome, 'cancelled');
 });
+
+test('live handoff never counts HTTP-clean SSE as confirmed completion', () => {
+  const exp = expectationFor({workload:'W1', transport:'sse', backend:'live', dispatchMode:'handoff'});
+  for (const body of ['data:a\n\n', 'data:a\n\ndata:b\n\n']) {
+    const verdict = classifyOutcome({status:200, contentType:'text/event-stream', body}, exp);
+    assert.equal(verdict.outcome, 'indeterminate');
+    assert.equal(verdict.why, 'provider_completion_not_observable');
+    assert.equal(verdict.basis, null);
+  }
+  assert.equal(classifyOutcome({status:200, contentType:'text/event-stream', body:'data:a\n'}, exp).outcome, 'incomplete');
+  assert.equal(classifyOutcome({status:200, error:'unexpected EOF'}, exp).outcome, 'eof');
+  assert.equal(classifyOutcome({status:503}, exp).outcome, 'http_5xx');
+});

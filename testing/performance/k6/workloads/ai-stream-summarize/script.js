@@ -157,6 +157,7 @@ const EXPECTATION = expectationFor({
   workload: WORKLOAD,
   transport: TRANSPORT,
   backend: AI_BACKEND,
+  dispatchMode: DISPATCH_MODE,
   tokensPerResponse: TOKENS_PER_RESPONSE,
   mockTokens: MOCK_TOKENS,
   toolAfter: TOOL_AFTER_TOKENS,

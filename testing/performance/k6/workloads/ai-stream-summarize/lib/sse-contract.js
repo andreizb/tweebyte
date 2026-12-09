@@ -112,6 +112,7 @@ export function expectationFor(cfg) {
   return {
     workload, transport, backend, exact, tokens, tool, toolAfter, expectTool,
     toolUser: cfg.toolUser || '',
+    requireUnobservableCompletion: backend === 'live' && cfg.dispatchMode === 'handoff',
   };
 }
 
@@ -186,6 +187,9 @@ export function validateResponse(resp, exp) {
   if (counts.tokens < 1) return fail('no_tokens', counts);
   if (exp.tool && counts.tools === 0) {
     return Object.assign({ outcome: VERDICT.INDETERMINATE, why: 'tool_not_exercised', basis: null }, counts);
+  }
+  if (exp.requireUnobservableCompletion) {
+    return Object.assign({ outcome: VERDICT.INDETERMINATE, why: 'provider_completion_not_observable', basis: null }, counts);
   }
   return Object.assign({ outcome: VERDICT.SUCCESS, why: '', basis: BASIS.CLEAN_TERMINATION }, counts);
 }

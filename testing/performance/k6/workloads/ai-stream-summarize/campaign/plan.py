@@ -51,7 +51,10 @@ DERIVED_PLAN_FIELDS = ("order", "config_hash", "code_fp", "command", "labels")
 GROUP_ORDER = ["primary", "transition", "probe-output", "probe-buffered", "pool-sweep", "probe-live"]
 # Campaign definitions selectable with AI_CAMPAIGN_CONFIG. Each has its own default campaign id, so the
 # pilot's evidence lives in its own directory and never enters the standard campaign.
-CAMPAIGN_CONFIGS = {"standard": ("campaign.json", "tweebyte-standard-v1"), "pilot": ("pilot.json", "tweebyte-pilot-v1")}
+CAMPAIGN_CONFIGS = {"standard": ("campaign.json", "tweebyte-standard-v1"), "pilot": ("pilot.json", "tweebyte-pilot-v1"),
+                    "handoff-completion": ("handoff-completion.json", "tweebyte-article-handoff-completion-v1"),
+                    "controlled-followup": ("controlled-followup.json", "tweebyte-article-controlled-followup-v1"),
+                    "live-handoff-integration": ("live-handoff-integration.json", "tweebyte-article-live-handoff-integration-v1")}
 DEFINITION_MARKER = "campaign-definition.json"
 # The seeded W2 tool user (prepare.py seed) and the request parameters only W0 sends (/mock-stream query).
 BENCH_USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -248,6 +251,34 @@ def build_runs(ctx: Ctx, cfg=None, arms=None, sweep=None, transition=None, notes
     notes["sweep_locked"] = bool(sweep.get("locked"))
     notes["sweep_source"] = ("inline in " + ctx.config_file) if isinstance(cfg.get("pool_sweep"), dict) \
         else ctx.pool_sweep_file.name
+    if ctx.config_name == "controlled-followup":
+        source = Path(ctx.env.get("AI_FROZEN_ORIGINAL_PLAN", ""))
+        if not source.is_file() or sha256_file(source) != cfg["frozen_source_sha256"]:
+            raise SystemExit("Missing or changed frozen original plan; refusing to run.")
+        rows = [json.loads(line) for line in source.read_text().splitlines() if line.strip()]
+        index = {r["run_id"]: r for r in rows}
+        supp = Path(ctx.env.get("AI_FROZEN_SUPPLEMENT_PLAN", ""))
+        if not supp.is_file() or sha256_file(supp) != cfg["supplement_source_sha256"]:
+            raise SystemExit("Missing or changed frozen supplement plan; refusing to run.")
+        supp_rows = [json.loads(line) for line in supp.read_text().splitlines() if line.strip()]
+        recovery_ids = cfg["supplement_pick_ids"]
+        index.update({r["run_id"]: r for r in supp_rows if r["run_id"] in recovery_ids})
+        rows.extend(r for r in supp_rows if r["run_id"] in recovery_ids)
+        ids = cfg["frozen_pick_ids"] + recovery_ids
+        if len(index) != len(rows) or len(set(ids)) != len(ids) or set(ids) - index.keys():
+            raise SystemExit("Non-unique or unknown frozen run IDs.")
+        notes.update(reuse=[], aliases=[], sweep_locked=True)
+        picked = []
+        for i, rid in enumerate(ids, 1):
+            run = {k: v for k, v in index[rid].items() if k not in DERIVED_PLAN_FIELDS}
+            if run["backend"] != "mock":
+                raise SystemExit("Controlled follow-up accepts only original mock rows.")
+            run["campaign_label"] = f'{ctx.campaign_id}.{run["group"]}'
+            if rid in recovery_ids:
+                # A fresh service boot for each transport recovery. This changes scheduling only.
+                run["boot_key"] += f"|isolated-{rid}-r{run['rps']}"
+            picked.append({**run, "order": i})
+        return picked
     h = cfg["historical"]
     by_wl = cfg.get("grid_rps_by_workload", {})
 
@@ -732,7 +763,18 @@ def preflight(ctx: Ctx, runs: list[dict], cfg: dict, probe_network=True, notes: 
                 f.append(("ERROR", f"live probe: model server not reachable at {base}/v1/models ({type(ex).__name__}); "
                                    "start it with realism-backend.sh up, then run campaign/live_smoke.py"))
         if any(r["backend"] == "live" and r["dispatch_mode"] == "handoff" for r in runs):
-            f.append(("ERROR", "live probe must not run on the handoff arm (completion cannot be verified)"))
+            expected = {(p, n) for p in ("short", "medium", "long") for n in (1, 2)}
+            integration = (
+                ctx.config_name == "live-handoff-integration"
+                and ctx.campaign_id == "tweebyte-article-live-handoff-integration-v1"
+                and len(runs) == 6 and {(r["prompt_variant"], r["rep"]) for r in runs} == expected
+                and all((r["backend"], r["workload"], r["arm"], r["transport"], r["rps"], r["pool"],
+                         r["tokens_per_response"], r["ramp_s"], r["warmup_s"], r["main_s"], r["graceful_stop_s"])
+                        == ("live", "W1", "async-handoff", "sse", 2, 400, 200, 20, 30, 60, 60) for r in runs))
+            if not integration:
+                f.append(("ERROR", "live probe must not run on the handoff arm (completion cannot be verified)"))
+            else:
+                f.append(("WARN", "INTEGRATION ONLY: clean-appearing EOF remains indeterminate; no verified success or latency report."))
         if ctx.live_max_tokens == 0:
             f.append(("WARN", f"LIVE_LLM_MAX_TOKENS unset; recording default {cfg['probe_live']['default_live_max_tokens']}"))
         pl = cfg.get("probe_live", {})

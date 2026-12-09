@@ -332,7 +332,14 @@ campaign_main() {
   campaign_plan status --campaign-dir "$CDIR" > "$CDIR/status.txt" 2>&1 || status_rc=$?
   cat "$CDIR/status.txt"
   [[ "$status_rc" == "0" || "$status_rc" == "4" ]] || die "status check failed (exit ${status_rc}); see ${CDIR}/status.txt"
-  campaign_analyze "$status_rc"
+  if [[ "$AI_CAMPAIGN_CONFIG" == live-handoff-integration ]]; then
+    printf '%s\n' 'INTEGRATION ONLY: a ledger ok denotes an executed cell, not a valid or complete response.' \
+      'No verified-success p99 and no eligibility for the article curves. HTTP and SSE framing evidence only.' \
+      > "$CDIR/INTEGRATION_ONLY.txt"
+    log "Integration-only probe: retain raw outcomes; skip scientific analysis and figures."
+  else
+    campaign_analyze "$status_rc"
+  fi
   cleanup_sweep_finish
   trap - EXIT
   if [[ "$status_rc" == "4" ]]; then

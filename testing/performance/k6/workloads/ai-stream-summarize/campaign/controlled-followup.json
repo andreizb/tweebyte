@@ -1,0 +1,62 @@
+{
+  "_comment": "One prespecified ABBA/BAAB/ABBA W1 control sequence and one attempt per remaining original transport gap. Never merge ledgers; original rows for controls provide protocol, not data. W0/650 is not eligible if offered rate, completions or transport checks do not pass. The confirmed W1 and W2 handoff transport gaps get one isolated recovery attempt each in a fresh JVM.",
+  "frozen_source_sha256": "df9742da87ca511b248d6c4a9782c536d426f6a8e5cb74d0b527e65c47bc6ccd",
+  "frozen_pick_ids": [
+    "transition.W1.async-pinned.sse.r195.p400.k150.canonical.mock.n1",
+    "primary.W1.async-pinned.sse.r200.p400.k150.canonical.mock.n1",
+    "primary.W1.async-pinned.sse.r200.p400.k150.canonical.mock.n2",
+    "transition.W1.async-pinned.sse.r195.p400.k150.canonical.mock.n2",
+    "primary.W1.async-pinned.sse.r210.p400.k150.canonical.mock.n1",
+    "transition.W1.async-pinned.sse.r205.p400.k150.canonical.mock.n1",
+    "transition.W1.async-pinned.sse.r205.p400.k150.canonical.mock.n2",
+    "primary.W1.async-pinned.sse.r210.p400.k150.canonical.mock.n2",
+    "transition.W1.async-pinned.sse.r215.p400.k150.canonical.mock.n1",
+    "primary.W1.async-pinned.sse.r210.p400.k150.canonical.mock.n3",
+    "primary.W1.async-pinned.sse.r210.p400.k150.canonical.mock.n4",
+    "transition.W1.async-pinned.sse.r215.p400.k150.canonical.mock.n2",
+    "primary.W0.async-handoff.sse.r650.p400.k150.canonical.mock.n1",
+    "pool-sweep.W0.async-pinned.sse.r415.p800.k150.canonical.mock.n3",
+    "pool-sweep.W0.async-pinned.sse.r435.p800.k150.canonical.mock.n1",
+    "pool-sweep.W0.async-pinned.sse.r435.p800.k150.canonical.mock.n3",
+    "probe-output.W1.reactive.sse.r400.p400.k400.canonical.mock.n1"
+  ],
+  "calibration_sha256": "bd67945e84987a5eafbf5fc6f5c7fdeaa0e8266675d740f83637c3c4ac0ff7c6",
+  "estimate_assumptions": {
+    "_note": "Wall-clock model for the dry-run. These are ASSUMPTIONS, not measurements; override with AI_EST_*.",
+    "infra_up_s": 120,
+    "analysis_build_and_ingest_s": 180,
+    "boot_s": 90,
+    "teardown_s": 20,
+    "per_run_overhead_s": 15,
+    "drain_worst_case_s": 60,
+    "drain_typical_s": 10
+  },
+  "historical": {
+    "basis": "RESULTS.md 4.2/4.3 (grid, n per cell) + run.sh full-current/one-day-current pins",
+    "pool": 400,
+    "queue_capacity": 4000,
+    "reject_policy": "abort",
+    "mock_tokens": 150,
+    "mock_itl_ms": 11,
+    "tokens_per_response": 150,
+    "prealloc_vus": 15000,
+    "max_vus": 30000,
+    "ramp_s": 20,
+    "warmup_s": 60,
+    "main_s": 180,
+    "graceful_stop_s": 60,
+    "calibration_tag": "qwen-3.5-4b-mlxlm-v2",
+    "reps_by_cell": {},
+    "default_reps": 1,
+    "arms": [],
+    "workloads": []
+  },
+  "supplement_source_sha256": "9aaa879a07b67d8c24706e6ddcaeb83a2f8c23f8449b849e210de9a88e942c29",
+  "supplement_pick_ids": [
+    "primary.W1.async-handoff.sse.r500.p400.k150.canonical.mock.n1",
+    "primary.W1.async-handoff.sse.r650.p400.k150.canonical.mock.n1",
+    "primary.W2.async-handoff.sse.r400.p400.k150.canonical.mock.n1",
+    "primary.W2.async-handoff.sse.r500.p400.k150.canonical.mock.n1",
+    "primary.W2.async-handoff.sse.r650.p400.k150.canonical.mock.n1"
+  ]
+}
