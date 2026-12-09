@@ -54,7 +54,7 @@ def series(ax, rows, arm, latency):
 def draw(workload, series_by_arm, out, scale="log", zoom=None):
     fig, (a, b) = plt.subplots(2, 1, figsize=(5.45, 4.65), sharex=True,
                                gridspec_kw={"height_ratios": [1.32, 1]})
-    fig.subplots_adjust(left=.151, right=.985, bottom=.138, top=.735, hspace=.30)
+    fig.subplots_adjust(left=.151, right=.985, bottom=.158 if scale=="log" else .138, top=.735, hspace=.30)
     fig.text(.151, .97, f"{workload}: {TITLES[workload]}", ha="left", va="top", fontsize=13, weight="bold")
     handles = [Line2D([], [], label=name, color=c, marker=m, lw=1.5, ms=4) for name,c,m in ARMS.values()]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(.131,.918), ncol=3, frameon=False,
@@ -83,6 +83,8 @@ def draw(workload, series_by_arm, out, scale="log", zoom=None):
     b.set_xlim(*(zoom if zoom else (8.5, 740) if scale == "log" else (0, 680)))
     ticks = ([100, 120, 130, 140, 150, 160] if workload == "W2" else [175, 190, 195, 200, 205, 210, 215, 225]) if zoom else (TICKS if scale == "log" else [10,100,200,300,400,500,650])
     b.set_xticks(ticks, labels=[str(x) for x in ticks])
+    if scale == "log":
+        plt.setp(b.get_xticklabels(), rotation=25, ha="right", rotation_mode="anchor", fontsize=9)
     suffix = "knee-linear-preview" if zoom else scale
     for ext in ("pdf","png"):
         fig.savefig(out/f"{workload.lower()}-{suffix}.{ext}", dpi=600)
