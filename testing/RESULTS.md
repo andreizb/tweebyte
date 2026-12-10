@@ -506,6 +506,8 @@ live-model integration checks. Success latency uses validated responses only;
 rejections, failed connections, interrupted streams and unlaunched arrivals are
 reported separately. An unmeasured cell is not treated as a zero. The workload definitions, preflight and execution commands are in the
 [streaming benchmark runbook](performance/k6/workloads/ai-stream-summarize/campaign/README.md).
+To regenerate tables and plots without starting the benchmark, use the
+[streaming benchmark result replay](performance/k6/workloads/ai-stream-summarize/replay/README.md).
 
 ### 4.3 Primary results: W0, W1 and W2
 
