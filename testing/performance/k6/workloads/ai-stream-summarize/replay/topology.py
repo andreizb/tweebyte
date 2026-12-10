@@ -1,4 +1,4 @@
-"""Draw the native-local benchmark topology (Figure 1) as vector PDF and 600-dpi PNG.
+"""Draw the native-local benchmark topology as vector PDF and 600-dpi PNG.
 
 Usage: python3 -I topology.py <output-directory>
 Labels follow the measured configuration recorded in the benchmark environment.

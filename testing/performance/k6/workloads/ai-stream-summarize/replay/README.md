@@ -4,8 +4,9 @@ Regenerate tables and plots from the checked-in derived measurements. This is a
 **read-only analysis**, not a performance run. It does not start k6, databases,
 application services or a model server.
 
-From the repository root, create a Python environment and install the single
-plotting dependency. The replay was checked with Python 3.15.2 and Matplotlib 3.11.2.
+Use Python 3.11 or later. From the repository root, create a virtual environment
+and install the plotting dependency. The replay was checked with Python 3.15.2
+and Matplotlib 3.11.2.
 
 ```bash
 python3 -m venv .venv-replay
