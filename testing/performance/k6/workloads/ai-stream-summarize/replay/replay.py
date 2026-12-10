@@ -52,7 +52,13 @@ def export_tables(out):
     table(out/'pool-sweep.csv',[dict(zip(('workload','pool'),k.split('/')),offered_rps=r,**v) for k,rr in report['pool_sweep'].items() for r,v in rr.items()])
     table(out/'output-length.csv',[dict(zip(('tokens','arm','offered_rps'),k.split('/')),**v) for k,v in report['tokens'].items() if k != 'excluded'])
     table(out/'buffered-control.csv',[dict(zip(('arm','offered_rps'),k.split('/')),**v) for k,v in report['buffered'].items()])
-    table(out/'live-framing.csv',[dict(arm='async-handoff',prompt=p,attempts=v[0],validated_completions=v[1],failures=v[2]) for p,v in report['live']['handoff_by_prompt'].items()]+report['live']['original_framing'])
+    handoff_framing = []
+    for prompt, (starts, indeterminate, incomplete) in report['live']['handoff_by_prompt'].items():
+        handoff_framing.append(dict(
+            arm='async-handoff', prompt=prompt, attempts=starts,
+            indeterminate_well_framed=indeterminate, incomplete_http_200=incomplete,
+        ))
+    table(out/'live-framing.csv', report['live']['original_framing'] + handoff_framing)
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
