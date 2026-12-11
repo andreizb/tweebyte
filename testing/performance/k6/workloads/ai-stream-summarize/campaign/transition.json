@@ -1,0 +1,28 @@
+{
+  "_comment": "Matched MVC-pinned / WebFlux points on both sides of each H1 transition at T=400 (the primary configuration). H1 is the first rejection-free point where p99(MVC) / p99(WebFlux) > 5 in the 180 s main phase. UNLOCKED: the rates below are derived from the historical bracket and shown by the dry run; after the Mac pilot write explicit rates per workload into `rates` and set locked=true. A locked file without rates for a workload, or with a rate listed twice, refuses to plan. A point that already exists in an earlier group with the same configuration and protocol (e.g. the historical knee cells) is shared, not run twice. Override the path with AI_TRANSITION_FILE.",
+  "locked": false,
+  "arms": [
+    "async-pinned",
+    "reactive"
+  ],
+  "reps": 5,
+  "reps_basis": "5 = the repetitions of the historical knee cells (RESULTS.md 4.3.4). A two-sided Mann-Whitney U test needs at least 4 runs per arm before p < 0.05 is possible.",
+  "step": 5,
+  "guard_points": 1,
+  "historical_bracket": {
+    "W0": [
+      210,
+      225
+    ],
+    "W1": [
+      200,
+      210
+    ],
+    "W2": [
+      125,
+      150
+    ]
+  },
+  "bracket_basis": "RESULTS.md 4.3 at T=400: the last rate with p99 ratio <= 5 and the first rejection-free rate with ratio > 5 (W0 210: 1.13x, 225: 8.51x; W1 200: 4.54x, 210: 9.18x; W2 125: 1.11x, 150: 9.28x; all 0.00 % errors). Unlocked rates = every `step` rps from the lower to the upper end plus `guard_points` rates beyond each end.",
+  "rates": {}
+}
