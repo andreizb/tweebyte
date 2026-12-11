@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -65,11 +66,25 @@ def read_classes(jar, application):
                 read_classes(provider, application)
 
 
-def report(archives, execution, modules, dest, shared=(), transformed=None):
+def quarkus_transport(package):
+    jars = sorted((package / "lib/main").glob("io.vertx.vertx-core-*.jar"))
+    if len(jars) != 1:
+        raise ValueError(f"Expected one packaged Vert.x core JAR: {jars}")
+    version = re.fullmatch(r"io\.vertx\.vertx-core-([45])\.[0-9][0-9A-Za-z.\-]*\.jar", jars[0].name)
+    if version is None:
+        raise ValueError(f"Unsupported Vert.x transport in {jars[0].name}")
+    return "vertx" + version[1]
+
+
+def report(archives, execution, modules, dest, shared=(), transformed=None, transport=None):
     sources = {}
     files = list(shared)
     for module in modules:
-        files.extend(path for path in module.glob("src/*/java/**/*.java") if path.relative_to(module).parts[1] != "test")
+        for root in module.glob("src/*/java"):
+            source_set = root.parent.name
+            if source_set == "test" or (transport and source_set in {"vertx4", "vertx5"} and source_set != transport):
+                continue
+            files.extend(root.rglob("*.java"))
     for path in files:
         relative = path.relative_to(next(p for p in path.parents if p.name == "java")).as_posix()
         sources.setdefault(relative, set()).add(path)
@@ -120,7 +135,8 @@ def adapter(profile, out):
                                                   if any(jar.name.startswith(p + "-") for p in PROVIDERS))]
             augmented = package / "quarkus/transformed-bytecode.jar"
             modules = [BACKEND / "reactive" / name for name in (role, *PROVIDERS)]
-            report(archives, execution, modules, out / role, transformed=augmented if augmented.is_file() else None)
+            report(archives, execution, modules, out / role, transformed=augmented if augmented.is_file() else None,
+                   transport=quarkus_transport(package) if profile == "quarkus" else None)
 
 
 def collections(stack, out):

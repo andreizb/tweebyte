@@ -53,8 +53,10 @@ def build(revision, dest, cache):
         mvn = ["/src/" + WRAPPER + "/mvnw", "-B", "-ntp", "-f", "/src/" + MODULE + "/pom.xml"]
         plugin = "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:"
         with (dest / "build.log").open("w") as log:
-            subprocess.run(["docker", "run", "--rm", *bind(source, "/src", True), *bind(cache, "/root/.m2", True),
-                            *bind(bundle, "/bundle", True), JDK, *mvn, "package", plugin + "tree", "-Dscope=runtime",
+            subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+                            "-e", "MAVEN_USER_HOME=/maven", "-e", "MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository",
+                            *bind(source, "/src", True), *bind(cache, "/maven", True), *bind(bundle, "/bundle", True),
+                            JDK, *mvn, "package", plugin + "tree", "-Dscope=runtime",
                             "-DoutputType=json", "-DoutputFile=/bundle/runtime-tree.json", plugin + "copy-dependencies",
                             "-DincludeScope=runtime", "-DoutputDirectory=/bundle/lib"], stdout=log, stderr=subprocess.STDOUT, check=True)
         shutil.copyfile(source / MODULE / "target/xa-recovery-1.0.0.jar", bundle / "app.jar")
@@ -210,7 +212,8 @@ def check_case(case, servers, network, dest, env, packages):
     store, control = folder / "store", folder / "control"
     store.mkdir()
     control.mkdir()
-    base = ["docker", "run", "--network", network, *bind(dest/"bundle", "/bundle"), *bind(store, "/store", True),
+    base = ["docker", "run", "--network", network, "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+            *bind(dest/"bundle", "/bundle"), *bind(store, "/store", True),
             *bind(control, "/control"), "-e", "XA_PASSWORD_LEFT", "-e", "XA_PASSWORD_RIGHT"]
     java = [JDK, "java", "-Xmx192m", "-cp", "/bundle/app.jar:/bundle/lib/*", "ro.tweebyte.qualification.XaRecovery"]
     before = snapshot(servers)

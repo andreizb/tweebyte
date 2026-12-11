@@ -304,6 +304,7 @@ jobs:
       - name: Resolve default POM graphs for the retained tools and reference services
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e "TWEEBYTE_R2DBC_POOL=$(jq -er '.shared["io.r2dbc:r2dbc-pool"]' deployment/phase-b/versions.json)" \
             -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP/native-maven:/maven" -w /src \
             "$(jq -er .jdk_image "$RUNNER_TEMP/native-quarkus/receipt.json")" bash -euc '
@@ -311,7 +312,11 @@ jobs:
                 testing/performance/k6/workloads/ai-stream-summarize/{analysis,calibration}; do
                 ./testing/functional-equivalence/mvnw -B -ntp -f "$module/pom.xml" \
                   org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree
-              done'
+              done
+              # Trivy follows the published pool POM as well as the BOM-managed service graph.
+              pool="/maven/repository/io/r2dbc/r2dbc-pool/$TWEEBYTE_R2DBC_POOL/r2dbc-pool-$TWEEBYTE_R2DBC_POOL.pom"
+              ./testing/functional-equivalence/mvnw -B -ntp -f "$pool" \
+                org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree -Dscope=runtime'
       - name: Package native Maven POM metadata for Trivy
         run: python3 .github/scripts/maven-pom-cache.py export "$RUNNER_TEMP/native-maven/repository" "$RUNNER_TEMP/maven-poms.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -320,6 +325,38 @@ jobs:
           path: ${{ runner.temp }}/maven-poms.zip
           if-no-files-found: error
           retention-days: 1
+      - name: Check the Micronaut generated repository through the real gateway
+        run: |
+          gateway="$RUNNER_TEMP/reference-gateway"
+          evidence="$RUNNER_TEMP/native-reference"
+          mkdir "$gateway" "$evidence"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
+            -v "$GITHUB_WORKSPACE/backend:/src/backend" -v "$GITHUB_WORKSPACE/deployment/phase-b/package-native.sh:/package.sh:ro" \
+            -v "$RUNNER_TEMP/native-maven:/maven" -v "$gateway:/out" \
+            "$(jq -er .jdk_image "$RUNNER_TEMP/native-quarkus/receipt.json")" bash /package.sh gateway spring-r2dbc /out/bundle
+          python3 testing/phase_b/check_micronaut_users.py check --engine postgresql --bypass-control \
+            --package "$RUNNER_TEMP/native-micronaut" --gateway "$gateway/bundle/app.jar" --out "$evidence/micronaut"
+          cd "$evidence"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/directory_inventory.py" --package "$RUNNER_TEMP/native-micronaut" \
+            --receipt micronaut/receipt.json > micronaut.csv
+      - name: Check stock XA commit, rollback and fresh-process recovery
+        run: |
+          evidence="$RUNNER_TEMP/native-reference"
+          python3 testing/phase_b/check_xa_recovery.py --revision HEAD --cache "$RUNNER_TEMP/native-maven" --out "$evidence/xa"
+          cd "$evidence"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/check_xa_recovery.py" --inventory xa/receipt.json > xa.csv
+      - name: Retain native PostgreSQL transaction evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-postgresql-transactions
+          path: |
+            ${{ runner.temp }}/native-reference/*.csv
+            ${{ runner.temp }}/native-reference/*/receipt.json
+            ${{ runner.temp }}/native-reference/xa/*/final-sql.json
+            ${{ runner.temp }}/native-reference/xa/*/writer-boundary.json
+          if-no-files-found: error
+          retention-days: 7
 
   native-sqlserver-gateway:
     name: Native x86-64 SQL Server gateway (${{ matrix.family }})
@@ -347,10 +384,7 @@ jobs:
         run: |
           export TWEEBYTE_MAVEN_CACHE="$RUNNER_TEMP/native-maven"
           out="$RUNNER_TEMP/packages"
-          if ! bash testing/phase_b/build-native.sh "$out" --host "$FAMILY"; then
-            grep -h -E '\[ERROR\]|Could not resolve' "$out"/*.log | tail -40
-            exit 1
-          fi
+          bash testing/phase_b/build-native.sh "$out" --host "$FAMILY"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
             -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
             -v "$GITHUB_WORKSPACE:/src" -v "$TWEEBYTE_MAVEN_CACHE:/maven" -w /src \

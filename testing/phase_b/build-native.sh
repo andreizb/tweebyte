@@ -43,6 +43,29 @@ trap 'rm -rf -- "$snapshot"' EXIT
 git -C "$root" archive "$source_commit" backend deployment/phase-b testing/phase_b | tar -x -C "$snapshot"
 git -C "$root" status --porcelain --untracked-files=normal > "$out/source-status.txt"
 printf '%s\n' "$jdk" > "$out/jdk-image.txt"
+build_bundle() {
+  local role=$1 package_host=$2 key="$2-$1" attempt
+  for attempt in 1 2; do
+    if docker run --rm --cpus 1 --memory 1792m \
+        --mount "type=bind,src=$snapshot/backend,dst=/src/backend" \
+        --mount "type=bind,src=$snapshot/deployment/phase-b/package-native.sh,dst=/src/package-native.sh,readonly" \
+        --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+        --mount "type=bind,src=$cache,dst=/maven" --mount "type=bind,src=$out/bundles,dst=/bundles" \
+        -e "MAVEN_OPTS=-Xmx640m -Duser.home=/tmp -Dmaven.repo.local=/maven/repository" \
+        "$jdk" bash /src/package-native.sh "$role" "$package_host" "/bundles/$key" > "$out/$key.log" 2>&1; then
+      return 0
+    fi
+    printf 'Native package failed for %s (attempt %s).\n' "$key" "$attempt" >&2
+    tail -n 40 "$out/$key.log" >&2
+    if [[ $attempt == 2 ]] || ! grep -Eiq 'too many requests|toomanyrequests|((status|error|HTTP)[^0-9]{0,15})(429|502|503|504)|TLS handshake timeout|connection reset by peer|temporary failure in name resolution' "$out/$key.log"; then
+      return 1
+    fi
+    mv -- "$out/$key.log" "$out/$key.first-attempt.log"
+    if [[ -d $out/bundles/$key ]]; then mv -- "$out/bundles/$key" "$out/$key.first-attempt"; fi
+    sleep 10
+  done
+}
+
 status=0
 for host in "${hosts[@]}"; do
   roles=(user tweet interaction)
@@ -51,12 +74,7 @@ for host in "${hosts[@]}"; do
     package_host=$host
     if [[ $role == gateway && $host != spring-jpa ]]; then package_host=spring-r2dbc; fi
     key="$package_host-$role"
-    if ! docker run --rm --cpus 1 --memory 1792m \
-        --mount "type=bind,src=$snapshot/backend,dst=/src/backend" \
-        --mount "type=bind,src=$snapshot/deployment/phase-b/package-native.sh,dst=/src/package-native.sh,readonly" \
-        --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
-        --mount "type=bind,src=$cache,dst=/maven" --mount "type=bind,src=$out/bundles,dst=/bundles" \
-        -e "MAVEN_OPTS=-Xmx640m -Duser.home=/tmp -Dmaven.repo.local=/maven/repository" "$jdk" bash /src/package-native.sh "$role" "$package_host" "/bundles/$key" > "$out/$key.log" 2>&1; then
+    if ! build_bundle "$role" "$package_host"; then
       printf '%s\n' "$key" >> "$out/failed-bundles.txt"
       status=1
     fi
