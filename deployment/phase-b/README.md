@@ -143,6 +143,8 @@ Add `--check-ai-database` to an observed native gateway check to send one reques
 
 ## Package and register native hosts
 
+For a qualified adapter or direct build, set `TWEEBYTE_INTEGRATION_FREEZE` to the reviewed freeze JSON before calling `target.sh render`, `check` or `up`. Record the selected `arm`, `host`, `engine` and the four immutable service image references under `comparison_deployment` in the freeze. Its `images` object uses `gateway`, `user`, `tweet` and `interaction` as keys. The live register supplies the four observed image references under `application_images`. Rendering and admission check this binding. The package register of every data service must contain exactly one JAR with the registered bytes for each provider and driver coordinate. A coordinate can include the version. An adapter also needs its name and traced operation list. The runtime checks still require the loaded provider, matching driver bytes, gateway correctness and adapter coverage. Preparing a target does not qualify a provider.
+
 ```sh
 bash testing/phase_b/build-native.sh "$D/native-build"
 python3 testing/phase_b/register.py --host spring-jpa --engine oracle --role user \

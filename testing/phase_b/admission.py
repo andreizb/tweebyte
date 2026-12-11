@@ -180,6 +180,9 @@ def admission(root, plan, freeze, live, *, fixture_id=None):
     if set(freeze["roles"]) != {"gateway", *ROLES} or set(live["roles"]) != set(freeze["roles"]):
         raise ValueError("freeze requires all gateway and data-service roles")
     candidate = freeze["published_candidate"] if plan["arm"] in ("B", "C") else None
+    if candidate is not None:
+        from integration_freeze import verify_integration
+        verify_integration(plan, live["application_images"], freeze)
     differences = candidate.get("driver_differences", {}).get(plan["engine"], {}) if candidate else {}
     servers = {}
     for role in freeze["roles"]:

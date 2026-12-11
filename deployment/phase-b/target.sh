@@ -23,7 +23,11 @@ files=(-f "$fragment/infrastructure.yml" -f "$fragment/$compose_stack.yml")
 if [[ $stack != "$compose_stack" ]]; then files+=(-f "$fragment/$stack.yml"); fi
 files+=(-f "$fragment/frontend.yml")
 "${compose[@]}" --profile '*' "${files[@]}" config --format json --no-interpolate > "$base"
-python3 "$root/testing/phase_b/render.py" --base "$base" --plan "$plan" --images "$images" --fixture "$fixture" \
+set -- --base "$base" --plan "$plan" --images "$images" --fixture "$fixture"
+if [[ -n ${TWEEBYTE_INTEGRATION_FREEZE:-} ]]; then
+  set -- "$@" --integration-freeze "$TWEEBYTE_INTEGRATION_FREEZE"
+fi
+python3 "$root/testing/phase_b/render.py" "$@" \
   --listen "${TWEEBYTE_LISTEN:-127.0.0.1}" --infra-listen "${TWEEBYTE_INFRA_LISTEN:-127.0.0.1}" > "$candidate"
 "${compose[@]}" -f "$candidate" config --quiet --no-interpolate
 if [[ $action != render ]]; then

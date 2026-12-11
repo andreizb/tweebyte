@@ -20,6 +20,31 @@ env:
   JAVA_DISTRIBUTION: "temurin"
 
 jobs:
+  phase-b-preparation:
+    name: Native comparison preparation and paper replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check synthetic configurations and acceptance controls
+        run: |
+          python3 -m unittest discover -s testing/phase_b -p 'test_*.py'
+          for engine in postgresql oracle sqlserver mysql mariadb; do
+            python3 testing/phase_b/plan.py example-target --engine "$engine" > "$RUNNER_TEMP/target-$engine.json"
+            python3 testing/phase_b/plan.py configure --target "$RUNNER_TEMP/target-$engine.json" \
+              --engine "$engine" --host spring-jpa --caller platform > "$RUNNER_TEMP/plan-$engine.json"
+          done
+      - name: Replay the published streaming results
+        run: |
+          replay=testing/performance/k6/workloads/ai-stream-summarize/replay
+          python3 -m venv "$RUNNER_TEMP/paper-replay-env"
+          "$RUNNER_TEMP/paper-replay-env/bin/pip" install -r "$replay/requirements.txt"
+          "$RUNNER_TEMP/paper-replay-env/bin/python" "$replay/replay.py" --out "$RUNNER_TEMP/paper-replay"
+
   build-test-lint:
     name: build/test/lint (${{ matrix.module }})
     runs-on: ubuntu-latest

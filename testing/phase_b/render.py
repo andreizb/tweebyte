@@ -167,12 +167,12 @@ def router_config(instances):
     return "\n".join(routes) + "\n"
 
 
-def render(base, plan, images, fixture_dir, addr, infra_addr="127.0.0.1"):
+def render(base, plan, images, fixture_dir, addr, infra_addr="127.0.0.1", integration_freeze=None):
     import ipaddress
     ipaddress.ip_address(addr)
     ipaddress.ip_address(infra_addr)
-    if plan["arm"] != "A":
-        raise ValueError("a frozen integration build is required for adapter and direct hosts")
+    from integration_freeze import verify_integration
+    verify_integration(plan, images, integration_freeze)
     if plan["host"] in ("quarkus-orm", "quarkus-pgpool"):
         raise ValueError("the standalone Quarkus Collections service is qualified independently; the whole-service Quarkus target requires a separate package and gateway qualification")
     if plan["host"] == "jooq" and plan["engine"] not in JOOQ_ENGINES:
@@ -296,9 +296,11 @@ if __name__ == "__main__":
         cli.add_argument("--" + name, type=Path, required=True)
     cli.add_argument("--listen", default="127.0.0.1")
     cli.add_argument("--infra-listen", default="127.0.0.1")
+    cli.add_argument("--integration-freeze", type=Path, help="qualification freeze binding the published provider to four images")
     a = cli.parse_args()
     try:
-        model = render(*(json.loads(path.read_text()) for path in (a.base, a.plan, a.images)), a.fixture, a.listen, a.infra_listen)
+        freeze = json.loads(a.integration_freeze.read_bytes()) if a.integration_freeze else None
+        model = render(*(json.loads(path.read_text()) for path in (a.base, a.plan, a.images)), a.fixture, a.listen, a.infra_listen, freeze)
         print(json.dumps(model, indent=2))
     except (OSError, KeyError, ValueError) as err:
         cli.exit(2, f"Cannot render this target: {err}\n")
