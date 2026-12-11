@@ -1,0 +1,2 @@
+tweebyte_ai_backend_info{application="tweet-service",backend="mock"} 1.0
+tweebyte_reactive_streams_completed_total{application="tweet-service"} 1.0
