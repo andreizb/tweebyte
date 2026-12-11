@@ -26,7 +26,7 @@ public class ShelfStore {
 	private final EntityManagerTweetAccess database;
 
 	public ReadingShelf.Shelf one(UUID id) {
-		return require(id).view();
+		return view(require(id));
 	}
 
 	private ShelfEntity require(UUID id) {
@@ -39,21 +39,21 @@ public class ShelfStore {
 
 	private ShelfEntity owned(UUID id, UUID owner) {
 		ShelfEntity shelf = this.database.findForUpdate(ShelfEntity.class, id);
-		if (shelf == null || !shelf.ownerId.equals(owner)) {
+		if (shelf == null || !shelf.getOwnerId().equals(owner)) {
 			throw ReadingShelf.missing();
 		}
 		return shelf;
 	}
 
 	public List<ReadingShelf.Shelf> page(UUID owner, int offset, int limit) {
-		return this.database.select("from ReadingShelf s where s.ownerId=:owner and s.parentId is null order by s.id",
+		return this.database.select("from ReadingShelf s where s.ownerId=:owner and s.parent is null order by s.id",
 				ShelfEntity.class).setParameter("owner", owner).setFirstResult(offset).setMaxResults(limit)
-			.getResultList().stream().map(ShelfEntity::view).toList();
+			.getResultList().stream().map(this::view).toList();
 	}
 
 	public List<ReadingShelf.Detail> catalog(UUID owner, int offset, int limit) {
 		List<UUID> ids = this.database.select(
-				"select s.id from ReadingShelf s where s.ownerId=:owner and s.parentId is null order by s.id",
+				"select s.id from ReadingShelf s where s.ownerId=:owner and s.parent is null order by s.id",
 				UUID.class).setParameter("owner", owner).setFirstResult(offset).setMaxResults(limit).getResultList();
 		if (ids.isEmpty()) {
 			return List.of();
@@ -64,8 +64,15 @@ public class ShelfStore {
 				""", ShelfEntity.class).setParameter("ids", ids).getResultList().stream().map(this::detail).toList();
 	}
 
+	private ReadingShelf.Shelf view(ShelfEntity shelf) {
+		// Reading a proxy's identifier does not fetch another shelf when rendering a tree.
+		ShelfEntity parent = shelf.getParent();
+		UUID parentId = (parent == null) ? null : (UUID) this.database.identifier(parent);
+		return new ReadingShelf.Shelf(shelf.getId(), shelf.getOwnerId(), parentId, shelf.getTitle(), shelf.getRevision());
+	}
+
 	private ReadingShelf.Detail detail(ShelfEntity shelf) {
-		return new ReadingShelf.Detail(shelf.view(), shelf.entries.stream().map(ShelfEntry::view).toList());
+		return new ReadingShelf.Detail(view(shelf), shelf.getEntries().stream().map(ShelfEntry::view).toList());
 	}
 
 	public List<ReadingShelf.Detail> tree(UUID id, int depth, int width) {
@@ -88,16 +95,15 @@ public class ShelfStore {
 
 	@Transactional
 	public ReadingShelf.Shelf create(UUID owner, ReadingShelf.NewShelf body) {
-		if (body.parentId() != null) {
-			owned(body.parentId(), owner);
-		}
 		ShelfEntity shelf = new ShelfEntity();
+		if (body.parentId() != null) {
+			shelf.parent = owned(body.parentId(), owner);
+		}
 		shelf.id = UUID.randomUUID();
 		shelf.ownerId = owner;
-		shelf.parentId = body.parentId();
 		shelf.title = body.title().strip();
 		this.database.persist(shelf);
-		return shelf.view();
+		return view(shelf);
 	}
 
 	@Transactional
@@ -139,7 +145,7 @@ public class ShelfStore {
 		this.database.flush();
 		this.database.update("update ReadingShelf s set s.revision=s.revision+1 where s.id=:id", Map.of("id", id));
 		this.database.refresh(shelf);
-		return shelf.view();
+		return view(shelf);
 	}
 
 }

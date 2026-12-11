@@ -17,7 +17,7 @@ final class TweetQueries {
 	static final String SIMILARITY = "SELECT * FROM tweets WHERE :searchTerm <% content ORDER BY word_similarity(:searchTerm, content) DESC, created_at DESC, id DESC LIMIT :limit OFFSET :offset";
 
 	static final String BY_HASHTAG = "select t from TweetEntity t join t.hashtags h where h.text = :hashtag "
-			+ "order by t.createdAt desc, t.id desc limit :limit offset :offset";
+			+ "order by t.createdAt desc, t.id desc";
 
 	static final String MEDIA_REFERENCES = "SELECT media_id FROM tweet_media_references";
 
@@ -28,18 +28,15 @@ final class TweetQueries {
 			+ "FROM TweetEntity t JOIN t.hashtags h WHERE t.id IN :tweetIds ORDER BY t.id, h.text, h.id";
 
 	static final String PAGE_RELATIONS = """
-			with relations as (
-			    select t.id as tweetId, 'H' as kind, h.id as relationId, nullif(h.id, h.id) as userId, h.text as text
-			    from TweetEntity t join t.hashtags h where t.id in :tweetIds
-			    union all
-			    select m.tweetEntity.id as tweetId, 'M' as kind, m.id as relationId, m.userId as userId, m.text as text
-			    from MentionEntity m where m.tweetEntity.id in :tweetIds
-			)
-			select r.tweetId, r.kind, r.relationId, r.userId, r.text from relations r
-			order by r.tweetId, r.kind, r.text, r.relationId
+			select t.id as postKey, 'H' as relationKind, h.id as itemKey, nullif(h.id, h.id) as memberKey, h.text as itemText
+			from TweetEntity t join t.hashtags h where t.id in :tweetIds
+			union all
+			select m.tweetEntity.id as postKey, 'M' as relationKind, m.id as itemKey, m.userId as memberKey, m.text as itemText
+			from MentionEntity m where m.tweetEntity.id in :tweetIds
+			order by postKey, relationKind, itemText, itemKey
 			""";
 
-	static final String POPULAR = "select h.id as id, h.text as text, count(t.id) as count from TweetEntity t join t.hashtags h "
+	static final String POPULAR = "select new ro.tweebyte.tweetservice.model.HashtagDto(h.id, h.text, count(t.id)) from TweetEntity t join t.hashtags h "
 			+ "group by h.id, h.text order by count(t.id) desc, h.id";
 
 	static final String MENTIONS = "SELECT m FROM MentionEntity m WHERE m.tweetEntity.id = :tweetId ORDER BY m.text, m.id";

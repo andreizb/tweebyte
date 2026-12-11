@@ -5,6 +5,7 @@
 
 package ro.tweebyte.userservice.repository;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,8 +47,8 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID>, UserSto
 
 	Optional<UserEntity> findByUserName(String userName);
 
-	@Query("select u from UserEntity u where lower(u.userName) like lower(:query) order by u.id limit :limit offset :offset")
-	List<UserEntity> searchUsers(@Param("query") String query, @Param("limit") int limit, @Param("offset") int offset);
+	@Query("select u from UserEntity u where lower(u.userName) like lower(:query) order by u.id")
+	List<UserEntity> searchUsers(@Param("query") String query, Pageable page);
 
 	// Local media references: the avatars users currently point at. The
 	// stale-media GC keeps these regardless of age (a referenced row is never

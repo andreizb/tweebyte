@@ -66,6 +66,15 @@ public class OrmTweetStore implements TweetStore {
 			.getSingleResultOrNull());
 	}
 
+	@Override
+	@Transactional
+	public void claimRevision(TweetEntity tweet, long expectedRevision) {
+		this.database.flush();
+		if (tweet.getVersion() == expectedRevision) {
+			this.database.claimRevision(tweet);
+		}
+	}
+
 	private List<TweetEntity> page(String predicate, Object owners, Pageable pageable) {
 		String hql = QueryUtils.applySorting("select t from TweetEntity t where " + predicate, pageable.getSort(), "t");
 		var query = this.database.select(hql, TweetEntity.class).setParameter("owners", owners);
@@ -92,9 +101,12 @@ public class OrmTweetStore implements TweetStore {
 	}
 
 	@Override
-	public List<TweetEntity> findByHashtag(String hashtag, int limit, int offset) {
-		return this.database.select(TweetQueries.BY_HASHTAG, TweetEntity.class).setParameter("hashtag", hashtag)
-			.setParameter("limit", limit).setParameter("offset", offset).getResultList();
+	public List<TweetEntity> findByHashtag(String hashtag, Pageable page) {
+		var query = this.database.select(TweetQueries.BY_HASHTAG, TweetEntity.class).setParameter("hashtag", hashtag);
+		if (page.isPaged()) {
+			query.setFirstResult(Math.toIntExact(page.getOffset())).setMaxResults(page.getPageSize());
+		}
+		return query.getResultList();
 	}
 
 	public List<TweetEntity> findBySimilarity(String searchTerm, int limit, long offset) {

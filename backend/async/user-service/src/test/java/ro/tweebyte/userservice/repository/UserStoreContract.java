@@ -5,6 +5,7 @@
 
 package ro.tweebyte.userservice.repository;
 
+import org.springframework.data.domain.PageRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -132,8 +133,8 @@ final class UserStoreContract {
 		assertThat(store.existsByUserNameAndIdNot(name, UUID.randomUUID())).isTrue();
 		assertThat(store.findByEmail(email)).isPresent();
 		assertThat(store.findByUserName(name)).isPresent();
-		assertThat(store.searchUsers(name.toUpperCase(java.util.Locale.ROOT), 1, 0)).extracting(UserEntity::getId).containsExactly(id);
-		assertThat(store.searchUsers(name, 1, 1)).isEmpty();
+		assertThat(store.searchUsers(name.toUpperCase(java.util.Locale.ROOT), PageRequest.of(0, 1))).extracting(UserEntity::getId).containsExactly(id);
+		assertThat(store.searchUsers(name, PageRequest.of(1, 1))).isEmpty();
 		assertThat(store.findReferencedProfilePictureIds()).containsExactly(MediaConstants.DEFAULT_AVATAR_ID);
 		var current = store.findById(id).orElseThrow();
 		current.setBiography("rolled back");

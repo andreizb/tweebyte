@@ -30,7 +30,6 @@ import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.mapper.MentionMapper;
 import ro.tweebyte.tweetservice.model.TweetUpdateRequest;
-import ro.tweebyte.tweetservice.repository.EntityManagerTweetAccess;
 import ro.tweebyte.tweetservice.repository.HashtagRepository;
 import ro.tweebyte.tweetservice.repository.TweetRepository;
 
@@ -70,9 +69,6 @@ class TweetUpdateServiceTests {
 
 	@Mock
 	private MentionMapper mentionMapper;
-
-	@Mock
-	private EntityManagerTweetAccess database;
 
 	@InjectMocks
 	private TweetUpdateService tweetUpdateService;
@@ -207,7 +203,7 @@ class TweetUpdateServiceTests {
 		given(this.tweetRepository.findLockedByIdAndUserId(this.tweetId, this.userId)).willReturn(Optional.of(this.tweet));
 
 		this.tweetUpdateService.updateTweetWithRelations(edit, Map.of());
-		verify(this.database).claimRevision(this.tweet);
+		verify(this.tweetRepository).claimRevision(this.tweet, 4L);
 	}
 
 	@Test

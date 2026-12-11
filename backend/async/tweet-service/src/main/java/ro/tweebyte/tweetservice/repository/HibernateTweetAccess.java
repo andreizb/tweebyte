@@ -61,6 +61,11 @@ public class HibernateTweetAccess extends EntityManagerTweetAccess {
 	}
 
 	@Override
+	public Object identifier(Object row) {
+		return session().getIdentifier(row);
+	}
+
+	@Override
 	public void claimRevision(Object row) {
 		session().lock(row, LockMode.PESSIMISTIC_FORCE_INCREMENT);
 	}

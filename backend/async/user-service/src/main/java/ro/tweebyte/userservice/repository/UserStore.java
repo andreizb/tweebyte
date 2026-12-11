@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Pageable;
 import ro.tweebyte.userservice.entity.UserEntity;
 
 /**
@@ -40,7 +41,7 @@ public interface UserStore {
 
 	Optional<UserEntity> findByUserName(String userName);
 
-	List<UserEntity> searchUsers(String query, int limit, int offset);
+	List<UserEntity> searchUsers(String query, Pageable page);
 
 	List<UUID> findReferencedProfilePictureIds();
 

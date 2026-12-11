@@ -25,7 +25,6 @@ import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.mapper.MentionMapper;
 import ro.tweebyte.tweetservice.model.TweetUpdateRequest;
-import ro.tweebyte.tweetservice.repository.EntityManagerTweetAccess;
 import ro.tweebyte.tweetservice.repository.HashtagStore;
 import ro.tweebyte.tweetservice.repository.TweetStore;
 import ro.tweebyte.tweetservice.util.TweetTokenParser;
@@ -62,7 +61,7 @@ import ro.tweebyte.tweetservice.util.TweetTokenParser;
  */
 @Service
 @RequiredArgsConstructor
-public class TweetUpdateService {
+public class TweetUpdateService implements OwnedTweetWrites {
 
 	private final TweetStore tweetRepository;
 
@@ -72,27 +71,24 @@ public class TweetUpdateService {
 
 	private final MentionMapper mentionMapper;
 
-	private final EntityManagerTweetAccess database;
-
+	@Override
 	@Transactional
 	public void updateTweetWithRelations(TweetUpdateRequest request, Map<String, UUID> resolvedMentions) {
 		var owned = (request.getRevision() != null) ? this.tweetRepository.findLockedByIdAndUserId(request.getId(), request.getUserId())
 				: this.tweetRepository.findByIdAndUserId(request.getId(), request.getUserId());
 		TweetEntity tweet = owned.orElseThrow(() -> new TweetNotFoundException("Tweet not found for id " + request.getId()));
 
-		if (request.getRevision() != null) {
-			if (!request.getRevision().equals(tweet.getVersion())) {
-				throw new TweetException(HttpStatus.CONFLICT, "Tweet revision changed");
-			}
-			if (Objects.equals(request.getContent(), tweet.getContent())) {
-				// The parent already holds a write lock. Upgrade it to force the version on a no-op edit.
-				this.database.claimRevision(tweet);
-			}
+		if (request.getRevision() != null && !request.getRevision().equals(tweet.getVersion())) {
+			throw new TweetException(HttpStatus.CONFLICT, "Tweet revision changed");
 		}
+		boolean unchanged = request.getRevision() != null && Objects.equals(request.getContent(), tweet.getContent());
 		tweet.setContent(request.getContent());
 
 		reconcileHashtags(tweet, request.getContent());
 		reconcileMentions(tweet, request.getContent(), resolvedMentions);
+		if (unchanged) {
+			this.tweetRepository.claimRevision(tweet, request.getRevision());
+		}
 
 		// Hibernate flushes at end-of-transaction: dirty content UPDATE +
 		// collection diff drives DELETE/INSERT on tweet_hashtag + mentions.
@@ -102,6 +98,7 @@ public class TweetUpdateService {
 	// tweet) yields 404 instead of deleting another user's tweet. delete(entity)
 	// (not deleteById) keeps the managed entity in the persistence context so
 	// orphanRemoval on mentions and the tweet_hashtag cascade fire on flush.
+	@Override
 	@Transactional
 	public void deleteOwnedTweet(UUID userId, UUID tweetId) {
 		TweetEntity tweet = this.tweetRepository.findByIdAndUserId(tweetId, userId)

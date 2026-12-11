@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.TypedQuery;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
 import ro.tweebyte.userservice.entity.UserEntity;
@@ -120,9 +121,13 @@ abstract class OrmUserStore implements UserStore {
 	}
 
 	@Override
-	public List<UserEntity> searchUsers(String query, int limit, int offset) {
-		return select("select u from UserEntity u where lower(u.userName) like lower(:query) order by u.id", UserEntity.class)
-			.setParameter("query", query).setFirstResult(offset).setMaxResults(limit).getResultList();
+	public List<UserEntity> searchUsers(String query, Pageable page) {
+		var selection = select("select u from UserEntity u where lower(u.userName) like lower(:query) order by u.id", UserEntity.class)
+			.setParameter("query", query);
+		if (page.isPaged()) {
+			selection.setFirstResult(Math.toIntExact(page.getOffset())).setMaxResults(page.getPageSize());
+		}
+		return selection.getResultList();
 	}
 
 	@Override

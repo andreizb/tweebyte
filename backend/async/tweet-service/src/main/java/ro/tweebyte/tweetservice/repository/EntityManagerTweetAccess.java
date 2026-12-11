@@ -48,6 +48,10 @@ public class EntityManagerTweetAccess {
 		return this.em.getReference(type, id);
 	}
 
+	public Object identifier(Object row) {
+		return this.em.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(row);
+	}
+
 	public void claimRevision(Object row) {
 		this.em.lock(row, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 	}

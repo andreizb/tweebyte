@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -29,17 +30,29 @@ public interface TweetRepository extends JpaRepository<TweetEntity, UUID>, Tweet
 	@Override
 	void delete(TweetEntity tweet);
 
-	@EntityGraph(attributePaths = { "mentions", "hashtags" })
+	@EntityGraph("tweet-with-relations")
 	@NonNull Optional<TweetEntity> findById(@NonNull UUID id);
 
-	@EntityGraph(attributePaths = { "mentions", "hashtags" })
+	@EntityGraph("tweet-with-relations")
 	Optional<TweetEntity> findByIdAndUserId(UUID id, UUID userId);
 
 	// Claim the parent before inserting child FKs. Concurrent conditional edits on
 	// InnoDB would otherwise both take shared parent locks before upgrading to write.
+	@EntityGraph("tweet-with-relations")
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query(TweetQueries.OWNED)
 	Optional<TweetEntity> findLockedByIdAndUserId(UUID id, UUID userId);
+
+	@Override
+	default void claimRevision(TweetEntity tweet, long expectedRevision) {
+		incrementUnchangedRevision(tweet.getId(), tweet.getUserId(), expectedRevision);
+	}
+
+	// The caller holds the owner's row lock. Flushing collection changes may itself advance
+	// the version. The predicate ensures that either path consumes the revision exactly once.
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update TweetEntity t set t.version=t.version+1 where t.id=:id and t.userId=:userId and t.version=:revision")
+	void incrementUnchangedRevision(UUID id, UUID userId, Long revision);
 
 	List<TweetEntity> findByUserId(UUID userId, Pageable pageable);
 
@@ -54,7 +67,7 @@ public interface TweetRepository extends JpaRepository<TweetEntity, UUID>, Tweet
 	List<TweetEntity> findBySimilarity(String searchTerm, int limit, long offset);
 
 	@Query(TweetQueries.BY_HASHTAG)
-	List<TweetEntity> findByHashtag(String hashtag, int limit, int offset);
+	List<TweetEntity> findByHashtag(String hashtag, Pageable page);
 
 	List<TweetEntity> findByUserIdIn(List<UUID> userIds, Pageable pageable);
 

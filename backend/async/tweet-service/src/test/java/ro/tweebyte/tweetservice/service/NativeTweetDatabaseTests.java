@@ -5,6 +5,7 @@
 
 package ro.tweebyte.tweetservice.service;
 
+import org.springframework.data.domain.PageRequest;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -89,8 +90,8 @@ class NativeTweetDatabaseTests {
 				assertThat(row.getContent()).isEqualTo("Edited content #" + winner + " @reader");
 				assertThat(row.getHashtags()).extracting(HashtagEntity::getText).containsExactly(winner);
 				assertThat(row.getMentions()).extracting(MentionEntity::getText).containsExactly("reader");
-				assertThat(repo.findByHashtag(winner, 1, 0)).extracting(TweetEntity::getId).containsExactly(TWEET);
-				assertThat(repo.findByHashtag(winner, 1, 1)).isEmpty();
+				assertThat(repo.findByHashtag(winner, PageRequest.of(0, 1))).extracting(TweetEntity::getId).containsExactly(TWEET);
+				assertThat(repo.findByHashtag(winner, PageRequest.of(1, 1))).isEmpty();
 				assertThat(repo.findByIdAndUserId(TWEET, UUID.randomUUID())).isEmpty();
 			});
 		}
@@ -100,8 +101,7 @@ class NativeTweetDatabaseTests {
 		try (EntityManager em = factory.createEntityManager()) {
 			var repos = new JpaRepositoryFactory(em);
 			var service = new TweetUpdateService(repos.getRepository(TweetRepository.class),
-					repos.getRepository(HashtagRepository.class), Mappers.getMapper(HashtagMapper.class), Mappers.getMapper(MentionMapper.class),
-					new EntityManagerTweetAccess(em));
+					repos.getRepository(HashtagRepository.class), Mappers.getMapper(HashtagMapper.class), Mappers.getMapper(MentionMapper.class));
 			em.getTransaction().begin();
 			try {
 				// Read this owner's revision on two independent connections before either transaction writes.

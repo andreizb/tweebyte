@@ -25,11 +25,13 @@ public interface TweetStore {
 
 	Optional<TweetEntity> findLockedByIdAndUserId(UUID id, UUID userId);
 
+	void claimRevision(TweetEntity tweet, long expectedRevision);
+
 	List<TweetEntity> findByUserId(UUID userId, Pageable pageable);
 
 	List<TweetEntity> findByUserIdOrderByCreatedAtDescIdDesc(UUID userId);
 
-	List<TweetEntity> findByHashtag(String hashtag, int limit, int offset);
+	List<TweetEntity> findByHashtag(String hashtag, Pageable page);
 
 	List<TweetEntity> findByUserIdIn(List<UUID> userIds, Pageable pageable);
 

@@ -5,6 +5,7 @@
 
 package ro.tweebyte.userservice.service;
 
+import org.springframework.data.domain.PageRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -167,7 +168,7 @@ public class UserService {
 
 	public CompletableFuture<List<UserDto>> searchUser(String searchTerm, int page, int size) {
 		return CompletableFuture
-			.supplyAsync(() -> this.userRepository.searchUsers('%' + searchTerm + '%', size, page * size),
+			.supplyAsync(() -> this.userRepository.searchUsers('%' + searchTerm + '%', PageRequest.of(page, size)),
 					this.executorService)
 			.thenApply(
 					entities -> entities.stream().map(this.userMapper::mapToSummaryDto).toList());

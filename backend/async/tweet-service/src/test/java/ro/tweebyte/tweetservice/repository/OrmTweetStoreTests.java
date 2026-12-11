@@ -114,7 +114,7 @@ class OrmTweetStoreTests {
 		assertThat(tweets.findByUserIdIn(List.of(), Pageable.unpaged())).isEmpty();
 		assertThat(tweets.findByUserId(OWNER, Pageable.unpaged())).hasSize(2);
 		assertThat(tweets.findByUserIdOrderByCreatedAtDescIdDesc(OWNER)).extracting(TweetEntity::getId).containsExactly(SECOND, FIRST);
-		assertThat(tweets.findByHashtag("topic", 1, 0)).containsExactly(found);
+		assertThat(tweets.findByHashtag("topic", PageRequest.of(0, 1))).containsExactly(found);
 		assertThat(relations.findByText("missing")).isEmpty();
 		HashtagEntity reloaded = relations.findByText("topic").orElseThrow();
 		assertThat(relations.findByTextIn(List.of("topic"))).containsExactly(reloaded);
@@ -128,10 +128,11 @@ class OrmTweetStoreTests {
 		db.detach(found);
 		assertThat(em.contains(found)).isFalse();
 		TweetEntity locked = tweets.findLockedByIdAndUserId(FIRST, OWNER).orElseThrow();
-		db.claimRevision(locked);
+		tweets.claimRevision(locked, locked.getVersion());
 	}
 
 	private static void checkShelfGraph(ShelfStore shelves, ReadingShelf.Shelf root, ReadingShelf.Shelf child) {
+		assertThat(shelves.one(child.id()).parentId()).isEqualTo(root.id());
 		assertThat(shelves.page(OWNER, 0, 10)).extracting(ReadingShelf.Shelf::id).containsExactly(root.id());
 		assertThat(shelves.catalog(READER, 0, 10)).isEmpty();
 		assertThat(shelves.catalog(OWNER, 0, 10).getFirst().cards()).extracting(ReadingShelf.Card::id).containsExactly(SECOND, FIRST);

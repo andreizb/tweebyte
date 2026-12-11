@@ -20,7 +20,9 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import lombok.Getter;
 
+@Getter
 @Cacheable
 @org.hibernate.annotations.Cache(usage = org.hibernate.annotations.CacheConcurrencyStrategy.READ_WRITE, region = "shelves")
 @Entity(name = "ReadingShelf")
@@ -33,11 +35,8 @@ public class ShelfEntity {
 	@Column(name = "owner_id", nullable = false)
 	UUID ownerId;
 
-	@Column(name = "parent_id")
-	UUID parentId;
-
 	@ManyToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "parent_id", insertable = false, updatable = false)
+	@JoinColumn(name = "parent_id")
 	ShelfEntity parent;
 
 	String title;
@@ -52,9 +51,5 @@ public class ShelfEntity {
 	@OneToMany(mappedBy = "shelf")
 	@OrderBy("slot")
 	List<ShelfEntry> entries = new ArrayList<>();
-
-	ReadingShelf.Shelf view() {
-		return new ReadingShelf.Shelf(this.id, this.ownerId, this.parentId, this.title, this.revision);
-	}
 
 }

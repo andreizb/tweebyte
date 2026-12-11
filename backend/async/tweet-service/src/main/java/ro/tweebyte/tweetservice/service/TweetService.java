@@ -106,7 +106,7 @@ public class TweetService {
 
 	private final ObjectMapper objectMapper;
 
-	private final TweetUpdateService tweetUpdateService;
+	private final OwnedTweetWrites tweetUpdateService;
 
 	@Qualifier("ioExecutor")
 	private final ExecutorService executorService;
@@ -424,7 +424,7 @@ public class TweetService {
 	}
 
 	public CompletableFuture<List<TweetDto>> searchTweetsByHashtag(String searchTerm, int page, int size) {
-		return CompletableFuture.supplyAsync(() -> this.tweetRepository.findByHashtag(searchTerm, size, page * size), this.executorService)
+		return CompletableFuture.supplyAsync(() -> this.tweetRepository.findByHashtag(searchTerm, PageRequest.of(page, size)), this.executorService)
 			.thenCompose(this::computeTweetsFromPage);
 	}
 

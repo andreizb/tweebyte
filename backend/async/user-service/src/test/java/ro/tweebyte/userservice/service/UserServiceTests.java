@@ -5,6 +5,8 @@
 
 package ro.tweebyte.userservice.service;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -165,13 +167,13 @@ class UserServiceTests {
 		String searchTerm = "search";
 		List<UserEntity> mockUserPage = List.of();
 
-		given(this.userRepository.searchUsers(any(), anyInt(), anyInt())).willReturn(mockUserPage);
+		given(this.userRepository.searchUsers(any(), any(Pageable.class))).willReturn(mockUserPage);
 
 		CompletableFuture<List<UserDto>> result = this.userService.searchUser(searchTerm, 0, 10);
 		List<UserDto> resultPage = result.join();
 
 		assertThat(resultPage).isNotNull();
-		verify(this.userRepository).searchUsers('%' + searchTerm + '%', 10, 0);
+		verify(this.userRepository).searchUsers('%' + searchTerm + '%', PageRequest.of(0, 10));
 	}
 
 	@Test
