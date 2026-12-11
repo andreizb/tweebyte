@@ -12,12 +12,18 @@ RESULTS_ROOT="${RESULTS_ROOT:-${REPO}/testing-results/performance/k6}"
 CAMPAIGN_ROOT="${AI_CAMPAIGN_ROOT:-${RESULTS_ROOT}/ai-streaming-campaigns}"
 ORIGINAL_TWEET_JAVA_TOOL_OPTIONS="${TWEET_JAVA_TOOL_OPTIONS:-}"
 CURRENT_STACK=""
+EXTRA_TWEET_JVM_ARGS=""
 LOG_PATH=""
 
 usage() {
   cat <<'EOF'
 Usage:
   testing/performance/k6/workloads/ai-stream-summarize/run.sh <profile> [async|reactive|jooq|both]
+
+Profile — standard campaign (ONE command runs everything; re-run to resume):
+  campaign           Full W0/W1/W2 grid on MVC pinned, MVC handoff and WebFlux,
+                     plus output-length, buffered, worker-pool and local-model probes.
+                     Re-run the same command to resume. Use campaign --dry-run to inspect.
 
 Profiles — primary grid:
   full-current       FULL exhaustive matrix: W0-equal/W1/W2 SSE, pool 400, 5 reps,
@@ -454,7 +460,10 @@ start_stack() {
 
   local base_java_opts
   base_java_opts="${AI_TWEET_JAVA_TOOL_OPTIONS:-${ORIGINAL_TWEET_JAVA_TOOL_OPTIONS:--Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/diag/}}"
-  export TWEET_JAVA_TOOL_OPTIONS="${base_java_opts} -Dapp.concurrency.stream.pool-size=${pool} -Dapp.concurrency.stream.queue-capacity=${AI_QUEUE_CAPACITY} -Dapp.concurrency.stream.reject-policy=${AI_REJECT_POLICY}"
+  # EXTRA_TWEET_JVM_ARGS is set only by the campaign runner (per-arm flags such as
+  # -Dapp.concurrency.stream.dispatch-mode=handoff, defined in campaign/arms.json). Empty for every
+  # legacy profile, so their command lines are unchanged.
+  export TWEET_JAVA_TOOL_OPTIONS="${base_java_opts} -Dapp.concurrency.stream.pool-size=${pool} -Dapp.concurrency.stream.queue-capacity=${AI_QUEUE_CAPACITY} -Dapp.concurrency.stream.reject-policy=${AI_REJECT_POLICY}${EXTRA_TWEET_JVM_ARGS:+ ${EXTRA_TWEET_JVM_ARGS}}"
   # Output-token count and backend selection reach the tweet-service JVM via env
   # (deployment/local/local-app.sh and the compose files forward AI_MOCK_TOKENS_PER_RESPONSE
   # + AI_BACKEND + LIVE_LLM_* to the app). Both are asserted from Prometheus after boot
@@ -514,20 +523,13 @@ on_exit() {
 # for the live-backend prompt-length probe (the mock ignores prompt length — only the
 # live model's prefill responds to it, so these only move numbers under AI_BACKEND=live).
 prompt_text_for_variant() {
-  case "$1" in
-    short)
-      printf '%s' "Summarize this user's recent microblog activity in one short sentence."
-      ;;
-    medium)
-      printf '%s' "You are summarizing a microblogging user's recent activity. Over the past week they posted about distributed systems and reactive programming, replied to threads on database connection pooling, and liked posts about Kubernetes operators. Write a concise, friendly two-sentence recap naming the dominant themes."
-      ;;
-    long)
-      printf '%s' "You are an assistant writing a detailed weekly recap for a microblogging user. Context: over the past seven days this user published eleven short posts spanning distributed systems, reactive programming with Project Reactor and WebFlux, R2DBC connection-pool sizing, JVM platform-thread versus virtual-thread trade-offs, and a weekend hiking trip in the Carpathians. They replied to twenty-three threads, the busiest debating Hikari pool tuning and bounded-queue back-pressure, liked forty-one posts (mostly Kubernetes operators and event-loop concurrency from accounts they follow), and retweeted four long-form articles on streaming SSE under load. Identify the dominant technical themes, note which accounts they interacted with most, call out any shift in tone from technical to personal, summarize the sentiment of their replies, and suggest four or five specific topics they might post about next week. Write in a warm, encouraging voice and keep the body under two hundred words."
-      ;;
-    *)
-      printf '%s' ""   # canonical / unknown → k6 default prompt
-      ;;
-  esac
+  # Single source of truth: campaign/prompts.json (also read by the campaign planner).
+  # `canonical` / unknown returns empty so the k6 script keeps its realistic default prompt.
+  python3 - "$1" "${SCRIPT_DIR}/campaign/prompts.json" <<'PY'
+import json, sys
+variant, path = sys.argv[1], sys.argv[2]
+sys.stdout.write(json.load(open(path)).get(variant, ""))
+PY
 }
 
 run_cell() {
@@ -622,6 +624,38 @@ main() {
     die "unexpected arguments"
   fi
   [[ "$profile" != "--help" && "$profile" != "-h" && -n "$profile" ]] || { usage; exit 0; }
+
+  if [[ "$profile" == "campaign" ]]; then
+    # shellcheck source=/dev/null
+    source "${SCRIPT_DIR}/lib/preflight.sh"
+    # shellcheck source=/dev/null
+    source "${SCRIPT_DIR}/campaign/campaign.sh"
+    if [[ -z "${AI_CAMPAIGN_CONFIG:-}" || "${AI_CAMPAIGN_CONFIG}" == standard ]]; then
+      if [[ "${2:-}" == --help || "${2:-}" == -h ]]; then
+        campaign_main "${@:2}"
+        return $?
+      fi
+      if [[ "${2:-}" != --dry-run && "${AI_DRY_RUN:-0}" != 1 && ( ! -t 0 || "${TERM_PROGRAM:-}" != Apple_Terminal ) ]]; then
+        die "Run timed benchmarks directly from interactive Terminal.app; use --dry-run elsewhere."
+      fi
+      # Keep the live handoff framing diagnostic in its own output so it cannot be
+      # included in a verified-success latency report.
+      local main_status=0 diagnostic_status=0
+      AI_CAMPAIGN_CONFIG=standard bash "${BASH_SOURCE[0]}" _campaign "${@:2}" || main_status=$?
+      if [[ "$main_status" != 0 && "$main_status" != 4 ]]; then return "$main_status"; fi
+      env -u AI_CAMPAIGN_ID AI_CAMPAIGN_CONFIG=live-framing \
+        bash "${BASH_SOURCE[0]}" _campaign "${@:2}" || diagnostic_status=$?
+      if [[ "$diagnostic_status" != 0 ]]; then return "$diagnostic_status"; fi
+      return "$main_status"
+    fi
+    campaign_main "${@:2}"
+    return $?
+  elif [[ "$profile" == "_campaign" ]]; then
+    source "${SCRIPT_DIR}/lib/preflight.sh"
+    source "${SCRIPT_DIR}/campaign/campaign.sh"
+    campaign_main "${@:2}"
+    return $?
+  fi
 
   profile_defaults "$profile"
 
