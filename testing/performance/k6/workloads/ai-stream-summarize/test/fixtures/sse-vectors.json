@@ -1,0 +1,688 @@
+[
+ {
+  "name": "w2-complete",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "why": "",
+   "events": 151,
+   "tokens": 150,
+   "tools": 1,
+   "toolIndex": 75,
+   "basis": "event-count"
+  }
+ },
+ {
+  "name": "w2-truncated-clean-200",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "short_stream"
+  }
+ },
+ {
+  "name": "w2-truncated-before-tool",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_missing"
+  }
+ },
+ {
+  "name": "w2-partial-last-event",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:to",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "partial_event"
+  }
+ },
+ {
+  "name": "w2-tool-missing",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_missing"
+  }
+ },
+ {
+  "name": "w2-tool-first",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:[tool:benchmark_user]\n\ndata:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_order"
+  }
+ },
+ {
+  "name": "w2-tool-late",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:[tool:benchmark_user]\n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_order"
+  }
+ },
+ {
+  "name": "w2-tool-last-nothing-after",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_order"
+  }
+ },
+ {
+  "name": "w2-tool-duplicate",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\ndata:[tool:benchmark_user]\n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_duplicate"
+  }
+ },
+ {
+  "name": "w2-wrong-tool-user",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:someone_else]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_payload"
+  }
+ },
+ {
+  "name": "w2-empty-200",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "empty"
+  }
+ },
+ {
+  "name": "w2-wrong-content-type",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "application/json",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "content_type"
+  }
+ },
+ {
+  "name": "w2-named-event-error",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "event:error\ndata:boom\n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "unexpected_event_type"
+  }
+ },
+ {
+  "name": "w2-crlf-complete",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \r\n\r\ndata:tok1 \r\n\r\ndata:tok2 \r\n\r\ndata:tok3 \r\n\r\ndata:tok4 \r\n\r\ndata:tok5 \r\n\r\ndata:tok6 \r\n\r\ndata:tok7 \r\n\r\ndata:tok8 \r\n\r\ndata:tok9 \r\n\r\ndata:tok10 \r\n\r\ndata:tok11 \r\n\r\ndata:tok12 \r\n\r\ndata:tok13 \r\n\r\ndata:tok14 \r\n\r\ndata:tok15 \r\n\r\ndata:tok16 \r\n\r\ndata:tok17 \r\n\r\ndata:tok18 \r\n\r\ndata:tok19 \r\n\r\ndata:tok20 \r\n\r\ndata:tok21 \r\n\r\ndata:tok22 \r\n\r\ndata:tok23 \r\n\r\ndata:tok24 \r\n\r\ndata:tok25 \r\n\r\ndata:tok26 \r\n\r\ndata:tok27 \r\n\r\ndata:tok28 \r\n\r\ndata:tok29 \r\n\r\ndata:tok30 \r\n\r\ndata:tok31 \r\n\r\ndata:tok32 \r\n\r\ndata:tok33 \r\n\r\ndata:tok34 \r\n\r\ndata:tok35 \r\n\r\ndata:tok36 \r\n\r\ndata:tok37 \r\n\r\ndata:tok38 \r\n\r\ndata:tok39 \r\n\r\ndata:tok40 \r\n\r\ndata:tok41 \r\n\r\ndata:tok42 \r\n\r\ndata:tok43 \r\n\r\ndata:tok44 \r\n\r\ndata:tok45 \r\n\r\ndata:tok46 \r\n\r\ndata:tok47 \r\n\r\ndata:tok48 \r\n\r\ndata:tok49 \r\n\r\ndata:tok50 \r\n\r\ndata:tok51 \r\n\r\ndata:tok52 \r\n\r\ndata:tok53 \r\n\r\ndata:tok54 \r\n\r\ndata:tok55 \r\n\r\ndata:tok56 \r\n\r\ndata:tok57 \r\n\r\ndata:tok58 \r\n\r\ndata:tok59 \r\n\r\ndata:tok60 \r\n\r\ndata:tok61 \r\n\r\ndata:tok62 \r\n\r\ndata:tok63 \r\n\r\ndata:tok64 \r\n\r\ndata:tok65 \r\n\r\ndata:tok66 \r\n\r\ndata:tok67 \r\n\r\ndata:tok68 \r\n\r\ndata:tok69 \r\n\r\ndata:tok70 \r\n\r\ndata:tok71 \r\n\r\ndata:tok72 \r\n\r\ndata:tok73 \r\n\r\ndata:tok74 \r\n\r\ndata:[tool:benchmark_user]\r\n\r\ndata:tok75 \r\n\r\ndata:tok76 \r\n\r\ndata:tok77 \r\n\r\ndata:tok78 \r\n\r\ndata:tok79 \r\n\r\ndata:tok80 \r\n\r\ndata:tok81 \r\n\r\ndata:tok82 \r\n\r\ndata:tok83 \r\n\r\ndata:tok84 \r\n\r\ndata:tok85 \r\n\r\ndata:tok86 \r\n\r\ndata:tok87 \r\n\r\ndata:tok88 \r\n\r\ndata:tok89 \r\n\r\ndata:tok90 \r\n\r\ndata:tok91 \r\n\r\ndata:tok92 \r\n\r\ndata:tok93 \r\n\r\ndata:tok94 \r\n\r\ndata:tok95 \r\n\r\ndata:tok96 \r\n\r\ndata:tok97 \r\n\r\ndata:tok98 \r\n\r\ndata:tok99 \r\n\r\ndata:tok100 \r\n\r\ndata:tok101 \r\n\r\ndata:tok102 \r\n\r\ndata:tok103 \r\n\r\ndata:tok104 \r\n\r\ndata:tok105 \r\n\r\ndata:tok106 \r\n\r\ndata:tok107 \r\n\r\ndata:tok108 \r\n\r\ndata:tok109 \r\n\r\ndata:tok110 \r\n\r\ndata:tok111 \r\n\r\ndata:tok112 \r\n\r\ndata:tok113 \r\n\r\ndata:tok114 \r\n\r\ndata:tok115 \r\n\r\ndata:tok116 \r\n\r\ndata:tok117 \r\n\r\ndata:tok118 \r\n\r\ndata:tok119 \r\n\r\ndata:tok120 \r\n\r\ndata:tok121 \r\n\r\ndata:tok122 \r\n\r\ndata:tok123 \r\n\r\ndata:tok124 \r\n\r\ndata:tok125 \r\n\r\ndata:tok126 \r\n\r\ndata:tok127 \r\n\r\ndata:tok128 \r\n\r\ndata:tok129 \r\n\r\ndata:tok130 \r\n\r\ndata:tok131 \r\n\r\ndata:tok132 \r\n\r\ndata:tok133 \r\n\r\ndata:tok134 \r\n\r\ndata:tok135 \r\n\r\ndata:tok136 \r\n\r\ndata:tok137 \r\n\r\ndata:tok138 \r\n\r\ndata:tok139 \r\n\r\ndata:tok140 \r\n\r\ndata:tok141 \r\n\r\ndata:tok142 \r\n\r\ndata:tok143 \r\n\r\ndata:tok144 \r\n\r\ndata:tok145 \r\n\r\ndata:tok146 \r\n\r\ndata:tok147 \r\n\r\ndata:tok148 \r\n\r\ndata:tok149 \r\n\r\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "events": 151
+  }
+ },
+ {
+  "name": "w2-comment-lines-ignored",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": ": keepalive\ndata:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success"
+  }
+ },
+ {
+  "name": "w2-short-config-no-tool-expected",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 64,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "tools": 0,
+   "events": 64
+  }
+ },
+ {
+  "name": "w2-short-config-unexpected-tool",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 64,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:[tool:benchmark_user]\n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "unexpected_tool_event"
+  }
+ },
+ {
+  "name": "w1-complete",
+  "cfg": {
+   "workload": "W1",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "events": 150,
+   "tools": 0
+  }
+ },
+ {
+  "name": "w1-short",
+  "cfg": {
+   "workload": "W1",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "short_stream"
+  }
+ },
+ {
+  "name": "w1-long",
+  "cfg": {
+   "workload": "W1",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\ndata:tok150 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "long_stream"
+  }
+ },
+ {
+  "name": "w1-unexpected-tool",
+  "cfg": {
+   "workload": "W1",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\ndata:tok120 \n\ndata:tok121 \n\ndata:tok122 \n\ndata:tok123 \n\ndata:tok124 \n\ndata:tok125 \n\ndata:tok126 \n\ndata:tok127 \n\ndata:tok128 \n\ndata:tok129 \n\ndata:tok130 \n\ndata:tok131 \n\ndata:tok132 \n\ndata:tok133 \n\ndata:tok134 \n\ndata:tok135 \n\ndata:tok136 \n\ndata:tok137 \n\ndata:tok138 \n\ndata:tok139 \n\ndata:tok140 \n\ndata:tok141 \n\ndata:tok142 \n\ndata:tok143 \n\ndata:tok144 \n\ndata:tok145 \n\ndata:tok146 \n\ndata:tok147 \n\ndata:tok148 \n\ndata:tok149 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "unexpected_tool_event"
+  }
+ },
+ {
+  "name": "w0-complete",
+  "cfg": {
+   "workload": "W0",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:w0\n\ndata:w1\n\ndata:w2\n\ndata:w3\n\ndata:w4\n\ndata:w5\n\ndata:w6\n\ndata:w7\n\ndata:w8\n\ndata:w9\n\ndata:w10\n\ndata:w11\n\ndata:w12\n\ndata:w13\n\ndata:w14\n\ndata:w15\n\ndata:w16\n\ndata:w17\n\ndata:w18\n\ndata:w19\n\ndata:w20\n\ndata:w21\n\ndata:w22\n\ndata:w23\n\ndata:w24\n\ndata:w25\n\ndata:w26\n\ndata:w27\n\ndata:w28\n\ndata:w29\n\ndata:w30\n\ndata:w31\n\ndata:w32\n\ndata:w33\n\ndata:w34\n\ndata:w35\n\ndata:w36\n\ndata:w37\n\ndata:w38\n\ndata:w39\n\ndata:w40\n\ndata:w41\n\ndata:w42\n\ndata:w43\n\ndata:w44\n\ndata:w45\n\ndata:w46\n\ndata:w47\n\ndata:w48\n\ndata:w49\n\ndata:w50\n\ndata:w51\n\ndata:w52\n\ndata:w53\n\ndata:w54\n\ndata:w55\n\ndata:w56\n\ndata:w57\n\ndata:w58\n\ndata:w59\n\ndata:w60\n\ndata:w61\n\ndata:w62\n\ndata:w63\n\ndata:w64\n\ndata:w65\n\ndata:w66\n\ndata:w67\n\ndata:w68\n\ndata:w69\n\ndata:w70\n\ndata:w71\n\ndata:w72\n\ndata:w73\n\ndata:w74\n\ndata:w75\n\ndata:w76\n\ndata:w77\n\ndata:w78\n\ndata:w79\n\ndata:w80\n\ndata:w81\n\ndata:w82\n\ndata:w83\n\ndata:w84\n\ndata:w85\n\ndata:w86\n\ndata:w87\n\ndata:w88\n\ndata:w89\n\ndata:w90\n\ndata:w91\n\ndata:w92\n\ndata:w93\n\ndata:w94\n\ndata:w95\n\ndata:w96\n\ndata:w97\n\ndata:w98\n\ndata:w99\n\ndata:w100\n\ndata:w101\n\ndata:w102\n\ndata:w103\n\ndata:w104\n\ndata:w105\n\ndata:w106\n\ndata:w107\n\ndata:w108\n\ndata:w109\n\ndata:w110\n\ndata:w111\n\ndata:w112\n\ndata:w113\n\ndata:w114\n\ndata:w115\n\ndata:w116\n\ndata:w117\n\ndata:w118\n\ndata:w119\n\ndata:w120\n\ndata:w121\n\ndata:w122\n\ndata:w123\n\ndata:w124\n\ndata:w125\n\ndata:w126\n\ndata:w127\n\ndata:w128\n\ndata:w129\n\ndata:w130\n\ndata:w131\n\ndata:w132\n\ndata:w133\n\ndata:w134\n\ndata:w135\n\ndata:w136\n\ndata:w137\n\ndata:w138\n\ndata:w139\n\ndata:w140\n\ndata:w141\n\ndata:w142\n\ndata:w143\n\ndata:w144\n\ndata:w145\n\ndata:w146\n\ndata:w147\n\ndata:w148\n\ndata:w149\n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "events": 150
+  }
+ },
+ {
+  "name": "w0-truncated",
+  "cfg": {
+   "workload": "W0",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:w0\n\ndata:w1\n\ndata:w2\n\ndata:w3\n\ndata:w4\n\ndata:w5\n\ndata:w6\n\ndata:w7\n\ndata:w8\n\ndata:w9\n\ndata:w10\n\ndata:w11\n\ndata:w12\n\ndata:w13\n\ndata:w14\n\ndata:w15\n\ndata:w16\n\ndata:w17\n\ndata:w18\n\ndata:w19\n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "short_stream"
+  }
+ },
+ {
+  "name": "buffered-complete",
+  "cfg": {
+   "workload": "W1",
+   "transport": "buffered",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "application/json",
+  "body": "{\"response\": \"tok0 tok1 tok2 tok3 tok4 tok5 tok6 tok7 tok8 tok9 tok10 tok11 tok12 tok13 tok14 tok15 tok16 tok17 tok18 tok19 tok20 tok21 tok22 tok23 tok24 tok25 tok26 tok27 tok28 tok29 tok30 tok31 tok32 tok33 tok34 tok35 tok36 tok37 tok38 tok39 tok40 tok41 tok42 tok43 tok44 tok45 tok46 tok47 tok48 tok49 tok50 tok51 tok52 tok53 tok54 tok55 tok56 tok57 tok58 tok59 tok60 tok61 tok62 tok63 tok64 tok65 tok66 tok67 tok68 tok69 tok70 tok71 tok72 tok73 tok74 tok75 tok76 tok77 tok78 tok79 tok80 tok81 tok82 tok83 tok84 tok85 tok86 tok87 tok88 tok89 tok90 tok91 tok92 tok93 tok94 tok95 tok96 tok97 tok98 tok99 tok100 tok101 tok102 tok103 tok104 tok105 tok106 tok107 tok108 tok109 tok110 tok111 tok112 tok113 tok114 tok115 tok116 tok117 tok118 tok119 tok120 tok121 tok122 tok123 tok124 tok125 tok126 tok127 tok128 tok129 tok130 tok131 tok132 tok133 tok134 tok135 tok136 tok137 tok138 tok139 tok140 tok141 tok142 tok143 tok144 tok145 tok146 tok147 tok148 tok149 \"}",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "basis": "json-body"
+  }
+ },
+ {
+  "name": "buffered-short",
+  "cfg": {
+   "workload": "W1",
+   "transport": "buffered",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "application/json",
+  "body": "{\"response\": \"tok0 tok1 tok2 tok3 tok4 tok5 tok6 tok7 tok8 tok9 \"}",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "short_response"
+  }
+ },
+ {
+  "name": "buffered-empty",
+  "cfg": {
+   "workload": "W1",
+   "transport": "buffered",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "application/json",
+  "body": "{\"response\": \"\"}",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "empty_response"
+  }
+ },
+ {
+  "name": "buffered-bad-json",
+  "cfg": {
+   "workload": "W1",
+   "transport": "buffered",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "application/json",
+  "body": "{nope",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "bad_json"
+  }
+ },
+ {
+  "name": "live-w1-clean",
+  "cfg": {
+   "workload": "W1",
+   "transport": "sse",
+   "backend": "live",
+   "tokensPerResponse": 200,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "basis": "clean-termination"
+  }
+ },
+ {
+  "name": "live-w1-partial",
+  "cfg": {
+   "workload": "W1",
+   "transport": "sse",
+   "backend": "live",
+   "tokensPerResponse": 200,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "partial_event"
+  }
+ },
+ {
+  "name": "live-w2-with-tool",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "live",
+   "tokensPerResponse": 200,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:[tool:benchmark_user]\n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "success",
+   "basis": "clean-termination"
+  }
+ },
+ {
+  "name": "live-w2-too-short-for-tool",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "live",
+   "tokensPerResponse": 200,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "indeterminate",
+   "why": "tool_not_exercised"
+  }
+ },
+ {
+  "name": "live-w2-tool-misplaced",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "live",
+   "tokensPerResponse": 200,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:[tool:benchmark_user]\n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\ndata:tok40 \n\ndata:tok41 \n\ndata:tok42 \n\ndata:tok43 \n\ndata:tok44 \n\ndata:tok45 \n\ndata:tok46 \n\ndata:tok47 \n\ndata:tok48 \n\ndata:tok49 \n\ndata:tok50 \n\ndata:tok51 \n\ndata:tok52 \n\ndata:tok53 \n\ndata:tok54 \n\ndata:tok55 \n\ndata:tok56 \n\ndata:tok57 \n\ndata:tok58 \n\ndata:tok59 \n\ndata:tok60 \n\ndata:tok61 \n\ndata:tok62 \n\ndata:tok63 \n\ndata:tok64 \n\ndata:tok65 \n\ndata:tok66 \n\ndata:tok67 \n\ndata:tok68 \n\ndata:tok69 \n\ndata:tok70 \n\ndata:tok71 \n\ndata:tok72 \n\ndata:tok73 \n\ndata:tok74 \n\ndata:tok75 \n\ndata:tok76 \n\ndata:tok77 \n\ndata:tok78 \n\ndata:tok79 \n\ndata:tok80 \n\ndata:tok81 \n\ndata:tok82 \n\ndata:tok83 \n\ndata:tok84 \n\ndata:tok85 \n\ndata:tok86 \n\ndata:tok87 \n\ndata:tok88 \n\ndata:tok89 \n\ndata:tok90 \n\ndata:tok91 \n\ndata:tok92 \n\ndata:tok93 \n\ndata:tok94 \n\ndata:tok95 \n\ndata:tok96 \n\ndata:tok97 \n\ndata:tok98 \n\ndata:tok99 \n\ndata:tok100 \n\ndata:tok101 \n\ndata:tok102 \n\ndata:tok103 \n\ndata:tok104 \n\ndata:tok105 \n\ndata:tok106 \n\ndata:tok107 \n\ndata:tok108 \n\ndata:tok109 \n\ndata:tok110 \n\ndata:tok111 \n\ndata:tok112 \n\ndata:tok113 \n\ndata:tok114 \n\ndata:tok115 \n\ndata:tok116 \n\ndata:tok117 \n\ndata:tok118 \n\ndata:tok119 \n\n",
+  "error": "",
+  "expect": {
+   "outcome": "incomplete",
+   "why": "tool_order"
+  }
+ },
+ {
+  "name": "status-503",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 503,
+  "contentType": "text/event-stream",
+  "body": "",
+  "error": "",
+  "expect": {
+   "outcome": "http_5xx",
+   "why": "status"
+  }
+ },
+ {
+  "name": "transport-eof-mid-stream",
+  "cfg": {
+   "workload": "W2",
+   "transport": "sse",
+   "backend": "mock",
+   "tokensPerResponse": 150,
+   "mockTokens": 150,
+   "toolAfter": 75,
+   "toolUser": "benchmark_user"
+  },
+  "status": 0,
+  "contentType": "text/event-stream",
+  "body": "data:tok0 \n\ndata:tok1 \n\ndata:tok2 \n\ndata:tok3 \n\ndata:tok4 \n\ndata:tok5 \n\ndata:tok6 \n\ndata:tok7 \n\ndata:tok8 \n\ndata:tok9 \n\ndata:tok10 \n\ndata:tok11 \n\ndata:tok12 \n\ndata:tok13 \n\ndata:tok14 \n\ndata:tok15 \n\ndata:tok16 \n\ndata:tok17 \n\ndata:tok18 \n\ndata:tok19 \n\ndata:tok20 \n\ndata:tok21 \n\ndata:tok22 \n\ndata:tok23 \n\ndata:tok24 \n\ndata:tok25 \n\ndata:tok26 \n\ndata:tok27 \n\ndata:tok28 \n\ndata:tok29 \n\ndata:tok30 \n\ndata:tok31 \n\ndata:tok32 \n\ndata:tok33 \n\ndata:tok34 \n\ndata:tok35 \n\ndata:tok36 \n\ndata:tok37 \n\ndata:tok38 \n\ndata:tok39 \n\n",
+  "error": "unexpected EOF",
+  "expect": {
+   "outcome": "eof",
+   "why": "transport"
+  }
+ }
+]
