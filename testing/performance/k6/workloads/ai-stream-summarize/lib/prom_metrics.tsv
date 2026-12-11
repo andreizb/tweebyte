@@ -1,0 +1,76 @@
+# Prometheus scrape specification for the AI-streaming per-run poller (<c>_<i>_prom.csv).
+# One row per CSV column, in output order. TAB separated.
+#
+#   column   CSV column name (existing names are kept: downstream readers index by name)
+#   metric   exact Prometheus exposition name
+#   labels   literal label matchers, ALL must be present (";"-separated), e.g. workload="w1";arm="pinned".
+#            Each is matched as {label or ,label so `arm=` cannot match inside another label name.
+#            Empty = sum every series of the metric.
+#   status   verified   registered in the current backend source (checked)
+#            diagnostic verified, but a CONTEXT signal only; never a stream count
+#            contract   final backend contract (MVC only), NOT in this checkout yet: scraped from mocked
+#                       fixtures until the backend patch lands. Absent series stay EMPTY (= unavailable)
+#   note
+#
+# Absent series produce an EMPTY cell, never 0. Label sets are matched exactly, so a W1 run reads only
+# workload="w1" and its own arm: other workloads, the other arm and other outcomes are never mixed in.
+# The MVC-only series are simply empty on WebFlux; the campaign does not require them there.
+#
+# WARNING: tweebyte_pool_tasks_completed counts executor TASKS; tweebyte_pool_worker_busy_seconds_total is
+# pool-wide worker time. Neither is a stream count or a per-stream residency.
+column	metric	labels	status	note
+pool_active	tweebyte_pool_active		diagnostic	executor active threads (sampled)
+queue_depth	tweebyte_pool_queue_depth		diagnostic	executor queue depth
+pool_size	tweebyte_pool_size		verified	pool capacity gauge
+pool_core_size	tweebyte_pool_core_size		verified	pool capacity gauge
+pool_max_size	tweebyte_pool_max_size		verified	configured pool size T; the capacity used for utilization
+queue_capacity	tweebyte_pool_queue_capacity		verified	pool capacity gauge
+tasks_completed	tweebyte_pool_tasks_completed		diagnostic	EXECUTOR TASKS, never stream throughput (one handoff stream = many tasks)
+rejections_total	tweebyte_pool_rejections_total		diagnostic	executor reject-policy count
+reactive_in_flight	tweebyte_reactive_inflight_streams		verified	gauge registered as tweebyte.reactive.inflight.streams
+reactive_completed	tweebyte_reactive_streams_completed_total		verified	-
+reactive_cancelled	tweebyte_reactive_streams_cancelled_total		verified	-
+reactive_errored	tweebyte_reactive_streams_errored_total		verified	-
+ai_e2e_success_count	tweebyte_ai_e2e_seconds_count	outcome="success"	verified	pre-existing server terminal series; W1/W2 only, both stacks
+ai_e2e_error_count	tweebyte_ai_e2e_seconds_count	outcome="error"	verified	pre-existing server terminal series; W1/W2 only, both stacks
+ai_e2e_cancel_count	tweebyte_ai_e2e_seconds_count	outcome="cancel"	verified	pre-existing server terminal series; W1/W2 only, both stacks
+ai_e2e_success_sum_s	tweebyte_ai_e2e_seconds_sum	outcome="success"	verified	seconds
+dispatch_mode_pinned	tweebyte_pool_dispatch_mode_info	mode="pinned"	contract	== 1 when dispatch-mode is pinned (MVC only); preflight gate
+dispatch_mode_handoff	tweebyte_pool_dispatch_mode_info	mode="handoff"	contract	== 1 when dispatch-mode is handoff (MVC only); preflight gate
+worker_busy_s	tweebyte_pool_worker_busy_seconds_total		contract	ALL worker time, pool-wide, seconds. delta/elapsed = mean occupied workers. NOT a per-stream residency
+term_w0_pinned_completed	tweebyte_stream_terminal_total	workload="w0";arm="pinned";outcome="completed"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_pinned_failed	tweebyte_stream_terminal_total	workload="w0";arm="pinned";outcome="failed"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_pinned_cancelled	tweebyte_stream_terminal_total	workload="w0";arm="pinned";outcome="cancelled"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_pinned_rejected	tweebyte_stream_terminal_total	workload="w0";arm="pinned";outcome="rejected"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_handoff_completed	tweebyte_stream_terminal_total	workload="w0";arm="handoff";outcome="completed"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_handoff_failed	tweebyte_stream_terminal_total	workload="w0";arm="handoff";outcome="failed"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_handoff_cancelled	tweebyte_stream_terminal_total	workload="w0";arm="handoff";outcome="cancelled"	contract	MVC server terminal, once per stream after its final active slice
+term_w0_handoff_rejected	tweebyte_stream_terminal_total	workload="w0";arm="handoff";outcome="rejected"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_pinned_completed	tweebyte_stream_terminal_total	workload="w1";arm="pinned";outcome="completed"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_pinned_failed	tweebyte_stream_terminal_total	workload="w1";arm="pinned";outcome="failed"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_pinned_cancelled	tweebyte_stream_terminal_total	workload="w1";arm="pinned";outcome="cancelled"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_pinned_rejected	tweebyte_stream_terminal_total	workload="w1";arm="pinned";outcome="rejected"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_handoff_completed	tweebyte_stream_terminal_total	workload="w1";arm="handoff";outcome="completed"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_handoff_failed	tweebyte_stream_terminal_total	workload="w1";arm="handoff";outcome="failed"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_handoff_cancelled	tweebyte_stream_terminal_total	workload="w1";arm="handoff";outcome="cancelled"	contract	MVC server terminal, once per stream after its final active slice
+term_w1_handoff_rejected	tweebyte_stream_terminal_total	workload="w1";arm="handoff";outcome="rejected"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_pinned_completed	tweebyte_stream_terminal_total	workload="w2";arm="pinned";outcome="completed"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_pinned_failed	tweebyte_stream_terminal_total	workload="w2";arm="pinned";outcome="failed"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_pinned_cancelled	tweebyte_stream_terminal_total	workload="w2";arm="pinned";outcome="cancelled"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_pinned_rejected	tweebyte_stream_terminal_total	workload="w2";arm="pinned";outcome="rejected"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_handoff_completed	tweebyte_stream_terminal_total	workload="w2";arm="handoff";outcome="completed"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_handoff_failed	tweebyte_stream_terminal_total	workload="w2";arm="handoff";outcome="failed"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_handoff_cancelled	tweebyte_stream_terminal_total	workload="w2";arm="handoff";outcome="cancelled"	contract	MVC server terminal, once per stream after its final active slice
+term_w2_handoff_rejected	tweebyte_stream_terminal_total	workload="w2";arm="handoff";outcome="rejected"	contract	MVC server terminal, once per stream after its final active slice
+res_w0_pinned_completed_count	tweebyte_stream_worker_residency_seconds_count	workload="w0";arm="pinned";outcome="completed"	contract	completed streams only
+res_w0_pinned_completed_sum_s	tweebyte_stream_worker_residency_seconds_sum	workload="w0";arm="pinned";outcome="completed"	contract	seconds of worker residency, completed streams only
+res_w0_handoff_completed_count	tweebyte_stream_worker_residency_seconds_count	workload="w0";arm="handoff";outcome="completed"	contract	completed streams only
+res_w0_handoff_completed_sum_s	tweebyte_stream_worker_residency_seconds_sum	workload="w0";arm="handoff";outcome="completed"	contract	seconds of worker residency, completed streams only
+res_w1_pinned_completed_count	tweebyte_stream_worker_residency_seconds_count	workload="w1";arm="pinned";outcome="completed"	contract	completed streams only
+res_w1_pinned_completed_sum_s	tweebyte_stream_worker_residency_seconds_sum	workload="w1";arm="pinned";outcome="completed"	contract	seconds of worker residency, completed streams only
+res_w1_handoff_completed_count	tweebyte_stream_worker_residency_seconds_count	workload="w1";arm="handoff";outcome="completed"	contract	completed streams only
+res_w1_handoff_completed_sum_s	tweebyte_stream_worker_residency_seconds_sum	workload="w1";arm="handoff";outcome="completed"	contract	seconds of worker residency, completed streams only
+res_w2_pinned_completed_count	tweebyte_stream_worker_residency_seconds_count	workload="w2";arm="pinned";outcome="completed"	contract	completed streams only
+res_w2_pinned_completed_sum_s	tweebyte_stream_worker_residency_seconds_sum	workload="w2";arm="pinned";outcome="completed"	contract	seconds of worker residency, completed streams only
+res_w2_handoff_completed_count	tweebyte_stream_worker_residency_seconds_count	workload="w2";arm="handoff";outcome="completed"	contract	completed streams only
+res_w2_handoff_completed_sum_s	tweebyte_stream_worker_residency_seconds_sum	workload="w2";arm="handoff";outcome="completed"	contract	seconds of worker residency, completed streams only
