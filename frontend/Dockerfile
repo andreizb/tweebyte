@@ -6,7 +6,7 @@
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY . .
 # Mandatory quality gates — the image FAILS to build if ESLint, the unit tests, or the 90%
 # coverage threshold (vitest.config.mts) fail. Mirrors the backend's bound Maven verify gates,
