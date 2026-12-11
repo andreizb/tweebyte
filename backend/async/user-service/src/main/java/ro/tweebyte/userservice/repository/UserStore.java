@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
+
 import ro.tweebyte.userservice.entity.UserEntity;
 
 /**

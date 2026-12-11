@@ -35,7 +35,7 @@ public interface LikeRepository extends JpaRepository<LikeEntity, UUID>, LikeSto
 	default List<LikeEntity> findByUserIdAndLikeableType(UUID userId,
 			LikeEntity.LikeableType likeableType, int limit,
 			int offset) {
-		return limit == 0 ? List.of() : findByUserIdAndLikeableType(userId, likeableType, new OffsetPage(offset, limit));
+		return (limit != 0) ? findByUserIdAndLikeableType(userId, likeableType, new OffsetPage(offset, limit)) : List.of();
 	}
 
 	@Query(InteractionQueries.LIKES_FOR_USER)
@@ -55,7 +55,7 @@ public interface LikeRepository extends JpaRepository<LikeEntity, UUID>, LikeSto
 	default List<LikeEntity> findByLikeableIdAndLikeableType(UUID likeableId,
 			LikeEntity.LikeableType likeableType, int limit,
 			int offset) {
-		return limit == 0 ? List.of() : findByLikeableIdAndLikeableType(likeableId, likeableType, new OffsetPage(offset, limit));
+		return (limit != 0) ? findByLikeableIdAndLikeableType(likeableId, likeableType, new OffsetPage(offset, limit)) : List.of();
 	}
 
 	@Query(InteractionQueries.LIKES_FOR_TARGET)

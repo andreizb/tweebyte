@@ -5,7 +5,6 @@
 
 package ro.tweebyte.tweetservice.service;
 
-import org.springframework.data.domain.PageRequest;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +22,7 @@ import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mapstruct.factory.Mappers;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.http.HttpStatus;
 

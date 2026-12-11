@@ -5,7 +5,6 @@
 
 package ro.tweebyte.userservice.repository;
 
-import org.springframework.data.domain.PageRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -16,6 +15,7 @@ import java.util.zip.CRC32;
 
 import jakarta.persistence.EntityManager;
 import org.hibernate.cfg.Configuration;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 import ro.tweebyte.userservice.entity.MediaAssetEntity;

@@ -47,7 +47,7 @@ public interface ReplyRepository extends JpaRepository<ReplyEntity, UUID>, Reply
 	@Override
 	default List<ReplyEntity> findByTweetIdOrderByCreatedAtDescIdDesc(UUID tweetId, int limit,
 			int offset) {
-		return limit == 0 ? List.of() : findByTweetIdOrderByCreatedAtDescIdDesc(tweetId, new OffsetPage(offset, limit));
+		return (limit != 0) ? findByTweetIdOrderByCreatedAtDescIdDesc(tweetId, new OffsetPage(offset, limit)) : List.of();
 	}
 
 	@Query(InteractionQueries.REPLIES)

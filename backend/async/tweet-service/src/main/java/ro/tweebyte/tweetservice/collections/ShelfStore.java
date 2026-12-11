@@ -67,7 +67,7 @@ public class ShelfStore {
 	private ReadingShelf.Shelf view(ShelfEntity shelf) {
 		// Reading a proxy's identifier does not fetch another shelf when rendering a tree.
 		ShelfEntity parent = shelf.getParent();
-		UUID parentId = (parent == null) ? null : (UUID) this.database.identifier(parent);
+		UUID parentId = (parent != null) ? (UUID) this.database.identifier(parent) : null;
 		return new ReadingShelf.Shelf(shelf.getId(), shelf.getOwnerId(), parentId, shelf.getTitle(), shelf.getRevision());
 	}
 

@@ -40,7 +40,7 @@ public interface RetweetRepository extends JpaRepository<RetweetEntity, UUID>, R
 	@Override
 	default List<RetweetEntity> findByRetweeterId(UUID userId, int limit,
 			int offset) {
-		return limit == 0 ? List.of() : findByRetweeterId(userId, new OffsetPage(offset, limit));
+		return (limit != 0) ? findByRetweeterId(userId, new OffsetPage(offset, limit)) : List.of();
 	}
 
 	@Query(InteractionQueries.RETWEETS_FOR_USER)
@@ -49,7 +49,7 @@ public interface RetweetRepository extends JpaRepository<RetweetEntity, UUID>, R
 	@Override
 	default List<RetweetEntity> findByOriginalTweetId(UUID tweetId, int limit,
 			int offset) {
-		return limit == 0 ? List.of() : findByOriginalTweetId(tweetId, new OffsetPage(offset, limit));
+		return (limit != 0) ? findByOriginalTweetId(tweetId, new OffsetPage(offset, limit)) : List.of();
 	}
 
 	@Query(InteractionQueries.RETWEETS_FOR_TWEET)

@@ -10,7 +10,11 @@ import java.util.UUID;
 
 import ro.tweebyte.tweetservice.model.TweetUpdateRequest;
 
-/** Performs an owner's mutation and its related row changes in a single transaction. */
+/**
+ * Performs an owner's mutation and its related row changes in a single transaction.
+ *
+ * @author Tweebyte contributors
+ */
 public interface OwnedTweetWrites {
 
 	void updateTweetWithRelations(TweetUpdateRequest request, Map<String, UUID> resolvedMentions);
