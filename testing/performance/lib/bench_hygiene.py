@@ -45,6 +45,7 @@ is deliberately no blind "truncate everything" — each seeder names its own tab
 """
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 import sys
@@ -100,15 +101,19 @@ def psql(db: tuple[str, str], sql: str, *, capture: bool = False) -> subprocess.
     _service, database = db
     port = _DB_PORTS[database]
     _require_port(port, f"{database} Postgres")
-    flags = "-q -v ON_ERROR_STOP=1 -U postgres"
+    cmd = ["psql", "-h", "127.0.0.1", "-p", str(port), "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres"]
     if capture:
-        flags += " -At"
+        cmd.append("-At")
+    cmd += ["-d", database]
+    env = os.environ.copy()
+    env["PGPASSWORD"] = "postgres"
     return subprocess.run(
-        ["sh", "-lc", f"PGPASSWORD=postgres psql -h 127.0.0.1 -p {port} {flags} -d {database}"],
+        cmd,
         check=True,
         text=True,
         input=sql,
         capture_output=capture,
+        env=env,
     )
 
 
