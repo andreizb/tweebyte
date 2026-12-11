@@ -6,14 +6,19 @@ means, delivered_rps, error_rate, dropped_rate, and per-cell cpu/heap aggregates
 and emits the readable target-RPS curves the operator requires beyond the Java
 `plot` command's p99-scaling + residency-collapse figures.
 
-One figure family per (workload, transport, calibration_tag, campaign) group,
-async and reactive overlaid:
+One figure family per (workload, transport, calibration_tag, campaign, pool size, tokens, prompt, backend)
+group, the arms (async-pinned, async-handoff, reactive) overlaid as separate series:
 
   latency_percentiles_<group>.png  — p50/p95/p99 vs target RPS (log-y), both stacks
-  p99_ratio_<group>.png            — async_p99 / reactive_p99 vs target RPS, marker at y=1
+  p99_ratio_<group>.png            — MVC p99 / WebFlux p99 vs target RPS (pinned and handoff), parity at 1
+                                     and the H1 line at ratio 5
   delivered_rps_<group>.png        — delivered vs target RPS, with the ideal y=x line
   errors_drops_<group>.png         — SUT error_rate + k6 dropped_rate vs target RPS
-  cpu_heap_<group>.png             — CPU avg/p95 (left axis) + heap avg/max MB (right) vs RPS
+  cpu_heap_<group>.png             — CPU avg/p95 (left axis) + heap max MB (right) vs RPS, main window
+  server_evidence_<group>.png      — MVC server evidence: completed-stream worker residency (left) and
+                                     worker utilization (right) vs RPS. Only MEASURED points are drawn:
+                                     cells whose status is not "ok" (reactive, buffered, reset, missing,
+                                     zero completed) leave a gap, never a zero.
 
 Dependency-light by design: stdlib csv + matplotlib only (no pandas — it is not
 installed on the rig; numpy/matplotlib are). Mirrors gen-attribution-figures.py.
@@ -57,16 +62,38 @@ def load_cells(path, campaign_filter):
 
 
 def group_key(r):
+    """One figure family per configuration. The pool size is part of the key: cells of different pools (the
+    pool sweep's T=200/400/800 share one campaign label) must never be joined into one line."""
     cal = r.get("calibration_tag") or "untagged"
     camp = r.get("campaign") or "uncampaigned"
     tpr = r.get("tokens_per_response") or "tprNA"
     pv = r.get("prompt_variant") or "pvNA"
     ab = r.get("ai_backend") or "mock"
-    return f"{r['workload']}_{r['transport']}_{cal}_{camp}_t{tpr}_{pv}_{ab}"
+    pool = r.get("pool_size") or "poolNA"
+    return f"{r['workload']}_{r['transport']}_{cal}_{camp}_p{pool}_t{tpr}_{pv}_{ab}"
+
+
+def arm_of(r):
+    """async-handoff | async-pinned (legacy async has no dispatch_mode) | reactive."""
+    if r.get("stack") == "async":
+        return "async-handoff" if r.get("dispatch_mode") == "handoff" else "async-pinned"
+    return r.get("stack", "")
+
+
+# H1 (saturation criterion): the first rejection-free point where p99(MVC) / p99(WebFlux) > 5 during the 180 s
+# main phase. The line marks that ratio.
+H1_P99_RATIO = 5.0
+H1_LABEL = "H1 threshold (MVC/WebFlux p99 ratio > 5)"
+
+# Series colours per arm; the legacy "async"/"reactive" names map onto the same arms.
+ARM_COLORS = {"async-pinned": "#c0392b", "async-handoff": "#e67e22", "reactive": "#2471a3"}
+ARM_ALIASES = {"async": "async-pinned"}
 
 
 def by_stack(rows, stack):
-    pts = [r for r in rows if r.get("stack") == stack]
+    """Rows of one arm. `stack` may be a legacy stack name ("async" == async-pinned) or an arm."""
+    arm = ARM_ALIASES.get(stack, stack)
+    pts = [r for r in rows if arm_of(r) == arm]
     pts.sort(key=lambda r: int(r["target_rps"]))
     return pts
 
@@ -84,7 +111,7 @@ def xs_ys(rows, ycol):
 
 def plot_latency(group, rows, out_dir):
     fig, ax = plt.subplots(figsize=(9, 5.5))
-    styles = {"async": ("-", "#c0392b"), "reactive": ("-", "#2471a3")}
+    styles = {arm: ("-", c) for arm, c in ARM_COLORS.items()}
     pct = {"e2e_p50_mean": ("p50", ":"), "e2e_p95_mean": ("p95", "--"), "e2e_p99_mean": ("p99", "-")}
     any_series = False
     for stack, (_, color) in styles.items():
@@ -112,7 +139,7 @@ def plot_latency(group, rows, out_dir):
 
 
 def plot_p99_ratio(group, rows, out_dir):
-    a = {int(r["target_rps"]): fnum(r, "e2e_p99_mean") for r in by_stack(rows, "async")}
+    a = {int(r["target_rps"]): fnum(r, "e2e_p99_mean") for r in by_stack(rows, "async-pinned")}
     r_ = {int(r["target_rps"]): fnum(r, "e2e_p99_mean") for r in by_stack(rows, "reactive")}
     xs, ys = [], []
     for rps in sorted(set(a) & set(r_)):
@@ -124,9 +151,13 @@ def plot_p99_ratio(group, rows, out_dir):
     if not xs:
         return
     fig, ax = plt.subplots(figsize=(9, 5.5))
-    ax.plot(xs, ys, "-o", color="#7d3c98", ms=4, label="async p99 / reactive p99")
+    ax.plot(xs, ys, "-o", color="#7d3c98", ms=4, label="async-pinned p99 / reactive p99")
+    h = {int(r["target_rps"]): fnum(r, "e2e_p99_mean") for r in by_stack(rows, "async-handoff")}
+    hx = [x for x in sorted(set(h) & set(r_)) if h[x] == h[x] and r_[x] == r_[x] and r_[x] != 0]
+    if hx:
+        ax.plot(hx, [h[x] / r_[x] for x in hx], "-s", color="#e67e22", ms=4, label="async-handoff p99 / reactive p99")
     ax.axhline(1.0, color="gray", ls="--", lw=1, label="parity (1×)")
-    ax.axhline(6.0, color="#c0392b", ls=":", lw=1, label="H1 threshold (>5×, i.e. >500%)")
+    ax.axhline(H1_P99_RATIO, color="#c0392b", ls=":", lw=1, label=H1_LABEL)
     ax.set_yscale("log")
     ax.set_xlabel("Target RPS")
     ax.set_ylabel("p99 ratio (async / reactive)")
@@ -142,11 +173,15 @@ def plot_p99_ratio(group, rows, out_dir):
 def plot_delivered(group, rows, out_dir):
     fig, ax = plt.subplots(figsize=(9, 5.5))
     drew = False
-    for stack, color in (("async", "#c0392b"), ("reactive", "#2471a3")):
+    for stack, color in tuple(ARM_COLORS.items()):
         xs, ys = xs_ys(by_stack(rows, stack), "delivered_rps")
         if xs:
             drew = True
-            ax.plot(xs, ys, "-o", color=color, ms=4, label=f"{stack} delivered")
+            ax.plot(xs, ys, ":o", color=color, ms=3, alpha=0.5, label=f"{stack} request completions (legacy)")
+        xc, yc = xs_ys(by_stack(rows, stack), "success_completion_rps_mean")
+        if xc:
+            drew = True
+            ax.plot(xc, yc, "-o", color=color, ms=4, label=f"{stack} validated successes finished in main window")
     if not drew:
         plt.close(fig)
         return
@@ -154,7 +189,7 @@ def plot_delivered(group, rows, out_dir):
     lim = max(allx) if allx else 1
     ax.plot([0, lim], [0, lim], "--", color="gray", lw=1, label="ideal (delivered = target)")
     ax.set_xlabel("Target RPS")
-    ax.set_ylabel("Delivered RPS (SUT-accepted)")
+    ax.set_ylabel("Completions per second (main window)")
     ax.set_title(f"Delivered vs target RPS — {group}")
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
@@ -168,7 +203,7 @@ def plot_delivered(group, rows, out_dir):
 def plot_errors_drops(group, rows, out_dir):
     fig, ax = plt.subplots(figsize=(9, 5.5))
     drew = False
-    for stack, color in (("async", "#c0392b"), ("reactive", "#2471a3")):
+    for stack, color in tuple(ARM_COLORS.items()):
         srows = by_stack(rows, stack)
         xs, ys = xs_ys(srows, "error_rate")
         if xs:
@@ -198,7 +233,7 @@ def plot_cpu_heap(group, rows, out_dir):
     fig, ax = plt.subplots(figsize=(9, 5.5))
     ax2 = ax.twinx()
     drew = False
-    for stack, color in (("async", "#c0392b"), ("reactive", "#2471a3")):
+    for stack, color in tuple(ARM_COLORS.items()):
         srows = by_stack(rows, stack)
         xc, yc = xs_ys(srows, "cpu_avg")
         if xc:
@@ -227,6 +262,40 @@ def plot_cpu_heap(group, rows, out_dir):
     plt.close(fig)
 
 
+def plot_server_evidence(group, rows, out_dir):
+    """Residency of COMPLETED streams (sum/count) and utilization (busy seconds / elapsed / pool size)."""
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax2 = ax.twinx()
+    drew = False
+    for arm, color in ARM_COLORS.items():
+        arows = [r for r in by_stack(rows, arm) if r.get("residency_status") == "ok"]
+        xs, ys = xs_ys(arows, "residency_mean_s")
+        if xs:
+            drew = True
+            ax.plot(xs, ys, "-o", color=color, ms=4, label=f"{arm} residency of completed streams (s)")
+        urows = [r for r in by_stack(rows, arm) if r.get("busy_status") == "ok"]
+        xu, yu = xs_ys(urows, "worker_utilization")
+        if xu:
+            drew = True
+            ax2.plot(xu, [100.0 * y for y in yu], "--s", color=color, ms=3, alpha=0.6, label=f"{arm} worker utilization (%)")
+    if not drew:
+        plt.close(fig)
+        return
+    ax.set_xlabel("Target RPS")
+    ax.set_ylabel("Mean worker residency, completed streams (s)")
+    ax2.set_ylabel("Worker utilization (% of pool)")
+    ax.set_title(f"Server evidence (MVC) — {group}")
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0)
+    ax.grid(True, alpha=0.3)
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, fontsize=7, ncol=2)
+    fig.tight_layout()
+    fig.savefig(out_dir / f"server_evidence_{safe(group)}.png", dpi=150)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cells-csv", required=True, type=Path)
@@ -250,6 +319,7 @@ def main():
         plot_delivered(group, grows, args.out_dir)
         plot_errors_drops(group, grows, args.out_dir)
         plot_cpu_heap(group, grows, args.out_dir)
+        plot_server_evidence(group, grows, args.out_dir)
         print(f"  figures for group {group} ({len(grows)} cells)")
     print(f"Draft figures written to {args.out_dir}")
 
