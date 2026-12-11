@@ -27,10 +27,12 @@
 # recorded tokens_per_response) for you:
 #
 #   ./testing/performance/k6/workloads/ai-stream-summarize/realism-backend.sh up
-#   LIVE_LLM_BASE_URL=http://localhost:8081 \
-#     LIVE_LLM_MODEL=/Users/andrei/.lmstudio/models/mlx-community/Qwen3.5-4B-MLX-4bit \
+#   LIVE_LLM_BASE_URL=http://127.0.0.1:8081 \
+#     LIVE_LLM_MODEL=<local dir of mlx-community/Qwen3.5-4B-MLX-4bit> \
 #     TOPOLOGY=native-local \
 #     ./testing/performance/k6/workloads/ai-stream-summarize/run.sh realism-live both
+# The standard campaign's live probe uses the same server (campaign/README.md); check it first with
+# campaign/live_smoke.py.
 #
 # Heap: native-local has no compose `mem_limit`, so the runner's default `-Xmx4g`
 # posture applies (AGENTS.md). The old Docker recipe (`-Xms1g -Xmx1500m
@@ -47,9 +49,16 @@ VENV_DIR="${REALISM_BACKEND_VENV:-${REPO_ROOT}/deployment/.venv-realism}"
 PID_FILE="${REALISM_BACKEND_PID_FILE:-/tmp/realism-backend.pid}"
 LOG_FILE="${REALISM_BACKEND_LOG_FILE:-/tmp/realism-backend.log}"
 
-DEFAULT_MODEL="/Users/andrei/.lmstudio/models/mlx-community/Qwen3.5-4B-MLX-4bit"
+# The model directory comes from LIVE_LLM_MODEL (the same variable the campaign fingerprints) or --model.
+DEFAULT_MODEL="${LIVE_LLM_MODEL:-}"
 DEFAULT_PORT=8081
 DEFAULT_PARALLEL=8
+# Loopback only: the native-local measured path never needs the model server on another interface.
+DEFAULT_HOST="${REALISM_BACKEND_HOST:-127.0.0.1}"
+# Pinned mlx-lm: the version the realism subset recorded (old RESULTS.md 5.13.1). A venv with another version is
+# refused, not silently upgraded; set REALISM_MLX_LM_VERSION deliberately to change it (and record why).
+MLX_LM_VERSION="${REALISM_MLX_LM_VERSION:-0.31.3}"
+RECEIPT_FILE="${PID_FILE%.pid}.json"
 # enable_thinking=false disables Qwen3.5's reasoning-mode token emission.
 # Without this the streaming response emits delta.reasoning chunks that
 # Spring AI's OpenAI client filters out, leaving the SUT-visible response
@@ -64,7 +73,8 @@ Usage:
   ./testing/performance/k6/workloads/ai-stream-summarize/realism-backend.sh status
 
 Options for 'up':
-  --model <path>      MLX model dir (default: $DEFAULT_MODEL)
+  --model <path>      MLX model dir (default: \$LIVE_LLM_MODEL)
+  --host <addr>       Listen address (default: $DEFAULT_HOST, loopback)
   --port <int>        Listen port (default: $DEFAULT_PORT)
   --parallel <int>    --decode-concurrency / --prompt-concurrency
                       (default: $DEFAULT_PARALLEL)
@@ -74,9 +84,18 @@ Options for 'up':
 
 Environment overrides:
   REALISM_BACKEND_VENV       venv path (default: ./deployment/.venv-realism)
-  REALISM_BACKEND_PID_FILE   pid file path
+  REALISM_BACKEND_PID_FILE   pid file path; the launch receipt is written next to it as <name>.json
   REALISM_BACKEND_LOG_FILE   log file path
+  REALISM_MLX_LM_VERSION     pinned mlx-lm version (default $MLX_LM_VERSION)
+
+'status --json' prints the launch receipt (model, host, port, flags, python, mlx-lm, mlx and transformers
+versions). mlx-lm is pinned; pip resolves mlx (>= 0.31.2) and transformers (>= 5.0.0) once when the venv is
+created, so keep the same venv for the pilot and the campaign; the campaign records and then pins all three.
 EOF
+}
+
+dist_version() {
+  "$VENV_DIR/bin/python" -c "import importlib.metadata as m; print(m.version('$1'))" 2>/dev/null || true
 }
 
 ensure_venv() {
@@ -85,13 +104,20 @@ ensure_venv() {
     python3 -m venv "$VENV_DIR"
   fi
   if ! "$VENV_DIR/bin/python" -c 'import mlx_lm' 2>/dev/null; then
-    echo "Installing mlx-lm into venv ..." >&2
-    "$VENV_DIR/bin/pip" install --quiet --upgrade mlx-lm
+    echo "Installing mlx-lm==$MLX_LM_VERSION into venv ..." >&2
+    "$VENV_DIR/bin/pip" install --quiet "mlx-lm==$MLX_LM_VERSION"
+  fi
+  local have
+  have="$(dist_version mlx-lm)"
+  if [ "$have" != "$MLX_LM_VERSION" ]; then
+    echo "mlx-lm in $VENV_DIR is $have, the pin is $MLX_LM_VERSION; rebuild the venv or set REALISM_MLX_LM_VERSION" >&2
+    exit 1
   fi
 }
 
 cmd_up() {
   local model="$DEFAULT_MODEL"
+  local host="$DEFAULT_HOST"
   local port="$DEFAULT_PORT"
   local parallel="$DEFAULT_PARALLEL"
   local chat_template_args="$DEFAULT_CHAT_TEMPLATE_ARGS"
@@ -99,6 +125,7 @@ cmd_up() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --model) model="$2"; shift 2 ;;
+      --host) host="$2"; shift 2 ;;
       --port) port="$2"; shift 2 ;;
       --parallel) parallel="$2"; shift 2 ;;
       --chat-template-args) chat_template_args="$2"; shift 2 ;;
@@ -111,15 +138,15 @@ cmd_up() {
     exit 0
   fi
 
+  [ -n "$model" ] && [ -d "$model" ] || { echo "model directory not found: '${model}' (set LIVE_LLM_MODEL or --model)" >&2; exit 1; }
   ensure_venv
 
-  echo "Starting mlx_lm.server: model=$model port=$port parallel=$parallel" >&2
+  echo "Starting mlx_lm.server: model=$model host=$host port=$port parallel=$parallel" >&2
   echo "  chat-template-args=$chat_template_args" >&2
-  # Bind 0.0.0.0 so host-local clients reach it at localhost:PORT (the native-local
-  # path) and, for the legacy all-Docker reproduction, containers via host.docker.internal.
+  # Loopback by default: host-local clients reach it at 127.0.0.1:PORT (the native-local path).
   "$VENV_DIR/bin/python" -m mlx_lm.server \
     --model "$model" \
-    --host 0.0.0.0 \
+    --host "$host" \
     --port "$port" \
     --decode-concurrency "$parallel" \
     --prompt-concurrency "$parallel" \
@@ -128,6 +155,15 @@ cmd_up() {
     > "$LOG_FILE" 2>&1 &
   local pid=$!
   echo "$pid" > "$PID_FILE"
+  MODEL="$model" HOST="$host" PORT="$port" PARALLEL="$parallel" CTA="$chat_template_args" PID="$pid" \
+    MLX_LM="$(dist_version mlx-lm)" MLX="$(dist_version mlx)" TRANSFORMERS="$(dist_version transformers)" \
+    PY="$("$VENV_DIR/bin/python" -V 2>&1)" \
+    python3 -c 'import json, os, time
+e = os.environ
+print(json.dumps({"server": "mlx_lm.server", "pid": int(e["PID"]), "model": e["MODEL"], "host": e["HOST"],
+  "port": int(e["PORT"]), "decode_concurrency": int(e["PARALLEL"]), "prompt_concurrency": int(e["PARALLEL"]),
+  "chat_template_args": e["CTA"], "python": e["PY"], "mlx_lm": e["MLX_LM"], "mlx": e["MLX"],
+  "transformers": e["TRANSFORMERS"], "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, indent=2))' > "$RECEIPT_FILE"
   echo "Started pid=$pid; waiting for readiness ..." >&2
   for _ in $(seq 1 30); do
     if curl -sS --max-time 2 -X POST "http://127.0.0.1:$port/v1/chat/completions" \
@@ -154,11 +190,12 @@ cmd_down() {
     kill "$pid"
     echo "Stopped pid=$pid" >&2
   fi
-  rm -f "$PID_FILE"
+  rm -f "$PID_FILE" "$RECEIPT_FILE"
 }
 
 cmd_status() {
   if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+    if [ "${1:-}" = "--json" ] && [ -f "$RECEIPT_FILE" ]; then cat "$RECEIPT_FILE"; exit 0; fi
     echo "realism-backend running (pid $(cat "$PID_FILE"))"
     exit 0
   fi
@@ -176,6 +213,6 @@ shift
 case "$action" in
   up) cmd_up "$@" ;;
   down) cmd_down ;;
-  status) cmd_status ;;
+  status) cmd_status "$@" ;;
   *) usage; exit 1 ;;
 esac
