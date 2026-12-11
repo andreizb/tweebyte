@@ -33,6 +33,12 @@ The gateway checks included authenticated profile reads, ordered feed pagination
 
 The OCI register SHA-256 is `8425427e3f735957800b4554e284a7177a98ddcfab51facb0cd26e1aa1820e22`. The loader checks both platforms’ manifests and the archive digest before use. The per-engine receipt records loaded JDBC and provider JAR digests, the database image, server edition, process identity, browser result and independent database assertions. [Reproduction commands](../deployment/phase-b/README.md)
 
+### Ordered feed response qualification
+
+A second functional pass used the same four Spring JPA service packages on all five engines. The new synthetic dataset put the enriched tweet on the first page under each engine’s native ordering. For each engine, independent primary SQL supplied the tweet order, interaction counts, hashtag IDs and text, and mention IDs, user IDs and text. The actual gateway returned the matching two pages. Eleven corruptions of copies of those responses were rejected per engine, including a relation moved to the wrong tweet and a mention with the wrong user.
+
+The five profile and five feed input bundles have the same logical seed SHA-256, `146adada6c157233138a7f74aec4add87b30bf6fec03ee601baa328f477097c7`. All five engines produced the same offered schedule within each workload. The generator and checker are recorded at `d366c7e403c43d6465f4d573a547a45c756da64e`. These functional checks issued individual HTTP requests.
+
 ### Quarkus 4.0.2 Collections qualification
 
 The service built from `edd286dff58837ec4abd4ef44792bebea072f013` passed lookup, pagination, catalog, tree, create, rename and append through the authenticated gateway on all five engines. All 35 route-and-engine checks passed. JVM method-entry recordings identified the REST and Hibernate Mutiny session threads. The native SQL checks verified committed bookmarks and revisions and zero residual rows after a forced failed batch. The five-engine Java archive SHA-256 is `c12a22a15932a28f2be4c5e2c6228ff34e987c0463fbe7f0fd2314e61e82800e`.

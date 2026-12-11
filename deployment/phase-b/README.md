@@ -247,6 +247,8 @@ After an interruption, repeat the same `--case` or `--batch` invocation with `--
 
 For the native x86-64 SQL Server qualification, use the portable Chromium image and the same application, Cucumber revision, fixture ID and 3,072 MiB database allocation for all nine full suites. Generate the SQL Server matrix and run it with the same arguments. Use a fresh output directory for each new qualification.
 
+The pull-request workflow also runs the nine native SQL Server profiles through the gateway on Linux x86-64. It builds each service family once and retains the package, database architecture and application receipts. The six blocking callers and Spring Data R2DBC must supply connection-level READ COMMITTED observations. Standalone Hibernate Reactive Stage and Mutiny report their native Vert.x execution separately. The portable website qualification below adds the nginx frontend, browser journey and cross-architecture image checks.
+
 ```bash
 sqlserver_args=(--revision "$APPLICATION_COMMIT" --cucumber-revision "$CUCUMBER_COMMIT"
   --family spring-jpa "$JPA_BUILD" "$JPA_OCI_REGISTER"

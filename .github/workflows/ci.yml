@@ -274,6 +274,74 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  native-sqlserver-gateway:
+    name: Native x86-64 SQL Server gateway (${{ matrix.family }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: spring-jpa
+            cases: spring-jpa/platform spring-jpa/virtual entity-manager/platform entity-manager/virtual hibernate-session/platform hibernate-session/virtual
+          - family: spring-r2dbc
+            cases: spring-r2dbc/reactive
+          - family: hibernate-stage
+            cases: hibernate-stage/reactive hibernate-mutiny/reactive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Package native services and repository observer
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: |
+          export TWEEBYTE_MAVEN_CACHE="$RUNNER_TEMP/native-maven"
+          out="$RUNNER_TEMP/packages"
+          if ! bash testing/phase_b/build-native.sh "$out" --host "$FAMILY"; then
+            grep -h -E '\[ERROR\]|Could not resolve' "$out"/*.log | tail -40
+            exit 1
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
+            -v "$GITHUB_WORKSPACE:/src" -v "$TWEEBYTE_MAVEN_CACHE:/maven" -w /src \
+            "$(cat "$out/jdk-image.txt")" ./testing/functional-equivalence/mvnw -B -ntp \
+            -f testing/phase_b/observer/pom.xml -Dproject.build.outputTimestamp=2024-01-01T00:00:00Z package
+      - name: Exercise all gateway scenarios on the native database
+        env:
+          CASES: ${{ matrix.cases }}
+        run: |
+          export TWEEBYTE_MAVEN_CACHE="$RUNNER_TEMP/native-maven"
+          status=0
+          for pair in $CASES; do
+            host=${pair%/*}
+            caller=${pair#*/}
+            isolation=(--isolation "READ COMMITTED")
+            if [[ "$host" == hibernate-stage || "$host" == hibernate-mutiny ]]; then
+              # Native Vert.x execution exposes SQL entry but no connection-level isolation observation.
+              isolation=()
+            fi
+            python3 testing/phase_b/check_gateway_social.py --engine sqlserver --host "$host" --caller "$caller" \
+              --bundles "$RUNNER_TEMP/packages/bundles" --observer testing/phase_b/observer/target/phase-b-observer-1.0.0.jar \
+              --fixture-id 3fcf4f85-468a-4a00-9e45-570e5e3b27e7 --database-memory-mib 3072 \
+              --require-docker-platform linux/amd64 "${isolation[@]}" --check-collections --check-ai-database \
+              --out "$RUNNER_TEMP/native-gateway/$host-$caller" --cucumber || status=1
+          done
+          exit "$status"
+      - name: Retain native gateway qualification records
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-sqlserver-${{ matrix.family }}
+          path: |
+            ${{ runner.temp }}/native-gateway/*/receipt.json
+            ${{ runner.temp }}/native-gateway/*/database-platform.json
+            ${{ runner.temp }}/native-gateway/*/package-register.json
+          if-no-files-found: warn
+          retention-days: 7
+
   collection-contract:
     name: Check shared tweet schema
     runs-on: ubuntu-latest
