@@ -265,6 +265,17 @@ jobs:
             --cache "$RUNNER_TEMP/native-maven" --out "$RUNNER_TEMP/native-quarkus"
           python3 testing/phase_b/check_micronaut_users.py package \
             --cache "$RUNNER_TEMP/native-maven" --out "$RUNNER_TEMP/native-micronaut"
+      - name: Resolve default POM graphs for the retained tools and reference services
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP/native-maven:/maven" -w /src \
+            "$(jq -er .jdk_image "$RUNNER_TEMP/native-quarkus/receipt.json")" bash -euc '
+              for module in backend/collections-{cache,jpa,quarkus,r2dbc} testing/phase_b/{observer,xa} \
+                testing/performance/k6/workloads/ai-stream-summarize/{analysis,calibration}; do
+                ./testing/functional-equivalence/mvnw -B -ntp -f "$module/pom.xml" \
+                  org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree
+              done'
       - name: Package native Maven POM metadata for Trivy
         run: python3 .github/scripts/maven-pom-cache.py export "$RUNNER_TEMP/native-maven/repository" "$RUNNER_TEMP/maven-poms.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
