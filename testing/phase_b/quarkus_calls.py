@@ -9,7 +9,8 @@ from register import file_sha
 RESOURCE = "ro.tweebyte.collections.CollectionsApi"
 ROUTES = {"one", "page", "catalog", "tree", "create", "rename", "append"}
 SESSION = {"3.40.2": "org.hibernate.reactive.mutiny.impl.MutinySessionImpl",
-           "4.0.1": "org.hibernate.reactive.mutiny.internal.MutinySessionImpl"}
+           "4.0.1": "org.hibernate.reactive.mutiny.internal.MutinySessionImpl",
+           "4.0.2": "org.hibernate.reactive.mutiny.internal.MutinySessionImpl"}
 OPERATIONS = {"find", "fetch", "getReference", "createSelectionQuery", "createMutationQuery",
               "persist", "persistAll", "flush", "refresh"}
 

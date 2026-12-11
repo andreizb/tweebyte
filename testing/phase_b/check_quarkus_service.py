@@ -98,6 +98,8 @@ def build_package(revision, args, dest, cache, receipt):
     source = command(["git", "-C", str(ROOT), "rev-parse", "--verify", "--end-of-options", revision + "^{commit}"])
     paths = ["backend/collections-quarkus", "backend/reactive/tweet-service/mvnw", "backend/reactive/tweet-service/.mvn"]
     archive = subprocess.check_output(["git", "-C", str(ROOT), "archive", source, *paths])
+    cache = cache.resolve()
+    cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as work:
         backend = Path(work) / "backend"
         with tarfile.open(fileobj=io.BytesIO(archive)) as files:
@@ -109,9 +111,11 @@ def build_package(revision, args, dest, cache, receipt):
             if p.is_file()}, wrapper_inputs={
             str(p.relative_to(wrapper)): file_sha(p) for p in [wrapper / "mvnw", *sorted((wrapper / ".mvn").rglob("*"))]
             if p.is_file()}, maven_arguments=args)
-        runner = ["docker", "run", "--rm", "--cpus", "1", "--memory", "2048m", "-e", "MAVEN_OPTS=-Xmx800m",
+        runner = ["docker", "run", "--rm", "--cpus", "1", "--memory", "2048m", "--user", f"{os.getuid()}:{os.getgid()}",
+                  "-e", "HOME=/tmp", "-e", "MAVEN_USER_HOME=/maven",
+                  "-e", "MAVEN_OPTS=-Xmx800m -Duser.home=/tmp -Dmaven.repo.local=/maven/repository",
                   "--mount", f"type=bind,src={backend},dst=/src/backend",
-                  "--mount", f"type=bind,src={cache.resolve()},dst=/root/.m2",
+                  "--mount", f"type=bind,src={cache},dst=/maven",
                   "--mount", f"type=bind,src={dest},dst=/proof", "-w", "/src/backend/collections-quarkus",
                   JDK, "../reactive/tweet-service/mvnw", "-B", "-ntp", *args]
         for name, goals in (("tree", ["dependency:tree", "-Dscope=runtime", "-DoutputType=json", "-DoutputFile=/proof/runtime-tree.json"]),
@@ -146,8 +150,8 @@ def check(engine, platform, shared, dest, cache, candidate=False, latest_3=False
     dest.mkdir(parents=True, exist_ok=False)
     dest = dest.resolve()
     profile = [f"collections-{engine}"] if engine != "postgresql" else []
-    if (latest_3 and not candidate) or (platform_vertx and (not shared or platform != "4.0.1")):
-        raise ValueError("use --latest-3 with --candidate or --platform-vertx with --shared on 4.0.1")
+    if (latest_3 and not candidate) or (platform_vertx and (not shared or platform not in ("4.0.1", "4.0.2"))):
+        raise ValueError("use --latest-3 with --candidate or --platform-vertx with --shared on Quarkus 4.0.1 or 4.0.2")
     if shared and candidate:
         raise ValueError("choose the common pins or the Quarkus-specific candidate")
     if candidate:
@@ -270,7 +274,7 @@ if __name__ == "__main__":
     cli.add_argument("--shared", action="store_true")
     cli.add_argument("--candidate", action="store_true")
     cli.add_argument("--latest-3", action="store_true", help="test Hibernate Reactive 3.4.10.Final on the shared ORM 7.4.15.Final")
-    cli.add_argument("--platform-vertx", action="store_true", help="retain the shared ORM/reactive/Jakarta pins but use Quarkus 4.0.1's Vert.x 5.2.3")
+    cli.add_argument("--platform-vertx", action="store_true", help="retain the shared ORM/reactive/Jakarta pins but use the Quarkus 4.0.x Vert.x 5.2.3")
     cli.add_argument("--out", type=Path, required=True)
     cli.add_argument("--revision", default="HEAD", help="committed Tweebyte source to package")
     cli.add_argument("--qualified-package", type=Path, help="reuse the checked fast-JAR files from an earlier matching service qualification")

@@ -1,4 +1,4 @@
-"""Join native website and Micronaut rows with the two released Quarkus Collections qualifications."""
+"""Join native website and Micronaut rows with selected Quarkus Collections qualifications."""
 import argparse
 import csv
 import json
@@ -8,10 +8,12 @@ import sys
 from catalog import ENGINES
 from quarkus_calls import RESOURCE, SESSION
 from quarkus_inventory import ROUTES, gateway_contract
-from register import QUARKUS_PLATFORMS, file_sha
+from register import QUARKUS_BASELINES, QUARKUS_PLATFORMS, file_sha
 
 
-def qualified_routes(paths):
+def qualified_routes(paths, platforms=QUARKUS_BASELINES):
+    if not platforms or len(platforms) != len(set(platforms)) or set(platforms) - QUARKUS_PLATFORMS.keys():
+        raise ValueError("select distinct registered Quarkus platforms")
     features = {feature: (route, workloads) for feature, route, workloads in ROUTES}
     profiles = {}
     checked = {}
@@ -48,7 +50,7 @@ def qualified_routes(paths):
                         or trace["calls"][SESSION[profile[0]]] != json.loads(row["session_method_threads"])):
                     raise ValueError(f"{path}: the route identity, transaction or recorded callers differ from the original evidence")
                 group[feature] = row
-    expected = {(platform, engine) for platform in QUARKUS_PLATFORMS for engine in ENGINES}
+    expected = {(platform, engine) for platform in platforms for engine in ENGINES}
     if set(profiles) != expected or any(set(group) != set(features) for group in profiles.values()):
         raise ValueError("the combined inventory needs seven verified routes per Quarkus platform and engine")
     return profiles
@@ -75,8 +77,8 @@ def native_row(base, routes):
             "executor_recording_sha256": first["executor_recording_sha256"]}
 
 
-def combine(base, registers, output):
-    profiles = qualified_routes(registers)
+def combine(base, registers, output, platforms=QUARKUS_BASELINES):
+    profiles = qualified_routes(registers, platforms)
     with base.open(newline="") as stream:
         rows = csv.DictReader(stream)
         writer = csv.DictWriter(output, fieldnames=[*rows.fieldnames, "executor_receipt", "executor_recording_sha256"])
@@ -90,7 +92,7 @@ def combine(base, registers, output):
             if (engine, workload) in expanded:
                 raise ValueError(f"duplicate native Quarkus workload {engine} {workload}")
             expanded.add((engine, workload))
-            for platform in QUARKUS_PLATFORMS:
+            for platform in platforms:
                 group = profiles[platform, engine]
                 matched = [item for item in group.values() if workload in item["workloads"].split(",")]
                 if not matched:
@@ -109,9 +111,11 @@ def combine(base, registers, output):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--website-inventory", type=Path, required=True)
+    cli.add_argument("--platform", nargs="+", choices=QUARKUS_PLATFORMS, default=QUARKUS_BASELINES,
+                     help="Quarkus releases required for every engine in this inventory")
     cli.add_argument("--quarkus-routes", type=Path, nargs="+", required=True)
     args = cli.parse_args()
     try:
-        combine(args.website_inventory, args.quarkus_routes, sys.stdout)
+        combine(args.website_inventory, args.quarkus_routes, sys.stdout, args.platform)
     except (OSError, KeyError, TypeError, ValueError) as err:
         cli.error(str(err))

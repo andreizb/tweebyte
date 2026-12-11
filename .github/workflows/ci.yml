@@ -240,6 +240,30 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  native-reference-fixtures:
+    name: Native PostgreSQL service and reference packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Qualify native reads, writes and rollback on PostgreSQL
+        run: |
+          python3 testing/phase_b/check_quarkus_service.py --platform 4.0.2 --engine postgresql \
+            --cache "$RUNNER_TEMP/native-maven" --out "$RUNNER_TEMP/native-quarkus"
+          python3 testing/phase_b/check_micronaut_users.py package \
+            --cache "$RUNNER_TEMP/native-maven" --out "$RUNNER_TEMP/native-micronaut"
+      - name: Package native Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$RUNNER_TEMP/native-maven/repository" "$RUNNER_TEMP/maven-poms.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reference
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
   collection-contract:
     name: Check shared tweet schema
     runs-on: ubuntu-latest
@@ -450,7 +474,7 @@ jobs:
   security:
     name: security (trivy + owasp + sbom)
     runs-on: ubuntu-latest
-    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, reactive-provider-maven]
+    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, native-reference-fixtures, reactive-provider-maven]
     # Trivy requires the complete POM set. OWASP and Syft can still scan the
     # source tree if a producer fails before uploading its artifact.
     if: "!cancelled()"

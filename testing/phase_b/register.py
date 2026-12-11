@@ -11,8 +11,10 @@ from catalog import ENGINES, HOSTS, REACTIVE_HIBERNATE, ROOT
 
 PINS = json.loads((ROOT / "deployment/phase-b/versions.json").read_text())
 MICRONAUT_HOST = json.loads((ROOT / "deployment/phase-b/micronaut-host.json").read_text())
+QUARKUS_BASELINES = tuple(pins["io.quarkus:quarkus-core"] for pins in
+                         (PINS["quarkus_3_comparison"], PINS["quarkus_4_platform"]))
 QUARKUS_PLATFORMS = {pins["io.quarkus:quarkus-core"]: pins for pins in
-                     (PINS["quarkus_3_comparison"], PINS["quarkus_4_platform"])}
+                     (PINS["quarkus_3_comparison"], PINS["quarkus_4_platform"], PINS["quarkus_4_0_2_platform"])}
 SHARED = dict(PINS["shared"])
 for drivers in PINS["drivers"].values():
     SHARED.update(drivers)

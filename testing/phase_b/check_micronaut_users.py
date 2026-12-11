@@ -48,8 +48,10 @@ def build(revision, dest, cache):
         source = Path(work)
         with tarfile.open(fileobj=io.BytesIO(archive)) as files:
             files.extractall(source, filter="data")
-        mvn = ["docker", "run", "--rm", "--cpus", "1", "--memory", "1536m", "-e", "MAVEN_OPTS=-Xmx640m",
-               "--mount", f"type=bind,src={source},dst=/src", "--mount", f"type=bind,src={cache},dst=/root/.m2",
+        mvn = ["docker", "run", "--rm", "--cpus", "1", "--memory", "1536m", "--user", f"{os.getuid()}:{os.getgid()}",
+               "-e", "HOME=/tmp", "-e", "MAVEN_USER_HOME=/maven",
+               "-e", "MAVEN_OPTS=-Xmx640m -Duser.home=/tmp -Dmaven.repo.local=/maven/repository",
+               "--mount", f"type=bind,src={source},dst=/src", "--mount", f"type=bind,src={cache},dst=/maven",
                "--mount", f"type=bind,src={dest},dst=/proof", JDK, "/src/backend/reactive/user-service/mvnw", "-B", "-ntp"]
         module = "backend/micronaut/user-service"
         target = source / module / "target"

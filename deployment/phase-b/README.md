@@ -499,13 +499,17 @@ To qualify the actual caller, add `--caller platform` or `--caller virtual` for 
 
 The JDBC observer asks the statement's own connection for its isolation. Some drivers issue a database query to answer. The functional launcher attaches this observer to its qualification JVMs. The portable deployment starts the application without it, keeping those verification queries outside timed requests.
 
+On 11 December 2026 the BOM comparison covered 76 released Quarkus platforms and found zero exact matches for the shared ORM, Hibernate Reactive, Jakarta Persistence, Vert.x and Mutiny pins. On Quarkus 4.0.2 the shared installation fails during augmentation because the PostgreSQL extension requires `io.vertx.pgclient.ChannelBinding`. Selecting the platform's Vert.x 5.2.3 moves the failure to the ORM extension, which requires `jakarta.persistence.query.JakartaQuery` from the newer Persistence API. The shared-pin comparison stays blocked. [Quarkus 4.0.2 BOM](https://repo.maven.apache.org/maven2/io/quarkus/platform/quarkus-bom/4.0.2/quarkus-bom-4.0.2.pom)
+
+The stock 4.0.2 fast-JARs passed real HTTP reads, writes, stale-revision rejection and forced rollback with independent SQL checks on PostgreSQL, Oracle, SQL Server, MySQL and MariaDB. They loaded Hibernate ORM 8.0.0.CR2, Hibernate Reactive 5.1.0.CR3, Jakarta Persistence 4.0.0-M8, Vert.x 5.2.3 and Mutiny 3.3.2. This gives reviewers a Quarkus-only alternative for the three implementations. Select `--platform 4.0.2` to qualify and package it independently from the established baselines. All three arms of an admitted comparison must share the selected versions and pinned binary identities.
+
 The Quarkus-specific native comparison uses Quarkus 3.40.2, Hibernate Reactive 3.4.10.Final, Hibernate ORM 7.4.15.Final, Vert.x 4.5.36, Jakarta Persistence 3.2.0 and Mutiny 3.3.0. The standalone Quarkus service uses one engine-specific dependency set per fast-JAR. To move all five in one file, first qualify each engine with the same candidate options. The package command verifies the tested JAR digests and requires the same loaded ORM, reactive, Vert.x, Jakarta, Mutiny and Quarkus libraries across engines. Set `TWEEBYTE_DATABASE_ENGINE`, `COLLECTION_DB_URL`, `DB_USER` and `DB_PASSWORD` when invoking the extracted `start` script.
 
 ```bash
 revision=$(git rev-parse HEAD)
 platform=3.40.2
 options=(--candidate --latest-3)
-# For the released Quarkus 4 platform, use platform=4.0.1 and options=().
+# For the stock Quarkus 4 alternatives, use platform=4.0.1 or 4.0.2 with options=().
 quals=()
 for db in postgresql oracle sqlserver mysql mariadb; do
   python3 testing/phase_b/check_quarkus_service.py --engine "$db" --platform "$platform" "${options[@]}" \
