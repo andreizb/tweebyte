@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -36,13 +37,23 @@ public interface RetweetRepository extends JpaRepository<RetweetEntity, UUID>, R
 	@Override
 	void deleteById(UUID id);
 
+	@Override
+	default List<RetweetEntity> findByRetweeterId(UUID userId, int limit,
+			int offset) {
+		return limit == 0 ? List.of() : findByRetweeterId(userId, new OffsetPage(offset, limit));
+	}
+
 	@Query(InteractionQueries.RETWEETS_FOR_USER)
-	List<RetweetEntity> findByRetweeterId(@Param("retweeterId") UUID userId, @Param("limit") int limit,
-			@Param("offset") int offset);
+	List<RetweetEntity> findByRetweeterId(@Param("retweeterId") UUID userId, Pageable page);
+
+	@Override
+	default List<RetweetEntity> findByOriginalTweetId(UUID tweetId, int limit,
+			int offset) {
+		return limit == 0 ? List.of() : findByOriginalTweetId(tweetId, new OffsetPage(offset, limit));
+	}
 
 	@Query(InteractionQueries.RETWEETS_FOR_TWEET)
-	List<RetweetEntity> findByOriginalTweetId(@Param("originalTweetId") UUID tweetId, @Param("limit") int limit,
-			@Param("offset") int offset);
+	List<RetweetEntity> findByOriginalTweetId(@Param("originalTweetId") UUID tweetId, Pageable page);
 
 	long countByOriginalTweetId(UUID tweetId);
 

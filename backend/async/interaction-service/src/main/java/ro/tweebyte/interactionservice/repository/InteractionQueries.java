@@ -18,17 +18,17 @@ final class InteractionQueries {
 			+ "(SELECT count(*) FROM follows WHERE follower_id = :userId AND status = :status) AS following";
 
 	static final String LIKES_FOR_USER = "SELECT l FROM LikeEntity l WHERE l.userId = :userId AND l.likeableType = :likeableType "
-			+ "ORDER BY l.id LIMIT :limit OFFSET :offset";
+			+ "ORDER BY l.id";
 
 	static final String LIKE_COUNTS = "SELECT new ro.tweebyte.interactionservice.model.TweetCount(l.likeableId, CAST(COUNT(l) AS long)) "
 			+ "FROM LikeEntity l WHERE l.likeableId IN :tweetIds AND l.likeableType = :likeableType "
 			+ "GROUP BY l.likeableId";
 
 	static final String LIKES_FOR_TARGET = "SELECT l FROM LikeEntity l WHERE l.likeableId = :likeableId AND l.likeableType = :likeableType "
-			+ "ORDER BY l.id LIMIT :limit OFFSET :offset";
+			+ "ORDER BY l.id";
 
 	static final String REPLIES = "SELECT r FROM ReplyEntity r WHERE r.tweetId = :tweetId "
-			+ "ORDER BY r.createdAt DESC, r.id DESC LIMIT :limit OFFSET :offset";
+			+ "ORDER BY r.createdAt DESC, r.id DESC";
 
 	static final String TOP_REPLY = "SELECT NEW ro.tweebyte.interactionservice.model.ReplyDto(r.id, r.userId, r.content, r.createdAt, CAST(COALESCE(COUNT(l), 0) AS long)) "
 			+ "FROM ReplyEntity r LEFT JOIN LikeEntity l ON r.id = l.likeableId AND l.likeableType = 'REPLY' "
@@ -71,10 +71,10 @@ final class InteractionQueries {
 	static final String REPLY_MEDIA = "SELECT media_id FROM reply_media_references";
 
 	static final String RETWEETS_FOR_USER = "SELECT rt FROM RetweetEntity rt WHERE rt.retweeterId = :retweeterId "
-			+ "ORDER BY rt.createdAt DESC, rt.id LIMIT :limit OFFSET :offset";
+			+ "ORDER BY rt.createdAt DESC, rt.id";
 
 	static final String RETWEETS_FOR_TWEET = "SELECT rt FROM RetweetEntity rt WHERE rt.originalTweetId = :originalTweetId "
-			+ "ORDER BY rt.createdAt DESC, rt.id LIMIT :limit OFFSET :offset";
+			+ "ORDER BY rt.createdAt DESC, rt.id";
 
 	static final String RETWEET_COUNTS = "SELECT new ro.tweebyte.interactionservice.model.TweetCount(rt.originalTweetId, CAST(COUNT(rt) AS long)) "
 			+ "FROM RetweetEntity rt WHERE rt.originalTweetId IN :tweetIds GROUP BY rt.originalTweetId";

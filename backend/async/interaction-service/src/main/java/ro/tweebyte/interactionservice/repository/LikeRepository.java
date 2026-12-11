@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,10 +31,16 @@ public interface LikeRepository extends JpaRepository<LikeEntity, UUID>, LikeSto
 	@Override
 	List<LikeEntity> findAll();
 
+	@Override
+	default List<LikeEntity> findByUserIdAndLikeableType(UUID userId,
+			LikeEntity.LikeableType likeableType, int limit,
+			int offset) {
+		return limit == 0 ? List.of() : findByUserIdAndLikeableType(userId, likeableType, new OffsetPage(offset, limit));
+	}
+
 	@Query(InteractionQueries.LIKES_FOR_USER)
 	List<LikeEntity> findByUserIdAndLikeableType(@Param("userId") UUID userId,
-			@Param("likeableType") LikeEntity.LikeableType likeableType, @Param("limit") int limit,
-			@Param("offset") int offset);
+			@Param("likeableType") LikeEntity.LikeableType likeableType, Pageable page);
 
 	// Batched count: one GROUP BY resolves the like counts for a whole page of
 	// tweets, replacing the per-tweet countByLikeableIdAndLikeableType fan-out.
@@ -44,10 +51,16 @@ public interface LikeRepository extends JpaRepository<LikeEntity, UUID>, LikeSto
 	Optional<LikeEntity> findByUserIdAndLikeableIdAndLikeableType(UUID userId, UUID likeableId,
 			LikeEntity.LikeableType likeableType);
 
+	@Override
+	default List<LikeEntity> findByLikeableIdAndLikeableType(UUID likeableId,
+			LikeEntity.LikeableType likeableType, int limit,
+			int offset) {
+		return limit == 0 ? List.of() : findByLikeableIdAndLikeableType(likeableId, likeableType, new OffsetPage(offset, limit));
+	}
+
 	@Query(InteractionQueries.LIKES_FOR_TARGET)
 	List<LikeEntity> findByLikeableIdAndLikeableType(@Param("likeableId") UUID likeableId,
-			@Param("likeableType") LikeEntity.LikeableType likeableType, @Param("limit") int limit,
-			@Param("offset") int offset);
+			@Param("likeableType") LikeEntity.LikeableType likeableType, Pageable page);
 
 	long countByLikeableIdAndLikeableType(UUID likeableId, LikeEntity.LikeableType likeableType);
 

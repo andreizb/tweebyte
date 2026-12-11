@@ -32,7 +32,7 @@ public class OrmReplyStore extends OrmInteractionStore<ReplyEntity> implements R
 	@Override
 	public List<ReplyEntity> findByTweetIdOrderByCreatedAtDescIdDesc(UUID tweetId, int limit, int offset) {
 		return this.database.select(InteractionQueries.REPLIES, ReplyEntity.class).setParameter("tweetId", tweetId)
-			.setParameter("limit", limit).setParameter("offset", offset).getResultList();
+			.setFirstResult(offset).setMaxResults(limit).getResultList();
 	}
 
 	@Override

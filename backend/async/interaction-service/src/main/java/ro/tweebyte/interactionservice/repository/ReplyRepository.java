@@ -44,9 +44,14 @@ public interface ReplyRepository extends JpaRepository<ReplyEntity, UUID>, Reply
 	@Override
 	boolean existsById(UUID id);
 
+	@Override
+	default List<ReplyEntity> findByTweetIdOrderByCreatedAtDescIdDesc(UUID tweetId, int limit,
+			int offset) {
+		return limit == 0 ? List.of() : findByTweetIdOrderByCreatedAtDescIdDesc(tweetId, new OffsetPage(offset, limit));
+	}
+
 	@Query(InteractionQueries.REPLIES)
-	List<ReplyEntity> findByTweetIdOrderByCreatedAtDescIdDesc(@Param("tweetId") UUID tweetId, @Param("limit") int limit,
-			@Param("offset") int offset);
+	List<ReplyEntity> findByTweetIdOrderByCreatedAtDescIdDesc(@Param("tweetId") UUID tweetId, Pageable page);
 
 	long countByTweetId(UUID tweetId);
 

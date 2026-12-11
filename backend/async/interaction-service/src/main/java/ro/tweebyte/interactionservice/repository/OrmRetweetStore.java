@@ -22,13 +22,13 @@ public class OrmRetweetStore extends OrmInteractionStore<RetweetEntity> implemen
 	@Override
 	public List<RetweetEntity> findByRetweeterId(UUID userId, int limit, int offset) {
 		return this.database.select(InteractionQueries.RETWEETS_FOR_USER, RetweetEntity.class).setParameter("retweeterId", userId)
-			.setParameter("limit", limit).setParameter("offset", offset).getResultList();
+			.setFirstResult(offset).setMaxResults(limit).getResultList();
 	}
 
 	@Override
 	public List<RetweetEntity> findByOriginalTweetId(UUID tweetId, int limit, int offset) {
 		return this.database.select(InteractionQueries.RETWEETS_FOR_TWEET, RetweetEntity.class).setParameter("originalTweetId", tweetId)
-			.setParameter("limit", limit).setParameter("offset", offset).getResultList();
+			.setFirstResult(offset).setMaxResults(limit).getResultList();
 	}
 
 	@Override

@@ -25,7 +25,7 @@ public class OrmLikeStore extends OrmInteractionStore<LikeEntity> implements Lik
 	@Override
 	public List<LikeEntity> findByUserIdAndLikeableType(UUID userId, LikeEntity.LikeableType likeableType, int limit, int offset) {
 		return this.database.select(InteractionQueries.LIKES_FOR_USER, LikeEntity.class).setParameter("userId", userId)
-			.setParameter("likeableType", likeableType).setParameter("limit", limit).setParameter("offset", offset).getResultList();
+			.setParameter("likeableType", likeableType).setFirstResult(offset).setMaxResults(limit).getResultList();
 	}
 
 	@Override
@@ -44,7 +44,7 @@ public class OrmLikeStore extends OrmInteractionStore<LikeEntity> implements Lik
 	@Override
 	public List<LikeEntity> findByLikeableIdAndLikeableType(UUID likeableId, LikeEntity.LikeableType likeableType, int limit, int offset) {
 		return this.database.select(InteractionQueries.LIKES_FOR_TARGET, LikeEntity.class).setParameter("likeableId", likeableId)
-			.setParameter("likeableType", likeableType).setParameter("limit", limit).setParameter("offset", offset).getResultList();
+			.setParameter("likeableType", likeableType).setFirstResult(offset).setMaxResults(limit).getResultList();
 	}
 
 	@Override
