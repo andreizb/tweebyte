@@ -6,7 +6,7 @@
 package ro.tweebyte.tweetservice.config;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -47,30 +47,39 @@ public class ActuatorSecurityConfig {
 	@Order(1)
 	public SecurityFilterChain actuatorSecurityFilterChain(HttpSecurity http,
 			@Value("${app.actuator.username}") String username,
-			@Value("${app.actuator.password}") String password) throws Exception {
+			@Value("${app.actuator.password}") String password) {
 		BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 		UserDetails actuator = User.withUsername(username)
 			.password(encoder.encode(password))
 			.roles("ACTUATOR")
 			.build();
-		DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-		provider.setUserDetailsService(new InMemoryUserDetailsManager(actuator));
+		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(new InMemoryUserDetailsManager(actuator));
 		provider.setPasswordEncoder(encoder);
-		return http.securityMatcher(EndpointRequest.toAnyEndpoint().excluding("health", "info"))
-			.authorizeHttpRequests(requests -> requests.anyRequest().hasRole("ACTUATOR"))
-			.httpBasic(Customizer.withDefaults())
-			.authenticationManager(new ProviderManager(provider))
-			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-			.csrf(AbstractHttpConfigurer::disable)
-			.build();
+		try {
+			return http.securityMatcher(EndpointRequest.toAnyEndpoint().excluding("health", "info"))
+				.authorizeHttpRequests(requests -> requests.anyRequest().hasRole("ACTUATOR"))
+				.httpBasic(Customizer.withDefaults())
+				.authenticationManager(new ProviderManager(provider))
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.csrf(AbstractHttpConfigurer::disable)
+				.build();
+		}
+		catch (Exception ex) {
+			throw new IllegalStateException("Failed to configure security filter chain", ex);
+		}
 	}
 
 	@Bean
 	@Order(2)
-	public SecurityFilterChain appSecurityFilterChain(HttpSecurity http) throws Exception {
-		return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-			.csrf(AbstractHttpConfigurer::disable)
-			.build();
+	public SecurityFilterChain appSecurityFilterChain(HttpSecurity http) {
+		try {
+			return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+				.csrf(AbstractHttpConfigurer::disable)
+				.build();
+		}
+		catch (Exception ex) {
+			throw new IllegalStateException("Failed to configure security filter chain", ex);
+		}
 	}
 
 }

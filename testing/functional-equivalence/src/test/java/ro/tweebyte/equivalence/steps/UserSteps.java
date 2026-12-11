@@ -10,6 +10,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -314,7 +315,7 @@ public class UserSteps {
 			return baos.toByteArray();
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(ex);
+			throw new UncheckedIOException(ex);
 		}
 	}
 
@@ -708,7 +709,7 @@ public class UserSteps {
 			return baos.toByteArray();
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(ex);
+			throw new UncheckedIOException(ex);
 		}
 	}
 

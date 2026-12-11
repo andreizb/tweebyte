@@ -57,19 +57,23 @@ class HandoffSseStreamerRaceTests {
 			// 1) Force onNext("t1-final") + onComplete() right after poll() returns null.
 			SimpleMeterRegistry completeReg = new SimpleMeterRegistry();
 			Sinks.Many<String> completeSink = Sinks.many().unicast().onBackpressureBuffer();
+			// Let the first producer release the sink before the mailbox hook emits the terminal signal.
+			CompletableFuture<Void> completeSeedEmitted = new CompletableFuture<>();
 			AtomicBoolean completeHookFired = new AtomicBoolean(false);
 			InterceptingMailbox completeQueue = InterceptingMailbox.onFirstEmptyPoll(4, () -> {
 				completeHookFired.set(true);
 				runOnSeparateThread(() -> {
-					completeSink.tryEmitNext("t1-final");
-					completeSink.tryEmitComplete();
+					completeSeedEmitted.join();
+					completeSink.tryEmitNext("t1-final").orThrow();
+					completeSink.tryEmitComplete().orThrow();
 				});
 			});
 			CapturingSseEmitter completeEmitter = new CapturingSseEmitter();
 
 			HandoffSseStreamer.streamChat(completeSink::asFlux, completeEmitter, System.nanoTime(),
 					new AiLatencyMetrics(completeReg), singleWorker, 4, completeQueue);
-			completeSink.tryEmitNext("t0");
+			completeSink.tryEmitNext("t0").orThrow();
+			completeSeedEmitted.complete(null);
 
 			assertThat(completeEmitter.awaitDone(5)).isTrue();
 			singleWorker.submit(() -> null).get(5, TimeUnit.SECONDS);
@@ -87,19 +91,22 @@ class HandoffSseStreamerRaceTests {
 			// the pre-error token must still be emitted before recording exactly one failure.
 			SimpleMeterRegistry errReg = new SimpleMeterRegistry();
 			Sinks.Many<String> errSink = Sinks.many().unicast().onBackpressureBuffer();
+			CompletableFuture<Void> errSeedEmitted = new CompletableFuture<>();
 			AtomicBoolean errHookFired = new AtomicBoolean(false);
 			InterceptingMailbox errQueue = InterceptingMailbox.onFirstEmptyPoll(4, () -> {
 				errHookFired.set(true);
 				runOnSeparateThread(() -> {
-					errSink.tryEmitNext("t1-before-err");
-					errSink.tryEmitError(new IllegalStateException("late-upstream-boom"));
+					errSeedEmitted.join();
+					errSink.tryEmitNext("t1-before-err").orThrow();
+					errSink.tryEmitError(new IllegalStateException("late-upstream-boom")).orThrow();
 				});
 			});
 			CapturingSseEmitter errEmitter = new CapturingSseEmitter();
 
 			HandoffSseStreamer.streamChat(errSink::asFlux, errEmitter, System.nanoTime(), new AiLatencyMetrics(errReg),
 					singleWorker, 4, errQueue);
-			errSink.tryEmitNext("t0");
+			errSink.tryEmitNext("t0").orThrow();
+			errSeedEmitted.complete(null);
 
 			assertThat(errEmitter.awaitDone(5)).isTrue();
 			singleWorker.submit(() -> null).get(5, TimeUnit.SECONDS);
@@ -130,20 +137,23 @@ class HandoffSseStreamerRaceTests {
 			Sinks.Many<String> completeSink = Sinks.many().unicast().onBackpressureBuffer();
 			UserClient completeClient = mock(UserClient.class);
 			given(completeClient.getUserSummary(userId)).willReturn(CompletableFuture.completedFuture(alice));
+			CompletableFuture<Void> completeSeedEmitted = new CompletableFuture<>();
 			AtomicBoolean completeHookFired = new AtomicBoolean(false);
 			InterceptingMailbox completeQueue = InterceptingMailbox.onFirstEmptyPeek(4, () -> {
 				completeHookFired.set(true);
 				runOnSeparateThread(() -> {
-					completeSink.tryEmitNext("t2-final");
-					completeSink.tryEmitComplete();
+					completeSeedEmitted.join();
+					completeSink.tryEmitNext("t2-final").orThrow();
+					completeSink.tryEmitComplete().orThrow();
 				});
 			});
 			CapturingSseEmitter completeEmitter = new CapturingSseEmitter();
 
 			HandoffSseStreamer.streamChatWithTool(completeSink::asFlux, userId, 2, completeEmitter, System.nanoTime(),
 					new AiLatencyMetrics(completeReg), completeClient, singleWorker, 4, completeQueue);
-			completeSink.tryEmitNext("t0");
-			completeSink.tryEmitNext("t1");
+			completeSink.tryEmitNext("t0").orThrow();
+			completeSink.tryEmitNext("t1").orThrow();
+			completeSeedEmitted.complete(null);
 
 			assertThat(completeEmitter.awaitDone(5)).isTrue();
 			singleWorker.submit(() -> null).get(5, TimeUnit.SECONDS);
@@ -164,20 +174,23 @@ class HandoffSseStreamerRaceTests {
 			Sinks.Many<String> errSink = Sinks.many().unicast().onBackpressureBuffer();
 			UserClient errClient = mock(UserClient.class);
 			given(errClient.getUserSummary(userId)).willReturn(CompletableFuture.completedFuture(alice));
+			CompletableFuture<Void> errSeedEmitted = new CompletableFuture<>();
 			AtomicBoolean errHookFired = new AtomicBoolean(false);
 			InterceptingMailbox errQueue = InterceptingMailbox.onFirstEmptyPeek(4, () -> {
 				errHookFired.set(true);
 				runOnSeparateThread(() -> {
-					errSink.tryEmitNext("t2-before-err");
-					errSink.tryEmitError(new IllegalStateException("tool-boundary-boom"));
+					errSeedEmitted.join();
+					errSink.tryEmitNext("t2-before-err").orThrow();
+					errSink.tryEmitError(new IllegalStateException("tool-boundary-boom")).orThrow();
 				});
 			});
 			CapturingSseEmitter errEmitter = new CapturingSseEmitter();
 
 			HandoffSseStreamer.streamChatWithTool(errSink::asFlux, userId, 2, errEmitter, System.nanoTime(),
 					new AiLatencyMetrics(errReg), errClient, singleWorker, 4, errQueue);
-			errSink.tryEmitNext("t0");
-			errSink.tryEmitNext("t1");
+			errSink.tryEmitNext("t0").orThrow();
+			errSink.tryEmitNext("t1").orThrow();
+			errSeedEmitted.complete(null);
 
 			assertThat(errEmitter.awaitDone(5)).isTrue();
 			singleWorker.submit(() -> null).get(5, TimeUnit.SECONDS);
@@ -370,7 +383,7 @@ class HandoffSseStreamerRaceTests {
 			}
 			String raw = sb.toString();
 			if (raw.startsWith("data:")) {
-				raw = raw.substring("data:".length());
+				raw = raw.substring(raw.startsWith("data: ") ? "data: ".length() : "data:".length());
 			}
 			if (raw.endsWith("\n\n")) {
 				raw = raw.substring(0, raw.length() - 2);
