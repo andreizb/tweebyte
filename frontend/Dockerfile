@@ -6,7 +6,7 @@
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY . .
 # Mandatory quality gates — the image FAILS to build if ESLint, the unit tests, or the 90%
 # coverage threshold (vitest.config.mts) fail. Mirrors the backend's bound Maven verify gates,
