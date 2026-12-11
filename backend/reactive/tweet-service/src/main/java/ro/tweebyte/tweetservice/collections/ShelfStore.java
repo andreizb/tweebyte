@@ -25,7 +25,7 @@ public class ShelfStore {
 
 	private static final String WITH_CARDS = """
 			SELECT s.id, s.owner_id, s.parent_id, s.title, s.revision, t.id, t.content
-			FROM (%s) s LEFT JOIN shelf_entry e ON e.shelf_id=s.id
+			FROM ({roots}) s LEFT JOIN shelf_entry e ON e.shelf_id=s.id
 			LEFT JOIN tweets t ON t.id=e.tweet_id ORDER BY s.id, e.slot
 			""";
 
@@ -50,13 +50,10 @@ public class ShelfStore {
 			.collectList();
 	}
 
-	private record Joined(ReadingShelf.Shelf shelf, ReadingShelf.Card card) {
-	}
-
 	private static Flux<ReadingShelf.Detail> details(ShelfDatabase db, String roots, Object... args) {
-		return db.rows(WITH_CARDS.formatted(roots), row -> {
+		return db.rows(WITH_CARDS.replace("{roots}", roots), row -> {
 			UUID tweet = row.get(5, UUID.class);
-			return new Joined(shelf(row), tweet == null ? null : new ReadingShelf.Card(tweet, row.get(6, String.class)));
+			return new Joined(shelf(row), (tweet != null) ? new ReadingShelf.Card(tweet, row.get(6, String.class)) : null);
 		}, args).bufferUntilChanged(joined -> joined.shelf().id()).map(group -> {
 			List<ReadingShelf.Card> cards = new ArrayList<>();
 			for (Joined row : group) {
@@ -99,9 +96,9 @@ public class ShelfStore {
 			String title = body.title().strip();
 			String insert = "INSERT INTO reading_shelf(id,owner_id,title,parent_id) VALUES(?,?,?,";
 			return this.db.transaction(tx -> {
-				Mono<Long> work = body.parentId() == null
-						? tx.update(insert + "NULL)", id, owner, title)
-						: owned(tx, body.parentId(), owner).then(tx.update(insert + "?)", id, owner, title, body.parentId()));
+				Mono<Long> work = (body.parentId() != null)
+						? owned(tx, body.parentId(), owner).then(tx.update(insert + "?)", id, owner, title, body.parentId()))
+						: tx.update(insert + "NULL)", id, owner, title);
 				return work.thenReturn(new ReadingShelf.Shelf(id, owner, body.parentId(), title, 0));
 			});
 		});
@@ -110,7 +107,7 @@ public class ShelfStore {
 	public Mono<ReadingShelf.Shelf> rename(UUID owner, UUID id, ReadingShelf.Rename body) {
 		return this.db.transaction(tx -> tx.update("""
 				UPDATE reading_shelf SET title=?, revision=revision+1 WHERE id=? AND owner_id=? AND revision=?
-				""", body.title().strip(), id, owner, body.revision()).flatMap(count -> count == 1 ? one(tx, id)
+				""", body.title().strip(), id, owner, body.revision()).flatMap(count -> (count == 1) ? one(tx, id)
 					: owned(tx, id, owner).then(Mono.error(ReadingShelf::conflict))));
 	}
 
@@ -122,12 +119,15 @@ public class ShelfStore {
 								return Mono.error(ReadingShelf::conflict);
 							}
 							return tx.insertCards(id, next, body.tweetIds())
-								.flatMap(count -> count == body.tweetIds().size()
+								.flatMap(count -> (count == body.tweetIds().size())
 										? tx.update("UPDATE reading_shelf SET revision=revision+1 WHERE id=?", id)
 										: Mono.error(ReadingShelf::conflict))
 								.thenReturn(new ReadingShelf.Shelf(id, owner, shelf.parentId(), shelf.title(),
 										shelf.revision() + 1));
 						})));
+	}
+
+	private record Joined(ReadingShelf.Shelf shelf, ReadingShelf.Card card) {
 	}
 
 }

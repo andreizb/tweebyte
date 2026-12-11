@@ -7,8 +7,8 @@ package ro.tweebyte.equivalence.support;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
@@ -304,7 +304,7 @@ public final class DbReset {
 		if (FixtureReset.enabled()) {
 			throw new IllegalStateException(message, cause);
 		}
-		System.err.println("[DbReset] WARN: " + message + (cause == null ? "" : ": " + cause.getMessage()));
+		System.err.println("[DbReset] WARN: " + message + ((cause != null) ? ": " + cause.getMessage() : ""));
 	}
 
 	private static void clear(Db db) {

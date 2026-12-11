@@ -13,12 +13,12 @@ import java.util.function.Function;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Each callback owns its row only while mapping. SQL and its bind order are service constants. */
+/**
+ * Each callback owns its row only while mapping. SQL and its bind order are service constants.
+ *
+ * @author Tweebyte contributors
+ */
 interface ShelfDatabase {
-
-	interface Row {
-		<T> T get(int index, Class<T> type);
-	}
 
 	<T> Flux<T> rows(String sql, Function<Row, T> mapper, Object... values);
 
@@ -51,7 +51,14 @@ interface ShelfDatabase {
 				""", shelf, firstSlot, tweets.toArray(UUID[]::new));
 	}
 
-	/** The caller holds the shelf lock and rolls back a short insert count. */
+	/**
+	 * Insert matching tweets while the caller holds the shelf lock.
+	 * @param shelf shelf that owns the bookmarks
+	 * @param firstSlot first position in the ordered shelf
+	 * @param tweets tweet identifiers in request order
+	 * @param oracle whether the engine requires FROM dual
+	 * @return the inserted row count used by the caller to roll back short inserts
+	 */
 	default Mono<Long> insertJoinedCards(UUID shelf, int firstSlot, List<UUID> tweets, boolean oracle) {
 		List<String> rows = new ArrayList<>();
 		List<Object> bindings = new ArrayList<>();
@@ -65,6 +72,10 @@ interface ShelfDatabase {
 				+ String.join(" UNION ALL ", rows) + ") incoming JOIN tweets t ON t.id=incoming.tweet_id "
 				+ "WHERE NOT EXISTS (SELECT 1 FROM shelf_entry e WHERE e.shelf_id=? AND e.tweet_id=t.id)";
 		return update(sql, bindings.toArray());
+	}
+
+	interface Row {
+		<T> T get(int index, Class<T> type);
 	}
 
 }

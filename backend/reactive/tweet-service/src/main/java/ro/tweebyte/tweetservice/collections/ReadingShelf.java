@@ -16,10 +16,28 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Wire representation shared by the reading-shelves UI and the tweet API. */
+/**
+ * Wire representation shared by the reading-shelves UI and the tweet API.
+ *
+ * @author Tweebyte contributors
+ */
 public final class ReadingShelf {
 
 	private ReadingShelf() {
+	}
+
+	static ResponseStatusException missing() {
+		return new ResponseStatusException(HttpStatus.NOT_FOUND, "Shelf unavailable");
+	}
+
+	static ResponseStatusException conflict() {
+		return new ResponseStatusException(HttpStatus.CONFLICT, "Shelf changed or bookmark conflicts");
+	}
+
+	static void bounds(int value, int min, int max) {
+		if (value < min || value > max) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Outside the supported range");
+		}
 	}
 
 	public record Shelf(UUID id, UUID ownerId, UUID parentId, String title, long revision) {
@@ -40,17 +58,4 @@ public final class ReadingShelf {
 	public record Bookmarks(@NotEmpty @Size(max = 64) List<@NotNull UUID> tweetIds) {
 	}
 
-	static ResponseStatusException missing() {
-		return new ResponseStatusException(HttpStatus.NOT_FOUND, "Shelf unavailable");
-	}
-
-	static ResponseStatusException conflict() {
-		return new ResponseStatusException(HttpStatus.CONFLICT, "Shelf changed or bookmark conflicts");
-	}
-
-	static void bounds(int value, int min, int max) {
-		if (value < min || value > max) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Outside the supported range");
-		}
-	}
 }

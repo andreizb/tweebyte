@@ -88,15 +88,18 @@ public class CleanupService {
 	public void startCleanupTasks() {
 		this.scheduler = Schedulers.newBoundedElastic(this.schedulerPoolSize, this.schedulerQueueCapacity,
 				"CleanupService");
+		boolean scheduled = false;
 		try {
 			schedule("rejected follows", this.rejectedFollowRequestsPeriodHours, this.self::cleanupRejectedFollowRequests);
 			schedule("orphan likes", this.orphanLikesPeriodHours, this.self::cleanupOrphanLikes);
 			schedule("orphan replies", this.orphanRepliesPeriodHours, this.self::cleanupOrphanReplies);
 			schedule("orphan retweets", this.orphanRetweetsPeriodHours, this.self::cleanupOrphanRetweets);
+			scheduled = true;
 		}
-		catch (RuntimeException failure) {
-			this.scheduler.dispose();
-			throw failure;
+		finally {
+			if (!scheduled) {
+				this.scheduler.dispose();
+			}
 		}
 	}
 

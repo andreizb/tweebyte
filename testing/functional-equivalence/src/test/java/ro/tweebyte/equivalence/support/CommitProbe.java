@@ -34,7 +34,7 @@ public final class CommitProbe {
 
 	public static void assertBiography(String username, String expected) throws SQLException {
 		String engine = engine();
-		String stored = engine.equals("oracle") && expected.isEmpty() ? null : expected;
+		String stored = (engine.equals("oracle") && expected.isEmpty()) ? null : expected;
 		try (var db = connection(engine, "user", 54321);
 				var statement = db.prepareStatement("SELECT biography FROM users WHERE user_name=?")) {
 			statement.setString(1, username);

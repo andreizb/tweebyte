@@ -32,7 +32,7 @@ class RepositoryShelfStore extends ShelfStore {
 
 	@Override
 	public Mono<List<ReadingShelf.Shelf>> page(UUID owner, int offset, int limit) {
-		return this.shelves.roots(owner,limit,offset).map(ShelfRow::view).collectList();
+		return this.shelves.roots(owner, limit, offset).map(ShelfRow::view).collectList();
 	}
 
 }

@@ -27,9 +27,9 @@ import ro.tweebyte.interactionservice.repository.RetweetRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /**
  * Tests that CleanupService.startCleanupTasks() and shutdownScheduler() correctly wire
@@ -82,16 +82,16 @@ class CleanupServiceSetupTests {
 	@Test
 	void shippedSchedulerStartsAllFourJobs() {
 		ReflectionTestUtils.setField(this.cleanupService, "schedulerInitialDelayHours", 0L);
-		when(this.followRepository.findByStatus("REJECTED")).thenReturn(Flux.empty());
-		when(this.likeRepository.findAll()).thenReturn(Flux.empty());
-		when(this.replyRepository.findAll()).thenReturn(Flux.empty());
-		when(this.retweetRepository.findAll()).thenReturn(Flux.empty());
+		given(this.followRepository.findByStatus("REJECTED")).willReturn(Flux.empty());
+		given(this.likeRepository.findAll()).willReturn(Flux.empty());
+		given(this.replyRepository.findAll()).willReturn(Flux.empty());
+		given(this.retweetRepository.findAll()).willReturn(Flux.empty());
 		this.cleanupService.startCleanupTasks();
 		try {
-			verify(this.followRepository, timeout(5000)).findByStatus("REJECTED");
-			verify(this.likeRepository, timeout(5000)).findAll();
-			verify(this.replyRepository, timeout(5000)).findAll();
-			verify(this.retweetRepository, timeout(5000)).findAll();
+			then(this.followRepository).should(timeout(5000)).findByStatus("REJECTED");
+			then(this.likeRepository).should(timeout(5000)).findAll();
+			then(this.replyRepository).should(timeout(5000)).findAll();
+			then(this.retweetRepository).should(timeout(5000)).findAll();
 		}
 		finally {
 			this.cleanupService.shutdownScheduler();

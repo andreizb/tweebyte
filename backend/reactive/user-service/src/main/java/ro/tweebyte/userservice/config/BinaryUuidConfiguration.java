@@ -11,7 +11,11 @@ import org.springframework.context.annotation.Import;
 
 import ro.tweebyte.storage.RelationalConfiguration;
 
-/** Enables RAW(16) and BINARY(16) UUIDs for the user store. */
+/**
+ * Enables RAW(16) and BINARY(16) UUIDs for the user store.
+ *
+ * @author Tweebyte contributors
+ */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "tweebyte.database.binary-uuid", havingValue = "true")
 @Import(RelationalConfiguration.class)

@@ -10,6 +10,29 @@ Independent primary SQL checks passed on PostgreSQL 16.15, Oracle AI Database 26
 
 Run the fixture check with `python3 testing/phase_b/check_fixture.py --engine postgresql --out testing-results/native-postgresql` from the repository root. Supply another engine and a fresh output directory for each repeat. The receipt contains the database image and server version, schema probes, ordered IDs, interaction counts, conflict result and reset outcome. The workload runbook gives the package, gateway, driver and per-execution verification commands. [Native target runbook](../deployment/phase-b/README.md)
 
+### Published Spring JPA website qualification, 11 December 2026
+
+Four service JARs from public commit `563cf4fe49d0c29ed8f53b74b4db3f42e610916b` were packaged once for Linux ARM64 and AMD64. The same service and frontend images ran on all five engines with one application instance per role, one primary and READ COMMITTED. The observed repository callers used platform threads. Each data service loaded Hibernate ORM 7.4.15.Final on Eclipse Temurin 25.0.5.1+2-LTS.
+
+| Server | Loaded JDBC driver | 16 gateway journeys | Browser registration, post and reload |
+|---|---|---|---|
+| PostgreSQL 16.15 | `org.postgresql.jdbc.PgConnection` 42.7.14 | 16/16 | Passed, committed user and tweet verified |
+| Oracle AI Database 26ai Free 23.26.3.0.0 | `oracle.jdbc.driver.T4CConnection` 23.26.4.0.0 | 16/16 | Passed, committed user and tweet verified |
+| SQL Server 2022 Developer CU27 (16.0.4295.3, x86-64 emulation) | `com.microsoft.sqlserver.jdbc.SQLServerConnection` 13.6.2.jre11 | 16/16 | Passed, committed user and tweet verified |
+| MySQL Community 8.4.11 | `com.mysql.cj.jdbc.ConnectionImpl` 26.10.0 | 16/16 | Passed, committed user and tweet verified |
+| MariaDB 11.4.13 | `org.mariadb.jdbc.Connection` 3.5.11 | 16/16 | Passed, committed user and tweet verified |
+
+The gateway checks included authenticated profile reads, ordered feed pagination, follow relationships, search, hashtags, counts, media and racing edits. The Collections checks exercised owner rejection, a conflicting write, forced rollback, post-commit reads and the bookmark graph. Each engine also served four synthetic AI requests covering streaming and buffering. These functional checks produced no timing measurements. The complete website scenario suite and deployments with additional instances have separate receipts.
+
+| Service | Packaged JAR SHA-256 | Multi-platform OCI index digest |
+|---|---|---|
+| gateway | `b8d94df51faa6559600c42ae36e76172130641ff244557767104cb123864f2cd` | `sha256:64dc6c0691e00e4af48f9495c8dc4777c84d4519fff382ae153fcdda42ace638` |
+| user | `15f13cfb33985306f005daeaf153b84b71987fa6374f115e72c4ca7d724c89d2` | `sha256:76039864ca42a5000b631098ea3b046647cf0630f3d4b99c5e207870f43d756c` |
+| tweet | `786c7b4ad3bd55061c43b9cb70b7bfe199772970176154ad5b46d21a9b641cda` | `sha256:30ae73efa768df9a6df25e53650ad13445a5bde584e4686ff9dcae3b04a81f75` |
+| interaction | `942522c874b77e5a6251d72acfa7ac614feec70287526e4aa40117d3d1b9b54b` | `sha256:9d94cce9f033d1c238baa9a57a2aec9c7b444dcffb1c4950d8ce9a7b1e063f3d` |
+
+The OCI register SHA-256 is `8425427e3f735957800b4554e284a7177a98ddcfab51facb0cd26e1aa1820e22`. The loader checks both platforms’ manifests and the archive digest before use. The per-engine receipt records loaded JDBC and provider JAR digests, the database image, server edition, process identity, browser result and independent database assertions. [Reproduction commands](../deployment/phase-b/README.md)
+
 ## 1. Functional Equivalence
 
 The current FE sign-off rests on three repo-local checks:
