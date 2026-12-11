@@ -43,6 +43,7 @@ import {
   classifyOutcome, completionPhase, buildRecord, OUTCOMES, FAILURE_OUTCOMES,
 } from './lib/outcome.js';
 
+const gatewayHeaders = __ENV.TWEEBYTE_GATEWAY_TOKEN ? { Authorization: 'Bearer ' + __ENV.TWEEBYTE_GATEWAY_TOKEN } : {};
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:9092';
 const WORKLOAD = (__ENV.WORKLOAD || 'W1').toUpperCase();
 const TRANSPORT = (__ENV.TRANSPORT || 'sse').toLowerCase();
@@ -291,7 +292,7 @@ function doRequest(scenario) {
   // on a configurable fraction of requests to force client-side abort.
   const shouldCancel = CANCEL_RATE > 0 && Math.random() < CANCEL_RATE;
   const params = {
-    headers: call.headers,
+    headers: { ...gatewayHeaders, ...call.headers },
     timeout: shouldCancel ? '100ms' : REQ_TIMEOUT,
     tags: { cancelled: shouldCancel ? 'true' : 'false' },
   };

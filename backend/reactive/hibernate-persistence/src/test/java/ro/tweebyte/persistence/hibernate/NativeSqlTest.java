@@ -16,11 +16,25 @@ import org.junit.jupiter.api.Test;
 import ro.tweebyte.persistence.spi.AsyncSqlProvider.Parameter;
 
 class NativeSqlTest {
+	private static NativeSql.BoundSql bindPostgres(String sql, List<Parameter> parameters) {
+		return NativeSql.bind(sql, parameters, true);
+	}
+
+	@Test
+	void forwardsATypedNullWithoutPostgresTypeSyntaxToOtherEngines() {
+		var parameter = new Parameter(null, UUID.class);
+		var bound = NativeSql.bind("insert into t (id) values ($1)", List.of(parameter), false);
+		assertEquals("insert into t (id) values (?1)", bound.sql());
+		assertEquals(List.of(parameter), bound.parameters());
+		assertTrue(NativeSql.returnsRows("insert into t (id) OUTPUT INSERTED.[id] values ($1)"));
+		org.junit.jupiter.api.Assertions.assertFalse(NativeSql.returnsRows("update t set output=$1"));
+	}
+
 	@Test
 	void rewritesPostgresNumberedMarkersAndRetainsOriginalBindingOrder() {
 		var first = new Parameter("one", String.class);
 		var second = new Parameter(7, Integer.class);
-		NativeSql.BoundSql bound = NativeSql.bind("select $2, $1, $2", List.of(first, second));
+		NativeSql.BoundSql bound = bindPostgres("select $2, $1, $2", List.of(first, second));
 
 		assertEquals("select ?2, ?1, ?2", bound.sql());
 		assertEquals(List.of(first, second), bound.parameters());
@@ -29,12 +43,12 @@ class NativeSqlTest {
 	@Test
 	void rejectsAnUnboundMarker() {
 		assertThrows(IllegalArgumentException.class,
-			() -> NativeSql.bind("select $2", List.of(new Parameter("one", String.class))));
+			() -> bindPostgres("select $2", List.of(new Parameter("one", String.class))));
 	}
 
 	@Test
 	void givesTypedNullsAnExplicitPostgresCast() {
-		NativeSql.BoundSql bound = NativeSql.bind("UPDATE users SET biography=$1 WHERE id=$2",
+		NativeSql.BoundSql bound = bindPostgres("UPDATE users SET biography=$1 WHERE id=$2",
 			List.of(new Parameter(null, String.class), new Parameter(java.util.UUID.randomUUID(), java.util.UUID.class)));
 		assertEquals("UPDATE users SET biography=cast(?1 as varchar) WHERE id=?2", bound.sql());
 	}
@@ -75,7 +89,7 @@ class NativeSqlTest {
 			Class<?> type = (Class<?>) testCase[0];
 			String postgresType = (String) testCase[1];
 			assertEquals("SELECT cast(?1 as " + postgresType + ")",
-				NativeSql.bind("SELECT $1", List.of(new Parameter(null, type))).sql(), type.getTypeName());
+				bindPostgres("SELECT $1", List.of(new Parameter(null, type))).sql(), type.getTypeName());
 		}
 	}
 
@@ -86,7 +100,7 @@ class NativeSqlTest {
 
 	@Test
 	void bindsUuidCollectionsForUnnest() {
-		NativeSql.BoundSql bound = NativeSql.bind(
+		NativeSql.BoundSql bound = bindPostgres(
 			"SELECT t.id AS tweet_id FROM unnest($1) AS t(id)",
 			List.of(new Parameter(List.of(UUID.randomUUID(), UUID.randomUUID()), List.class)));
 		assertEquals("SELECT t.id AS tweet_id FROM unnest(cast(?1 as uuid[])) AS t(id)", bound.sql());
@@ -97,7 +111,7 @@ class NativeSqlTest {
 	@Test
 	void preservesExplicitUnnestCastAndConvertsTypedCollection() {
 		UUID id = UUID.randomUUID();
-		NativeSql.BoundSql bound = NativeSql.bind(
+		NativeSql.BoundSql bound = bindPostgres(
 			"SELECT t.id FROM unnest(CAST($1 AS uuid[])) AS t(id)",
 			List.of(new Parameter(List.of(id), List.class)));
 		assertEquals("SELECT t.id FROM unnest(CAST(?1 AS uuid[])) AS t(id)", bound.sql());
@@ -108,12 +122,12 @@ class NativeSqlTest {
 	@Test
 	void rejectsUnsupportedNullTypesAndNonArrayUnnestValues() {
 		assertThrows(IllegalArgumentException.class,
-			() -> NativeSql.bind("SELECT $1", List.of(new Parameter(null, Object.class))));
+			() -> bindPostgres("SELECT $1", List.of(new Parameter(null, Object.class))));
 		assertThrows(IllegalArgumentException.class,
-			() -> NativeSql.bind("SELECT * FROM unnest($1) AS item(id)",
+			() -> bindPostgres("SELECT * FROM unnest($1) AS item(id)",
 				List.of(new Parameter("not-an-array", String.class))));
 		assertThrows(IllegalArgumentException.class,
-			() -> NativeSql.bind("SELECT * FROM unnest($1) AS item(value)",
+			() -> bindPostgres("SELECT * FROM unnest($1) AS item(value)",
 				List.of(new Parameter(List.of(new Object()), List.class))));
 	}
 

@@ -5,6 +5,7 @@
 
 package ro.tweebyte.tweetservice.collections;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
@@ -48,6 +49,22 @@ interface ShelfDatabase {
 				FROM unnest(CAST(? AS uuid[])) WITH ORDINALITY x(id,pos)
 				JOIN tweets t ON t.id=x.id ON CONFLICT (shelf_id,tweet_id) DO NOTHING
 				""", shelf, firstSlot, tweets.toArray(UUID[]::new));
+	}
+
+	/** The caller holds the shelf lock and rolls back a short insert count. */
+	default Mono<Long> insertJoinedCards(UUID shelf, int firstSlot, List<UUID> tweets, boolean oracle) {
+		List<String> rows = new ArrayList<>();
+		List<Object> bindings = new ArrayList<>();
+		bindings.add(shelf);
+		for (UUID tweet : tweets) {
+			rows.add("SELECT ? tweet_id, " + (firstSlot + rows.size()) + " slot" + (oracle ? " FROM dual" : ""));
+			bindings.add(tweet);
+		}
+		bindings.add(shelf);
+		String sql = "INSERT INTO shelf_entry(shelf_id,tweet_id,slot) SELECT ?,t.id,incoming.slot FROM ("
+				+ String.join(" UNION ALL ", rows) + ") incoming JOIN tweets t ON t.id=incoming.tweet_id "
+				+ "WHERE NOT EXISTS (SELECT 1 FROM shelf_entry e WHERE e.shelf_id=? AND e.tweet_id=t.id)";
+		return update(sql, bindings.toArray());
 	}
 
 }

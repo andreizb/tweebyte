@@ -16,8 +16,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "replies", indexes = { @Index(name = "replies_tweet_idx", columnList = "tweet_id, created_at") })
@@ -37,7 +35,6 @@ public class ReplyEntity extends InteractionEntity {
 	@Column(name = "content")
 	private String content;
 
-	@JdbcTypeCode(SqlTypes.ARRAY)
 	@Column(name = "media_ids")
 	private UUID[] mediaIds;
 

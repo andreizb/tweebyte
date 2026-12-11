@@ -17,7 +17,22 @@ import org.springframework.stereotype.Repository;
 import ro.tweebyte.userservice.entity.UserEntity;
 
 @Repository
-public interface UserRepository extends JpaRepository<UserEntity, UUID> {
+public interface UserRepository extends JpaRepository<UserEntity, UUID>, UserStore {
+
+	@Override
+	<S extends UserEntity> S save(S user);
+
+	@Override
+	void delete(UserEntity user);
+
+	@Override
+	void deleteById(UUID id);
+
+	@Override
+	Optional<UserEntity> findById(UUID id);
+
+	@Override
+	List<UserEntity> findAllById(Iterable<UUID> ids);
 
 	boolean existsByEmail(String email);
 
@@ -31,15 +46,13 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
 	Optional<UserEntity> findByUserName(String userName);
 
-	@Query(value = "SELECT * FROM users WHERE user_name ILIKE :query ORDER BY id LIMIT :limit OFFSET :offset",
-			nativeQuery = true)
+	@Query("select u from UserEntity u where lower(u.userName) like lower(:query) order by u.id limit :limit offset :offset")
 	List<UserEntity> searchUsers(@Param("query") String query, @Param("limit") int limit, @Param("offset") int offset);
 
 	// Local media references: the avatars users currently point at. The
 	// stale-media GC keeps these regardless of age (a referenced row is never
 	// orphaned). profile_picture_id → media_assets(id) is an in-DB FK.
-	@Query(value = "SELECT DISTINCT profile_picture_id FROM users WHERE profile_picture_id IS NOT NULL",
-			nativeQuery = true)
+	@Query("select distinct u.profilePictureId from UserEntity u where u.profilePictureId is not null")
 	List<UUID> findReferencedProfilePictureIds();
 
 }

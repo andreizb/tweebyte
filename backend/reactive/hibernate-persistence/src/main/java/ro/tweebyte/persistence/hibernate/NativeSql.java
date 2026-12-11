@@ -21,7 +21,7 @@ final class NativeSql {
 
 	private NativeSql() {}
 
-	static BoundSql bind(String sql, List<Parameter> parameters) {
+	static BoundSql bind(String sql, List<Parameter> parameters, boolean postgres) {
 		Matcher matcher = MARKER.matcher(sql);
 		StringBuffer rewritten = new StringBuffer(sql.length());
 		List<Parameter> boundParameters = new ArrayList<>(parameters);
@@ -32,13 +32,13 @@ final class NativeSql {
 			}
 			Parameter parameter = boundParameters.get(index - 1);
 			String placeholder;
-			if (isUnnestArgument(sql, index)) {
+			if (postgres && isUnnestArgument(sql, index)) {
 				parameter = arrayParameter(parameter);
 				boundParameters.set(index - 1, parameter);
 				placeholder = hasExplicitUnnestCast(sql, index) ? "?" + index
 					: "cast(?" + index + " as " + postgresArrayType(parameter.type().getComponentType()) + ")";
 			}
-			else placeholder = parameter.value() == null
+			else placeholder = postgres && parameter.value() == null
 				? "cast(?" + index + " as " + postgresType(parameter.type()) + ")" : "?" + index;
 			matcher.appendReplacement(rewritten, Matcher.quoteReplacement(placeholder));
 		}
@@ -108,7 +108,11 @@ final class NativeSql {
 		if (first.equals("SELECT")) return true;
 		if (!(first.equals("INSERT") || first.equals("UPDATE") || first.equals("DELETE"))) return false;
 		int commandAt = topLevelWordIndex(statement, first);
-		return containsTopLevelWord(statement.substring(commandAt + first.length()), "RETURNING");
+		String arguments = statement.substring(commandAt + first.length());
+		if (containsTopLevelWord(arguments, "RETURNING")) return true;
+		int output = topLevelWordIndex(arguments, "OUTPUT");
+		return output >= 0 && arguments.substring(output + "OUTPUT".length()).stripLeading()
+			.regionMatches(true, 0, "INSERTED.", 0, "INSERTED.".length());
 	}
 
 	private static String firstTopLevelCommand(String sql) {

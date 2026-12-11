@@ -14,6 +14,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Mono;
 
@@ -36,6 +38,12 @@ public class MentionRepositoryCustomImpl implements MentionRepositoryCustom {
 
 	private final DatabaseClient databaseClient;
 
+	@Autowired(required = false)
+	private TweetColumns columns = TweetColumns.POSTGRES;
+
+	@Value("${tweebyte.database.engine:postgresql}")
+	private String engine = "postgresql";
+
 	@Override
 	public Mono<Void> deleteByIdIn(Collection<UUID> mentionIds) {
 		if (mentionIds.isEmpty()) {
@@ -48,7 +56,7 @@ public class MentionRepositoryCustomImpl implements MentionRepositoryCustom {
 		DatabaseClient.GenericExecuteSpec spec = this.databaseClient
 			.sql("DELETE FROM mentions WHERE id IN (" + placeholders + ")");
 		for (int i = 0; i < ids.size(); i++) {
-			spec = spec.bind("id" + i, ids.get(i));
+			spec = spec.bind("id" + i, this.columns.bindId(ids.get(i)));
 		}
 		return spec.then();
 	}
@@ -73,6 +81,10 @@ public class MentionRepositoryCustomImpl implements MentionRepositoryCustom {
 		if (staleIds.isEmpty()) {
 			return insertAll(mentions);
 		}
+		if (!"postgresql".equals(this.engine)) {
+			// The enclosing tweet-update transaction owns both statements and their rollback.
+			return deleteByIdIn(staleIds).then(Mono.defer(() -> insertAll(mentions)));
+		}
 		// Both directions have work: fold the delete and the insert into one data-modifying
 		// CTE so the diff is a single round-trip. The deleted ids (existing rows) and the
 		// inserted ids (freshly generated UUIDs) are disjoint, so this writes exactly the
@@ -86,7 +98,7 @@ public class MentionRepositoryCustomImpl implements MentionRepositoryCustom {
 			.sql("WITH del AS (DELETE FROM mentions WHERE id IN (" + stalePlaceholders + ") RETURNING id) "
 					+ "INSERT INTO mentions (id, user_id, text, tweet_id) VALUES " + insertValuesClause(rows));
 		for (int i = 0; i < stale.size(); i++) {
-			spec = spec.bind("del" + i, stale.get(i));
+			spec = spec.bind("del" + i, this.columns.bindId(stale.get(i)));
 		}
 		spec = bindInsertRows(spec, rows);
 		return spec.then();
@@ -98,7 +110,7 @@ public class MentionRepositoryCustomImpl implements MentionRepositoryCustom {
 			.collect(Collectors.joining(", "));
 	}
 
-	private static DatabaseClient.GenericExecuteSpec bindInsertRows(DatabaseClient.GenericExecuteSpec spec,
+	private DatabaseClient.GenericExecuteSpec bindInsertRows(DatabaseClient.GenericExecuteSpec spec,
 			List<MentionEntity> rows) {
 		DatabaseClient.GenericExecuteSpec bound = spec;
 		for (int i = 0; i < rows.size(); i++) {
@@ -110,10 +122,10 @@ public class MentionRepositoryCustomImpl implements MentionRepositoryCustom {
 			UUID userId = Objects.requireNonNull(m.getUserId(), "mention user_id must be set before insert");
 			String text = Objects.requireNonNull(m.getText(), "mention text must be set before insert");
 			UUID tweetId = Objects.requireNonNull(m.getTweetId(), "mention tweet_id must be set before insert");
-			bound = bound.bind("id" + i, id)
-				.bind("userId" + i, userId)
+			bound = bound.bind("id" + i, this.columns.bindId(id))
+				.bind("userId" + i, this.columns.bindId(userId))
 				.bind("text" + i, text)
-				.bind("tweetId" + i, tweetId);
+				.bind("tweetId" + i, this.columns.bindId(tweetId));
 		}
 		return bound;
 	}

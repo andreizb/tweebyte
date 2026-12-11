@@ -12,18 +12,37 @@ import io.r2dbc.spi.ColumnMetadata;
 import io.r2dbc.spi.Row;
 import io.r2dbc.spi.RowMetadata;
 import org.jooq.Field;
+import org.jooq.JSON;
+import org.jooq.JSONB;
 import org.jooq.Record;
 
 record JooqRow(Record record) implements Row, RowMetadata {
 
 	@Override
 	public <T> T get(int index, Class<T> type) {
+		if (storesJson(this.record.field(index)) && (type == Object.class || type == String.class)) {
+			return type.cast(jsonText(this.record.get(index)));
+		}
 		return this.record.get(index, type);
 	}
 
 	@Override
 	public <T> T get(String name, Class<T> type) {
+		if (storesJson(this.record.field(name)) && (type == Object.class || type == String.class)) {
+			return type.cast(jsonText(this.record.get(name)));
+		}
 		return this.record.get(name, type);
+	}
+
+	private static boolean storesJson(Field<?> field) {
+		return field != null && (field.getType() == JSON.class || field.getType() == JSONB.class);
+	}
+
+	private static String jsonText(Object value) {
+		if (value instanceof JSON json) {
+			return json.data();
+		}
+		return value == null ? null : ((JSONB) value).data();
 	}
 
 	@Override
@@ -59,7 +78,7 @@ record JooqRow(Record record) implements Row, RowMetadata {
 
 		@Override
 		public Class<?> getJavaType() {
-			return this.field.getType();
+			return storesJson(this.field) ? String.class : this.field.getType();
 		}
 
 		@Override

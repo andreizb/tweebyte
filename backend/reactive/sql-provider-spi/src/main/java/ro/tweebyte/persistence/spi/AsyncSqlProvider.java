@@ -3,9 +3,14 @@ package ro.tweebyte.persistence.spi;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 
-/** Application SQL over an asynchronous PostgreSQL provider. */
+/** Application SQL over an asynchronous database provider. */
 public interface AsyncSqlProvider extends AutoCloseable {
     CompletionStage<Session> acquire();
+
+    /** Session isolation explicitly applied by the provider on physical connection acquisition. */
+    default String configuredIsolation() {
+        return null;
+    }
 
     @Override
     void close();

@@ -27,7 +27,7 @@ public class SqlProviderConfigurationTest {
         assertThat(provider.settings().sslMode()).isEqualTo("VERIFY_CA");
         assertThat(provider.settings().sslRootCertificate()).isEqualTo("/tmp/ca.pem");
         assertThat(provider.settings().maxPoolSize()).isEqualTo(7);
-        assertThat(configuration.connectionFactory(provider).getMetadata().getName()).isEqualTo("PostgreSQL");
+        assertThat(configuration.connectionFactory(provider, settings).getMetadata().getName()).isEqualTo("PostgreSQL");
     }
 
     @Test
@@ -54,13 +54,13 @@ public class SqlProviderConfigurationTest {
     void rejectsSecretsAndMalformedSettingsInThePostgresqlUri() {
         var environment = profiles("micronaut");
         assertThatThrownBy(() -> configuration.asyncSqlProvider(sample("jdbc:postgresql://localhost/db"), environment))
-                .hasMessage("Expected the service's PostgreSQL R2DBC URL");
+                .hasMessage("Expected a service R2DBC URL");
         assertThatThrownBy(() -> configuration.asyncSqlProvider(
                 sample("r2dbc:postgresql://fixture:fixture-only@bad host/db"), environment))
-                .hasMessageStartingWith("Invalid PostgreSQL R2DBC URL at character ").hasMessageNotContaining("fixture-only");
+                .hasMessageStartingWith("Invalid service R2DBC URL at character ").hasMessageNotContaining("fixture-only");
         assertThatThrownBy(() -> configuration.asyncSqlProvider(
                 sample("r2dbc:postgresql://fixture:fixture-only@localhost/db"), environment))
-                .hasMessage("Set PostgreSQL credentials and options as separate properties");
+                .hasMessage("Set service credentials and driver options as separate properties");
     }
 
     private static R2dbcProperties sample(String url) {
@@ -69,6 +69,23 @@ public class SqlProviderConfigurationTest {
         properties.getProperties().putAll(Map.of("sslMode", "VERIFY_CA", "sslRootCert", "/tmp/ca.pem"));
         properties.getPool().setMaxSize(7);
         return properties;
+    }
+
+    @Test
+    void selectsTheActualDatabaseInSpringAndTheStandaloneProvider() {
+        Map<String, String> products = Map.of("postgresql", "PostgreSQL", "mssql", "Microsoft SQL Server",
+                "mysql", "MySQL", "mariadb", "MariaDB", "oracle", "Oracle");
+        products.forEach((driver, product) -> {
+            var settings = sample("r2dbc:" + driver + "://service-db:1111/tweets");
+            var environment = profiles("hibernate-stage").withProperty("tweebyte.database.isolation", "serializable");
+            var provider = (FixtureProvider) configuration.asyncSqlProvider(settings, environment);
+            assertThat(provider.settings().isolation()).isEqualTo("SERIALIZABLE");
+            String scheme = driver.equals("mssql") ? "sqlserver" : driver;
+            assertThat(provider.settings().uri()).isEqualTo(URI.create(scheme + "://service-db:1111/tweets"));
+            assertThat(configuration.connectionFactory(provider, settings).getMetadata().getName()).isEqualTo(product);
+        });
+        assertThatThrownBy(() -> configuration.asyncSqlProvider(sample("r2dbc:mysql://host/db"), profiles("micronaut")))
+                .hasMessage("micronaut requires PostgreSQL");
     }
 
     private static MockEnvironment profiles(String... names) {
@@ -80,7 +97,7 @@ public class SqlProviderConfigurationTest {
     public static final class FixtureFactory implements SqlProviderFactory {
         @Override
         public Set<String> profiles() {
-            return Set.of("micronaut");
+            return Set.of("micronaut", "hibernate-stage");
         }
 
         @Override

@@ -21,14 +21,22 @@ def client(compose, env, engine, service, *, sql=None, path=None, headings=False
 
 def writer_position(compose, env, engine):
     query="SHOW BINLOG STATUS;" if engine=="mariadb" else "SHOW BINARY LOG STATUS;"
-    values=client(compose,env,engine,"db",sql=query).split("\t")
+    return parse_position(client(compose,env,engine,"db",sql=query))
+
+
+def parse_position(output):
+    values=output.split("\t")
     if len(values)<2 or not re.fullmatch(r"[a-zA-Z0-9._-]+",values[0]) or not values[1].isdigit():
         raise ValueError("primary did not report a binary log and position")
     return values[0],int(values[1])
 
 
 def replica_status(compose, env, engine):
-    lines=client(compose,env,engine,"standby",sql="SHOW REPLICA STATUS;",headings=True).splitlines()
+    return parse_channel(client(compose,env,engine,"standby",sql="SHOW REPLICA STATUS;",headings=True))
+
+
+def parse_channel(output):
+    lines=output.splitlines()
     if not lines or (len(lines)==1 and "_Host" in lines[0] and "_Running" in lines[0]):
         return {}
     if len(lines)!=2:

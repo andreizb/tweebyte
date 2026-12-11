@@ -9,23 +9,37 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import ro.tweebyte.tweetservice.entity.TweetEntity;
 
 @Repository
-public interface TweetRepository extends JpaRepository<TweetEntity, UUID> {
+public interface TweetRepository extends JpaRepository<TweetEntity, UUID>, TweetStore, TweetSearch {
+
+	@Override
+	<S extends TweetEntity> S save(S entity);
+
+	@Override
+	void delete(TweetEntity tweet);
 
 	@EntityGraph(attributePaths = { "mentions", "hashtags" })
 	@NonNull Optional<TweetEntity> findById(@NonNull UUID id);
 
 	@EntityGraph(attributePaths = { "mentions", "hashtags" })
 	Optional<TweetEntity> findByIdAndUserId(UUID id, UUID userId);
+
+	// Claim the parent before inserting child FKs. Concurrent conditional edits on
+	// InnoDB would otherwise both take shared parent locks before upgrading to write.
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query(TweetQueries.OWNED)
+	Optional<TweetEntity> findLockedByIdAndUserId(UUID id, UUID userId);
 
 	List<TweetEntity> findByUserId(UUID userId, Pageable pageable);
 
@@ -35,12 +49,11 @@ public interface TweetRepository extends JpaRepository<TweetEntity, UUID> {
 	// must not be capped by a page size.
 	List<TweetEntity> findByUserIdOrderByCreatedAtDescIdDesc(UUID userId);
 
-	@Query(value = "SELECT * FROM tweets WHERE :searchTerm <% content ORDER BY word_similarity(:searchTerm, content) DESC, created_at DESC, id DESC LIMIT :limit OFFSET :offset",
+	@Query(value = TweetQueries.SIMILARITY,
 			nativeQuery = true)
-	List<TweetEntity> findBySimilarity(String searchTerm, int limit, int offset);
+	List<TweetEntity> findBySimilarity(String searchTerm, int limit, long offset);
 
-	@Query(value = "SELECT t.* FROM tweets t INNER JOIN tweet_hashtag th ON t.id = th.tweet_id INNER JOIN hashtags h ON th.hashtag_id = h.id WHERE h.text = :hashtag ORDER BY t.created_at DESC, t.id DESC LIMIT :limit OFFSET :offset",
-			nativeQuery = true)
+	@Query(TweetQueries.BY_HASHTAG)
 	List<TweetEntity> findByHashtag(String hashtag, int limit, int offset);
 
 	List<TweetEntity> findByUserIdIn(List<UUID> userIds, Pageable pageable);
@@ -48,7 +61,7 @@ public interface TweetRepository extends JpaRepository<TweetEntity, UUID> {
 	// Distinct media_assets ids still referenced by any tweet. user-service's
 	// stale-media GC unions this with its other reference sources so a tweet's
 	// media is never swept (cross-DB, so it can't see these refs locally).
-	@Query(value = "SELECT DISTINCT unnest(media_ids) AS media_id FROM tweets WHERE media_ids IS NOT NULL",
+	@Query(value = TweetQueries.MEDIA_REFERENCES,
 			nativeQuery = true)
 	List<UUID> findReferencedMediaIds();
 

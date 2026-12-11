@@ -15,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -153,6 +154,18 @@ class TweetHashtagRepositoryCustomImplTests {
 		verify(this.executeSpec).bind("h1", fresh1);
 		// Single round-trip.
 		verify(this.databaseClient).sql(anyString());
+	}
+
+	@Test
+	void portableReplaceRunsDeleteBeforeInsert() {
+		wireFluentSpec();
+		ReflectionTestUtils.setField(this.repository, "engine", "sqlserver");
+		StepVerifier.create(this.repository.replaceLinks(UUID.randomUUID(), List.of(UUID.randomUUID()),
+				List.of(UUID.randomUUID()))).verifyComplete();
+		ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+		verify(this.databaseClient, org.mockito.Mockito.times(2)).sql(sql.capture());
+		assertThat(sql.getAllValues().getFirst()).startsWith("DELETE FROM ");
+		assertThat(sql.getAllValues().getLast()).startsWith("INSERT INTO ");
 	}
 
 }

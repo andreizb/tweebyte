@@ -11,12 +11,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.quarkus.arc.Unremovable;
 import io.vertx.core.buffer.Buffer;
-import io.vertx.core.net.PemTrustOptions;
+import io.vertx.pgclient.PgBuilder;
+import io.vertx.pgclient.SslMode;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.PoolOptions;
 import io.vertx.mutiny.core.Vertx;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.Row;
 import io.vertx.mutiny.sqlclient.RowSet;
 import io.vertx.mutiny.sqlclient.SqlConnection;
@@ -34,16 +35,15 @@ import ro.tweebyte.persistence.spi.AsyncSqlProvider.Session;
 import ro.tweebyte.persistence.spi.SqlFailure;
 
 /**
- * In-process SQL provider backed by the Quarkus-managed reactive PostgreSQL pool.
- * It owns no credentials or connections itself; Quarkus datasource configuration,
- * TLS, pool sizing, and lifecycle remain authoritative.
+ * In-process SQL provider that creates a native PostgreSQL pool on the Quarkus-owned Vert.x instance.
+ * The existing service supplies the resolved credentials, trust anchor and pool budget.
  */
 @ApplicationScoped
 @Unremovable
 public class QuarkusPgPoolSqlProvider implements AsyncSqlProvider {
 
     private final Vertx vertx;
-    private volatile PgPool pool;
+    private volatile Pool pool;
 
     @Inject
     public QuarkusPgPoolSqlProvider(Vertx vertx) {
@@ -71,13 +71,13 @@ public class QuarkusPgPoolSqlProvider implements AsyncSqlProvider {
                 .setUser(settings.username())
                 .setPassword(settings.password());
         configureTls(connect, settings);
-        this.pool = PgPool.pool(this.vertx, connect,
-                new PoolOptions().setMaxSize(settings.maxPoolSize()));
+        this.pool = Pool.newInstance(PgBuilder.pool().using(this.vertx.getDelegate()).connectingTo(connect)
+                .with(new PoolOptions().setMaxSize(settings.maxPoolSize())).build());
     }
 
     @Override
     public CompletionStage<Session> acquire() {
-        PgPool configuredPool = this.pool;
+        Pool configuredPool = this.pool;
         if (configuredPool == null) {
             return java.util.concurrent.CompletableFuture.failedFuture(
                     new IllegalStateException("Quarkus PostgreSQL provider has not been configured"));
@@ -91,7 +91,7 @@ public class QuarkusPgPoolSqlProvider implements AsyncSqlProvider {
     @Override
     @PreDestroy
     public void close() {
-        PgPool configuredPool = this.pool;
+        Pool configuredPool = this.pool;
         if (configuredPool != null) {
             configuredPool.close();
             this.pool = null;
@@ -99,9 +99,9 @@ public class QuarkusPgPoolSqlProvider implements AsyncSqlProvider {
     }
 
     private static void configureTls(PgConnectOptions connect, SqlSettings settings) {
-        String mode = settings.sslMode() == null ? "DISABLE" : settings.sslMode().trim().toUpperCase();
+        String mode = settings.sslMode() == null ? "DISABLE" : settings.sslMode().trim().replace('-', '_').toUpperCase(java.util.Locale.ROOT);
         if (mode.isEmpty() || "DISABLE".equals(mode)) {
-            connect.setSsl(false);
+            connect.setSslMode(SslMode.DISABLE);
             return;
         }
         if (!List.of("VERIFY_FULL", "VERIFY_CA").contains(mode)) {
@@ -110,19 +110,16 @@ public class QuarkusPgPoolSqlProvider implements AsyncSqlProvider {
         if (settings.sslRootCertificate() == null || settings.sslRootCertificate().isBlank()) {
             throw new IllegalArgumentException("TLS PostgreSQL requires an explicit trusted root certificate");
         }
-        connect.setSsl(true).setPemTrustOptions(new PemTrustOptions().addCertPath(settings.sslRootCertificate()));
-        if ("VERIFY_FULL".equals(mode)) {
-            connect.setHostnameVerificationAlgorithm("HTTPS");
-        } else {
-            connect.setHostnameVerificationAlgorithm("");
-        }
+        SslMode sslMode = SslMode.valueOf(mode);
+        connect.setSslMode(sslMode);
+        PgTransport.trust(connect, settings.sslRootCertificate(), sslMode == SslMode.VERIFY_FULL);
     }
 
     private static <T> CompletionStage<T> failed(Throwable failure) {
         Throwable root = unwrap(failure);
         if (root instanceof PgException postgres) {
             return java.util.concurrent.CompletableFuture.failedFuture(
-                    new SqlFailure(postgres.getCode(), safeMessage(postgres), postgres));
+                    new SqlFailure(postgres.getSqlState(), safeMessage(postgres), postgres));
         }
         return java.util.concurrent.CompletableFuture.failedFuture(root);
     }

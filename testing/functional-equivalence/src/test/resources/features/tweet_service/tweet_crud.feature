@@ -192,3 +192,10 @@ Feature: Tweet CRUD
     Then the response status is 200
     When user "zoe" updates tweet "short initial tweet content" content to "much longer updated content with substantially more text in the body to drive the entity-update mapper field-copy branch hard"
     Then the response status is 200
+
+  Scenario: Only one conditional edit commits for a tweet revision
+    Given user "revisionowner" is registered with email "revisionowner@example.com" and password "Sup3rS3cret!"
+    When user "revisionowner" posts tweet "Initial conditional edit #original"
+    Then the response status is 200
+    When user "revisionowner" submits two concurrent edits to the same revision of tweet "Initial conditional edit #original"
+    Then the response status is 200

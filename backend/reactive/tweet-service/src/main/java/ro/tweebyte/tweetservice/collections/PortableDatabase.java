@@ -1,12 +1,12 @@
 package ro.tweebyte.tweetservice.collections;
 
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
@@ -16,14 +16,16 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Component
+@Profile("!jooq")
 class PortableDatabase implements ShelfDatabase {
     final String engine;
     private final DatabaseClient client;
     private final TransactionalOperator transactions;
 
-    PortableDatabase(@Value("${collections.engine}") String engine, R2dbcEntityTemplate template, ReactiveTransactionManager tx) {
+    PortableDatabase(@Value("${tweebyte.database.engine:${collections.engine:postgresql}}") String engine,
+            R2dbcEntityTemplate template, ReactiveTransactionManager tx) {
         this.engine = engine;
-        client = template.getDatabaseClient();
+        this.client = template.getDatabaseClient();
         transactions = TransactionalOperator.create(tx);
     }
 
@@ -96,19 +98,6 @@ class PortableDatabase implements ShelfDatabase {
 
     @Override public Mono<Long> insertCards(UUID shelf, int firstSlot, List<UUID> tweets) {
         if (engine.equals("postgresql")) return ShelfDatabase.super.insertCards(shelf,firstSlot,tweets);
-        // Caller holds the shelf row lock. Return the inserted count so the enclosing transaction rolls
-        // back the entire request if a tweet was missing or had already been bookmarked.
-        List<String> rows = new ArrayList<>();
-        List<Object> bindings = new ArrayList<>();
-        bindings.add(shelf);
-        for (UUID tweet : tweets) {
-            rows.add("SELECT ? tweet_id, "+(firstSlot+rows.size())+" slot"+(engine.equals("oracle") ? " FROM dual" : ""));
-            bindings.add(tweet);
-        }
-        bindings.add(shelf);
-        String sql = "INSERT INTO shelf_entry(shelf_id,tweet_id,slot) SELECT ?,t.id,incoming.slot FROM ("
-                +String.join(" UNION ALL ",rows)+") incoming JOIN tweets t ON t.id=incoming.tweet_id "
-                +"WHERE NOT EXISTS (SELECT 1 FROM shelf_entry e WHERE e.shelf_id=? AND e.tweet_id=t.id)";
-        return update(sql,bindings.toArray());
+        return insertJoinedCards(shelf, firstSlot, tweets, engine.equals("oracle"));
     }
 }

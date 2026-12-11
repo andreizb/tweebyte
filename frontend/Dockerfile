@@ -3,7 +3,7 @@
 # (and same-origin reverse-proxy the API/actuator to the gateway) with nginx.
 
 # --- Stage 1: build ---------------------------------------------------------------
-FROM node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -17,11 +17,14 @@ RUN npm run test
 RUN npm run build
 
 # --- Stage 2: serve ---------------------------------------------------------------
-FROM nginx:1.30-alpine
+FROM scratch AS site
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/tweebyte/browser /usr/share/nginx/html
 # Prod runtime config (real backend, same-origin) overrides the bundled dev config.
 COPY --chmod=644 deploy/config.json /usr/share/nginx/html/assets/config.json
+
+FROM nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+COPY --from=site / /
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
     CMD wget -qO- http://localhost/ >/dev/null 2>&1 || exit 1

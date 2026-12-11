@@ -6,6 +6,7 @@ import { Trend, Counter } from 'k6/metrics';
 import exec from 'k6/execution';
 import { sleep } from 'k6';
 
+const gatewayHeaders = __ENV.TWEEBYTE_GATEWAY_TOKEN ? { Authorization: 'Bearer ' + __ENV.TWEEBYTE_GATEWAY_TOKEN } : {};
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:9093';
 const PATH_PREFIX = __ENV.PATH_PREFIX || '/follows';
 let TOTAL_KEYS = Number(__ENV.TOTAL_KEYS || 10000);
@@ -90,6 +91,7 @@ export function hit() {
   const url = `${BASE_URL}${PATH_PREFIX}/${id}/following`;
 
   const res = http.get(url, {
+    headers: gatewayHeaders,
     tags: {
       name: `${PATH_PREFIX}/:id/following`,
       hot: hot ? '1' : '0',

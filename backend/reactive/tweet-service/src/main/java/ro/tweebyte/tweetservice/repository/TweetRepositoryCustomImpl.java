@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Mono;
 
@@ -47,24 +48,27 @@ public class TweetRepositoryCustomImpl implements TweetRepositoryCustom {
 
 	private final DatabaseClient databaseClient;
 
+	@Autowired(required = false)
+	private TweetColumns columns = TweetColumns.POSTGRES;
+
 	@Override
 	public Mono<TweetWithRelations> findWithRelationsByIdAndUserId(UUID id, UUID userId) {
 		return this.databaseClient.sql(SELECT_WITH_RELATIONS)
-			.bind("id", id)
-			.bind("userId", userId)
+			.bind("id", this.columns.bindId(id))
+			.bind("userId", this.columns.bindId(userId))
 			.map((row, metadata) -> new FlatRow(
-					row.get("t_id", UUID.class),
-					row.get("t_user_id", UUID.class),
+					this.columns.id(row, "t_id"),
+					this.columns.id(row, "t_user_id"),
 					row.get("t_version", Long.class),
 					row.get("t_content", String.class),
 					row.get("t_created_at", LocalDateTime.class),
-					row.get("t_media_ids", UUID[].class),
-					row.get("h_id", UUID.class),
+					this.columns.media(row, "t_media_ids"),
+					this.columns.id(row, "h_id"),
 					row.get("h_text", String.class),
-					row.get("m_id", UUID.class),
-					row.get("m_user_id", UUID.class),
+					this.columns.id(row, "m_id"),
+					this.columns.id(row, "m_user_id"),
 					row.get("m_text", String.class),
-					row.get("m_tweet_id", UUID.class)))
+					this.columns.id(row, "m_tweet_id")))
 			.all()
 			.collectList()
 			.flatMap(rows -> rows.isEmpty() ? Mono.empty() : Mono.just(aggregate(rows)));

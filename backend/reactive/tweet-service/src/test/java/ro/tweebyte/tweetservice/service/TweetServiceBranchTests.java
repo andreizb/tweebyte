@@ -46,6 +46,7 @@ import ro.tweebyte.tweetservice.repository.TweetWithRelations;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -167,7 +168,7 @@ class TweetServiceBranchTests {
 		ro.tweebyte.tweetservice.model.UserDto user = new ro.tweebyte.tweetservice.model.UserDto();
 		user.setId(this.userId);
 		TweetDto dto = new TweetDto();
-		given(this.tweetRepository.findBySimilarity(eq("foo"), anyInt(), anyInt()))
+		given(this.tweetRepository.findBySimilarity(eq("foo"), anyInt(), anyLong()))
 			.willReturn(Flux.just(this.tweetEntity));
 		given(this.userService.getUserSummaries(List.of(this.userId))).willReturn(Mono.just(List.of(user)));
 		given(this.tweetMapper.mapEntityToDto(this.tweetEntity, user)).willReturn(dto);
@@ -182,7 +183,7 @@ class TweetServiceBranchTests {
 		// An author id absent from the batch result (the endpoint omits unknown ids) reproduces
 		// the per-call path's not-found: UserNotFoundException with the same message, failing the
 		// whole search (mapped to 404), rather than nulling/omitting the author.
-		given(this.tweetRepository.findBySimilarity(eq("foo"), anyInt(), anyInt()))
+		given(this.tweetRepository.findBySimilarity(eq("foo"), anyInt(), anyLong()))
 			.willReturn(Flux.just(this.tweetEntity));
 		given(this.userService.getUserSummaries(List.of(this.userId))).willReturn(Mono.just(List.of()));
 
@@ -253,9 +254,6 @@ class TweetServiceBranchTests {
 
 	@Test
 	void createTweet_tokenizationFailureRetriesThenWrapsAsTweetException() {
-		// A registered Retry bean adds .retryWhen() to the tokenization chain; the
-		// handler keeps failing, so after retries exhaust the onErrorResume maps the
-		// error to a TweetException. Exercises both the retry branch and the wrap.
 		TweetCreationRequest request = new TweetCreationRequest();
 		given(this.tweetMapper.mapCreationRequestToEntity(request)).willReturn(this.tweetEntity);
 		given(this.tweetRepository.save(any())).willReturn(Mono.just(this.tweetEntity));
@@ -264,7 +262,11 @@ class TweetServiceBranchTests {
 			.willReturn(Mono.error(new RuntimeException("flaky")));
 		given(this.hashtagService.handleTweetCreationHashtags(request)).willReturn(Mono.empty());
 
-		StepVerifier.create(this.tweetService.createTweet(request)).expectError(TweetException.class).verify();
+		StepVerifier.create(this.tweetService.createTweet(request))
+			.expectErrorSatisfies(error -> org.assertj.core.api.Assertions.assertThat(error)
+				.isInstanceOf(TweetException.class)
+				.hasRootCauseMessage("flaky"))
+			.verify();
 
 		// The handler Mono is produced once and re-subscribed by retryWhen; the
 		// terminal error after exhaustion is wrapped as a TweetException.
@@ -388,7 +390,7 @@ class TweetServiceBranchTests {
 
 	@Test
 	void searchTweets_emptyWhenNoMatches() {
-		given(this.tweetRepository.findBySimilarity(any(), anyInt(), anyInt())).willReturn(Flux.empty());
+		given(this.tweetRepository.findBySimilarity(any(), anyInt(), anyLong())).willReturn(Flux.empty());
 
 		StepVerifier.create(this.tweetService.searchTweets("none", 0, 10)).verifyComplete();
 	}

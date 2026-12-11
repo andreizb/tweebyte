@@ -4,6 +4,7 @@ COPY backend/reactive/tweet-service/.mvn /src/.mvn
 COPY backend/reactive/tweet-service/mvnw /src/mvnw
 COPY backend/collections-jpa backend/collections-jpa
 COPY backend/async/tweet-service/src/main/java/ro/tweebyte/tweetservice/collections backend/async/tweet-service/src/main/java/ro/tweebyte/tweetservice/collections
+COPY backend/async/tweet-service/src/main/java/ro/tweebyte/tweetservice/repository/*TweetAccess.java backend/async/tweet-service/src/main/java/ro/tweebyte/tweetservice/repository/
 RUN --mount=type=cache,target=/root/.m2,sharing=locked ./mvnw -B -ntp -f backend/collections-jpa/pom.xml package
 FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:2ec98aa522c472deadfd2b7c5b39bca680e33ef522a53a72f10789bdf89a6bb5
 WORKDIR /app

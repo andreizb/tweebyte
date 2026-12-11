@@ -27,13 +27,16 @@ final class JooqConnectionFactory implements ConnectionFactory {
 
 	private final ConnectionFactory delegate;
 
+	private final SQLDialect dialect;
+
 	JooqConnectionFactory(ConnectionFactory delegate) {
 		this.delegate = delegate;
+		this.dialect = JooqR2dbcConfiguration.dialect(delegate);
 	}
 
 	@Override
 	public Publisher<? extends Connection> create() {
-		return Mono.from(this.delegate.create()).map(JooqConnectionFactory::wrap);
+		return Mono.from(this.delegate.create()).map(this::wrap);
 	}
 
 	@Override
@@ -41,13 +44,13 @@ final class JooqConnectionFactory implements ConnectionFactory {
 		return this.delegate.getMetadata();
 	}
 
-	private static Connection wrap(Connection connection) {
-		DSLContext dsl = DSL.using(connection, SQLDialect.POSTGRES,
-				new Settings().withExecuteLogging(false));
+	private Connection wrap(Connection connection) {
+		DSLContext dsl = DSL.using(connection, this.dialect, new Settings().withExecuteLogging(false)
+			.withParseDialect(this.dialect).withParseNameCase(org.jooq.conf.ParseNameCase.AS_IS));
 		return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] { Connection.class },
 				(proxy, method, args) -> {
 					return switch (method.getName()) {
-						case "createStatement" -> new JooqStatement(dsl, (String) args[0]);
+						case "createStatement" -> new JooqStatement(dsl, (String) args[0], connection);
 						case "createBatch" -> new JooqBatch(dsl);
 						case "equals" -> proxy == args[0];
 						case "hashCode" -> System.identityHashCode(proxy);

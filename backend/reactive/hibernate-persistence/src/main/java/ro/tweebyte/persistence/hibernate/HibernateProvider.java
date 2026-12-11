@@ -1,10 +1,12 @@
 package ro.tweebyte.persistence.hibernate;
 
+import java.io.StringReader;
+import java.sql.Blob;
+import java.sql.Clob;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -12,18 +14,27 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.smallrye.mutiny.Uni;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
 import org.hibernate.JDBCException;
+import org.hibernate.engine.jdbc.BlobImplementer;
+import org.hibernate.engine.jdbc.ClobImplementer;
+import org.hibernate.engine.jdbc.internal.ArrayBackedBinaryStream;
+import org.hibernate.engine.jdbc.proxy.WrappedBlob;
+import org.hibernate.engine.jdbc.proxy.WrappedClob;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.reactive.mutiny.Mutiny;
 import org.hibernate.reactive.provider.ReactivePersistenceProvider;
 import org.hibernate.reactive.stage.Stage;
 import org.hibernate.reactive.vertx.VertxInstance;
 import io.vertx.core.Context;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import ro.tweebyte.persistence.spi.AsyncSqlProvider;
 import ro.tweebyte.persistence.spi.SqlFailure;
 import ro.tweebyte.persistence.spi.SqlSettings;
@@ -31,6 +42,8 @@ import ro.tweebyte.persistence.spi.SqlSettings;
 /** Hibernate Reactive native-SQL provider. The Stage and Mutiny profiles have separate session paths. */
 public final class HibernateProvider implements AsyncSqlProvider {
 	private final boolean stage;
+	private final boolean postgres;
+	private final String isolation;
 	private final EntityManagerFactory entityManagerFactory;
 	private final Stage.SessionFactory stageFactory;
 	private final Mutiny.SessionFactory mutinyFactory;
@@ -43,12 +56,13 @@ public final class HibernateProvider implements AsyncSqlProvider {
 
 	private HibernateProvider(SqlSettings settings, boolean stage) {
 		this.stage = stage;
+		this.isolation = settings.isolation();
+		this.postgres = "postgresql".equals(settings.uri().getScheme());
 		Map<String, Object> properties = new HashMap<>();
-		properties.put("jakarta.persistence.jdbc.url", connectionUrl(settings));
+		NativePoolConfiguration.configureConnection(properties, settings);
 		properties.put("jakarta.persistence.jdbc.user", settings.username());
 		properties.put("jakarta.persistence.jdbc.password", settings.password());
 		properties.put("hibernate.connection.pool_size", settings.maxPoolSize());
-		properties.put("hibernate.dialect", TweebytePostgreSQLDialect.class.getName());
 		properties.put("hibernate.show_sql", false);
 		EntityManagerFactory factory = Objects.requireNonNull(new ReactivePersistenceProvider()
 			.createEntityManagerFactory("tweebyte-hibernate-reactive", properties),
@@ -72,6 +86,11 @@ public final class HibernateProvider implements AsyncSqlProvider {
 	}
 
 	@Override
+	public String configuredIsolation() {
+		return this.isolation;
+	}
+
+	@Override
 	public CompletionStage<AsyncSqlProvider.Session> acquire() {
 		if (this.closed.get()) {
 			return CompletableFuture.failedFuture(new IllegalStateException("Hibernate Reactive provider is closed"));
@@ -80,6 +99,23 @@ public final class HibernateProvider implements AsyncSqlProvider {
 			? this.stageFactory.openSession().thenApply(session -> (AsyncSqlProvider.Session) new StageSession(session, this.context))
 			: this.mutinyFactory.openSession().subscribeAsCompletionStage()
 				.thenApply(session -> (AsyncSqlProvider.Session) new MutinySession(session, this.context)));
+	}
+
+	/** Each mapped request owns a new session from the same native pool as service SQL. */
+	public <T> Uni<T> mappedSession(boolean write, Function<Stage.Session, CompletionStage<T>> stageWork,
+			Function<Mutiny.Session, Uni<T>> mutinyWork) {
+		java.util.concurrent.Executor loop = task -> this.context.runOnContext(ignored -> task.run());
+		return Uni.createFrom().deferred(() -> {
+			if (this.stage) {
+				return Uni.createFrom().completionStage(this.stageFactory::openSession).flatMap(session ->
+					Uni.createFrom().completionStage(() -> write ? session.withTransaction(tx -> stageWork.apply(session))
+						: stageWork.apply(session))
+						.onTermination().call(() -> Uni.createFrom().completionStage(session::close).runSubscriptionOn(loop)));
+			}
+			return this.mutinyFactory.openSession().flatMap(session -> Uni.createFrom().deferred(() ->
+				write ? session.withTransaction(tx -> mutinyWork.apply(session)) : mutinyWork.apply(session))
+				.onTermination().call(() -> Uni.createFrom().deferred(session::close).runSubscriptionOn(loop)));
+		}).runSubscriptionOn(loop);
 	}
 
 	@Override
@@ -328,9 +364,9 @@ public final class HibernateProvider implements AsyncSqlProvider {
 
 	private record Command(Supplier<CompletionStage<AsyncSqlProvider.QueryResult>> work,
 		CompletableFuture<?> result, boolean terminal, boolean rollback) {}
-	private static CompletionStage<AsyncSqlProvider.QueryResult> executeStage(Stage.Session session, String sql,
+	private CompletionStage<AsyncSqlProvider.QueryResult> executeStage(Stage.Session session, String sql,
 		List<AsyncSqlProvider.Parameter> parameters) {
-		NativeSql.BoundSql bound = NativeSql.bind(sql, parameters);
+		NativeSql.BoundSql bound = NativeSql.bind(sql, parameters, this.postgres);
 		if (NativeSql.returnsRows(sql)) {
 			Stage.SelectionQuery<Tuple> query = session.createNativeQuery(bound.sql(), Tuple.class);
 			bind(query, bound.parameters());
@@ -341,9 +377,9 @@ public final class HibernateProvider implements AsyncSqlProvider {
 		return query.executeUpdate().thenApply(count -> new AsyncSqlProvider.QueryResult(List.of(), List.of(), count));
 	}
 
-	private static CompletionStage<AsyncSqlProvider.QueryResult> executeMutiny(Mutiny.Session session, String sql,
+	private CompletionStage<AsyncSqlProvider.QueryResult> executeMutiny(Mutiny.Session session, String sql,
 		List<AsyncSqlProvider.Parameter> parameters) {
-		NativeSql.BoundSql bound = NativeSql.bind(sql, parameters);
+		NativeSql.BoundSql bound = NativeSql.bind(sql, parameters, this.postgres);
 		if (NativeSql.returnsRows(sql)) {
 			Mutiny.SelectionQuery<Tuple> query = session.createNativeQuery(bound.sql(), Tuple.class);
 			bind(query, bound.parameters());
@@ -377,8 +413,35 @@ public final class HibernateProvider implements AsyncSqlProvider {
 	private static AsyncSqlProvider.QueryResult queryResult(List<Tuple> rows) {
 		List<String> columns = rows.isEmpty() ? List.of()
 			: rows.getFirst().getElements().stream().map(TupleElement::getAlias).toList();
-		List<List<Object>> values = rows.stream().map(row -> Arrays.asList(row.toArray())).toList();
+		List<List<Object>> values = rows.stream()
+			.map(row -> Arrays.stream(row.toArray()).map(HibernateProvider::columnValue).toList())
+			.toList();
 		return new AsyncSqlProvider.QueryResult(columns, values, rows.size());
+	}
+
+	/** Normalize the native client's materialized JSON and LOB values for the service column codecs. */
+	static Object columnValue(Object raw) {
+		if (raw instanceof JsonArray array) return array.encode();
+		if (raw instanceof JsonObject object) return object.encode();
+		Object value = raw;
+		if (value instanceof WrappedBlob blob) value = blob.getWrappedBlob();
+		if (value instanceof WrappedClob clob) value = clob.getWrappedClob();
+		if (value instanceof BlobImplementer blob) {
+			try {
+				if (blob.getUnderlyingStream() instanceof ArrayBackedBinaryStream bytes) return bytes.getBytes();
+			}
+			catch (SQLException error) {
+				throw new SqlFailure(error.getSQLState(), "Cannot access the materialized binary value", error);
+			}
+		}
+		if (value instanceof ClobImplementer clob) {
+			var text = clob.getUnderlyingStream();
+			if (text.asReader() instanceof StringReader) return text.asString();
+		}
+		if (value instanceof Blob || value instanceof Clob) {
+			throw new IllegalArgumentException("The native client supplied a streaming JDBC LOB on a reactive session");
+		}
+		return value;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -403,27 +466,4 @@ public final class HibernateProvider implements AsyncSqlProvider {
 		return new SqlFailure(sqlState, cause.getMessage(), cause);
 	}
 
-	private static String connectionUrl(SqlSettings settings) {
-		Objects.requireNonNull(settings.uri(), "PostgreSQL URI is required");
-		String mode = settings.sslMode() == null || settings.sslMode().isBlank()
-			? "disable" : settings.sslMode().toLowerCase(Locale.ROOT).replace('_', '-');
-		if (!List.of("disable", "require", "verify-ca", "verify-full").contains(mode)) {
-			throw new IllegalArgumentException("Hibernate Reactive supports PostgreSQL sslMode disable, require, verify-ca, or verify-full; got: " + mode);
-		}
-		if ((mode.equals("verify-ca") || mode.equals("verify-full")) &&
-			(settings.sslRootCertificate() == null || settings.sslRootCertificate().isBlank())) {
-			throw new IllegalArgumentException("PostgreSQL sslRootCertificate is required for " + mode);
-		}
-		String base = settings.uri().toString();
-		if (!base.startsWith("postgresql://") || settings.uri().getRawUserInfo() != null) {
-			throw new IllegalArgumentException("Hibernate Reactive expects a postgresql:// URI without embedded credentials");
-		}
-		base = "jdbc:" + base;
-		String separator = settings.uri().getRawQuery() == null ? "?" : "&";
-		String url = base + separator + "sslmode=" + mode;
-		if (settings.sslRootCertificate() != null && !settings.sslRootCertificate().isBlank()) {
-			url += "&sslrootcert=" + java.net.URLEncoder.encode(settings.sslRootCertificate(), java.nio.charset.StandardCharsets.UTF_8);
-		}
-		return url;
-	}
 }

@@ -1,5 +1,7 @@
 # Deployment
 
+For whole-application dependency registers, service-owned database fixtures, replica configuration and functional qualification, see [native Phase B preparation](phase-b/README.md).
+
 Runtime entry point for the Tweebyte stacks. Docker Compose owns infrastructure and can still own full app stacks; benchmark workloads can also run app services as local JVMs against Docker-managed infra.
 
 ## Optional container publication

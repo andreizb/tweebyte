@@ -7,6 +7,7 @@ package ro.tweebyte.interactionservice.repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,15 +19,28 @@ import ro.tweebyte.interactionservice.entity.RetweetEntity;
 import ro.tweebyte.interactionservice.model.TweetCount;
 
 @Repository
-public interface RetweetRepository extends JpaRepository<RetweetEntity, UUID> {
+public interface RetweetRepository extends JpaRepository<RetweetEntity, UUID>, RetweetStore {
 
-	@Query("SELECT rt FROM RetweetEntity rt WHERE rt.retweeterId = :retweeterId "
-			+ "ORDER BY rt.createdAt DESC, rt.id LIMIT :limit OFFSET :offset")
+	@Override
+	<S extends RetweetEntity> S save(S entity);
+
+	@Override
+	void deleteAll(Iterable<? extends RetweetEntity> entities);
+
+	@Override
+	Optional<RetweetEntity> findById(UUID id);
+
+	@Override
+	List<RetweetEntity> findAll();
+
+	@Override
+	void deleteById(UUID id);
+
+	@Query(InteractionQueries.RETWEETS_FOR_USER)
 	List<RetweetEntity> findByRetweeterId(@Param("retweeterId") UUID userId, @Param("limit") int limit,
 			@Param("offset") int offset);
 
-	@Query("SELECT rt FROM RetweetEntity rt WHERE rt.originalTweetId = :originalTweetId "
-			+ "ORDER BY rt.createdAt DESC, rt.id LIMIT :limit OFFSET :offset")
+	@Query(InteractionQueries.RETWEETS_FOR_TWEET)
 	List<RetweetEntity> findByOriginalTweetId(@Param("originalTweetId") UUID tweetId, @Param("limit") int limit,
 			@Param("offset") int offset);
 
@@ -34,11 +48,10 @@ public interface RetweetRepository extends JpaRepository<RetweetEntity, UUID> {
 
 	// Batched count: one GROUP BY resolves the retweet counts for a whole page of
 	// tweets, replacing the per-tweet countByOriginalTweetId fan-out.
-	@Query("SELECT new ro.tweebyte.interactionservice.model.TweetCount(rt.originalTweetId, CAST(COUNT(rt) AS long)) "
-			+ "FROM RetweetEntity rt WHERE rt.originalTweetId IN :tweetIds GROUP BY rt.originalTweetId")
+	@Query(InteractionQueries.RETWEET_COUNTS)
 	List<TweetCount> countByOriginalTweetIdIn(@Param("tweetIds") Collection<UUID> tweetIds);
 
-	@Query(value = "SELECT DISTINCT unnest(media_ids) AS media_id FROM retweets WHERE media_ids IS NOT NULL",
+	@Query(value = InteractionQueries.RETWEET_MEDIA,
 			nativeQuery = true)
 	List<UUID> findReferencedMediaIds();
 

@@ -2,6 +2,14 @@
 
 This file is the source of truth for current functional-equivalence status, benchmark configuration, recorded measurements, and maintenance rules. It contains only the retained result set; older comparison tables and execution notes are intentionally omitted.
 
+## Native whole-application functional qualification
+
+The native target keeps the user, tweet and interaction databases separate. Its fixture generates the same social graph and workloads on PostgreSQL, Oracle, SQL Server, MySQL and MariaDB. The gateway, application services and background jobs run as packaged services.
+
+Independent primary SQL checks passed on PostgreSQL 16.15, Oracle AI Database 26ai Free 23.26.3.0.0, SQL Server 2022 Developer CU27, MySQL Community 8.4.11 and MariaDB 11.4.13. On each engine the sample fixture reproduced the original ordered profile and feed pages after reset and reseed. Two updates to the same revision produced one commit and one conflict. A rolled-back edit left the committed revision unchanged. The SQL Server check used the x86-64 server image under ARM-host emulation.
+
+Run the fixture check with `python3 testing/phase_b/check_fixture.py --engine postgresql --out testing-results/native-postgresql` from the repository root. Supply another engine and a fresh output directory for each repeat. The receipt contains the database image and server version, schema probes, ordered IDs, interaction counts, conflict result and reset outcome. The workload runbook gives the package, gateway, driver and per-execution verification commands. [Native target runbook](../deployment/phase-b/README.md)
+
 ## 1. Functional Equivalence
 
 The current FE sign-off rests on three repo-local checks:
@@ -9,7 +17,7 @@ The current FE sign-off rests on three repo-local checks:
 | Evidence | Current state |
 |---|---|
 | Unit tests | 2446 `@Test` methods: 1231 async / 1215 reactive. Unit-only line + branch coverage clears 0.90 on all 8 modules, and every service pair is within 5 % count parity. |
-| Cucumber | 400/400 scenarios passed on each stack (§1.2). |
+| Cucumber | The current suite contains 401 scenarios. The July 5, 2026 async and reactive runs each passed the 400 scenarios present at that revision. |
 | Cucumber coverage | `coverage-gate.sh cucumber` clears 0.90 line + branch on all 8 modules using the FE black-box boundary denominator. |
 | Runtime path isolation | FE uses the `functional-equivalence` compose profile; `prod` and `benchmark` paths do not load the JaCoCo overlay. |
 
@@ -168,18 +176,18 @@ Maven executed 425 async and 404 reactive tweet-service unit cases. The source c
 
 ### 1.2 Behavior-Driven tests — Cucumber
 
-**400 scenarios** in `testing/functional-equivalence/src/test/resources/features/`. **Same `.feature` files run on both stacks** - no `@async-only` / `@reactive-only` tags. Cucumber 7.18.1 + JUnit Platform Suite + cucumber-java; the `functional-equivalence` compose profile (separate from `prod` and `benchmark`) layers a JaCoCo agent into each service JVM so end-to-end coverage can be aggregated. Run via `mvn -f testing/functional-equivalence/pom.xml verify -Pasync` and `... -Preactive` (the `mvn -pl …` form does not work from the repo root because there is no parent reactor POM).
+The 31 feature files in `testing/functional-equivalence/src/test/resources/features/` define **401 scenarios**. Both stacks use the same files. The harness uses Cucumber 7.34.4 and JUnit Platform Suite. The `functional-equivalence` Compose profile adds JaCoCo to each service JVM. Run the suite with `mvn -f testing/functional-equivalence/pom.xml verify -Pasync` or `-Preactive`.
 
 Scenario distribution:
 
 | Area | Scenarios | Files |
 |---|---:|---|
 | user-service: signup, login, profile, search, auth-errors, validation, media, conflicts, edges | 113 | `features/user_service/*.feature` |
-| tweet-service: CRUD, search, validation, AI streaming, hashtags, media, edges | 106 | `features/tweet_service/*.feature` |
+| tweet-service: CRUD, search, validation, AI streaming, hashtags, media, edges | 107 | `features/tweet_service/*.feature` |
 | interaction-service: likes, retweets, replies, follows, recommendations, edges | 130 | `features/interaction_service/*.feature` |
 | gateway: routing, JWT enforcement | 35 | `features/gateway/*.feature` |
 | cross-service end-to-end | 16 | `features/cross_service/*.feature` |
-| **total** | **400** | many `.feature` files |
+| **total** | **401** | 31 feature files |
 
 Source-of-truth count (must restrict to source resources to avoid double-counting against `target/test-classes/`):
 ```

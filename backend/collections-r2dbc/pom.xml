@@ -30,6 +30,7 @@
                         <includes>
                             <include>ro/tweebyte/tweetservice/collections/ReadingShelf.java</include>
                             <include>ro/tweebyte/tweetservice/collections/ShelfDatabase.java</include>
+                            <include>ro/tweebyte/tweetservice/collections/PortableDatabase.java</include>
                             <include>ro/tweebyte/tweetservice/collections/ShelfStore.java</include>
                             <include>ro/tweebyte/tweetservice/collections/ShelfController.java</include>
                         </includes><filtering>false</filtering>

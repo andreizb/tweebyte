@@ -25,8 +25,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "tweets", indexes = { @Index(name = "idx_user_id", columnList = "user_id") })
@@ -53,7 +51,6 @@ public class TweetEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
-	@JdbcTypeCode(SqlTypes.ARRAY)
 	@Column(name = "media_ids")
 	private UUID[] mediaIds;
 

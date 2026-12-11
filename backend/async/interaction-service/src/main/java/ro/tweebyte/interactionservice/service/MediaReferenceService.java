@@ -14,16 +14,16 @@ import java.util.concurrent.ExecutorService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import ro.tweebyte.interactionservice.repository.ReplyRepository;
-import ro.tweebyte.interactionservice.repository.RetweetRepository;
+import ro.tweebyte.interactionservice.repository.ReplyStore;
+import ro.tweebyte.interactionservice.repository.RetweetStore;
 
 @Service
 @RequiredArgsConstructor
 public class MediaReferenceService {
 
-	private final ReplyRepository replyRepository;
+	private final ReplyStore replyRepository;
 
-	private final RetweetRepository retweetRepository;
+	private final RetweetStore retweetRepository;
 
 	private final ExecutorService executorService;
 

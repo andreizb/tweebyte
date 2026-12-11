@@ -34,8 +34,9 @@ ORACLE = {
 }
 
 
-def snapshot(engine, side, environ=None):
-    query = execute if environ is None else partial(execute, environ=environ)
+def snapshot(engine, side, environ=None, sql_client=None):
+    client = sql_client or execute
+    query = client if environ is None else partial(client, environ=environ)
     evidence = {"engine":engine,"endpoint":side,"timeNs":time.time_ns()}
     if engine=="postgresql":
         evidence["server"] = query(engine,"SELECT version(), pg_is_in_recovery(),system_identifier FROM pg_control_system();")
@@ -75,12 +76,15 @@ CLIENT_KEYS = {
     "mysql": {"COLLECTION_CLIENT_CNF","COLLECTION_DATABASE"},
     "mariadb": {"COLLECTION_CLIENT_CNF","COLLECTION_DATABASE"},
     "oracle": {"COLLECTION_ORACLE_WALLET_ALIAS","TNS_ADMIN"},
-    "sqlserver": {"SQLCMDSERVER","SQLCMDDBNAME","SQLCMDUSER","COLLECTION_WITNESS_DATABASE"},
+    "sqlserver": {"SQLCMDSERVER","SQLCMDDBNAME","SQLCMDUSER","COLLECTION_WITNESS_DATABASE","TWEEBYTE_SQLCMD_INTENT"},
 }
 
 
 def standby_environment(engine, path):
-    options = json.loads(path.read_text())
+    return client_environment(engine, json.loads(path.read_text()))
+
+
+def client_environment(engine, options):
     if not isinstance(options, dict) or not options or not options.keys() <= CLIENT_KEYS[engine]:
         raise ValueError("invalid standby native-client settings")
     if any(not isinstance(value, str) or not value.strip() for value in options.values()):
@@ -97,7 +101,7 @@ def monitored_database(env):
     return "N'"+name.replace("'", "''")+"'" if name else "DB_NAME()"
 
 
-def identity(engine, env=None):
+def identity(engine, env=None, sql_client=None):
     if engine == "postgresql":
         sql = """SELECT concat_ws('|', pg_is_in_recovery()::int,system_identifier,
                     (SELECT count(*) FROM pg_stat_replication),
@@ -121,9 +125,9 @@ def identity(engine, env=None):
                      JOIN sys.dm_hadr_availability_replica_states a ON r.replica_id=a.replica_id
                      WHERE r.group_database_id=d.group_database_id AND r.is_suspended=0 AND
                      r.synchronization_state IN (1,2) AND a.connected_state_desc='CONNECTED'
-                     AND a.role_desc='SECONDARY'))
+                     AND a.role_desc='SECONDARY'),'|',CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')))
                   FROM sys.databases d WHERE d.name={db};"""
-        names = ("primary","groupDatabase","applying")
+        names = ("primary","groupDatabase","applying","serverName")
     else:
         sql = """SELECT database_role||'|'||dbid||'|'||upper(db_unique_name)||'|'||
                     nvl((SELECT listagg(upper(db_unique_name),',') WITHIN GROUP (ORDER BY dest_id)
@@ -132,7 +136,7 @@ def identity(engine, env=None):
                          status IN ('APPLYING_LOG','WAIT_FOR_LOG'))
                  FROM v$database;"""
         names = ("role","databaseId","uniqueName","targets","applyProcesses")
-    values = execute(engine, sql, environ=env).strip().split("|")
+    values = (sql_client or execute)(engine, sql, environ=env).strip().split("|")
     if len(values) != len(names) or any(not v.strip() for v in values):
         raise ValueError(f"{engine} returned incomplete topology identity")
     return dict(zip(names, (v.strip() for v in values), strict=True))
@@ -156,6 +160,8 @@ def require_topology(engine, primary, standby=None):
         good = (p["groupDatabase"] == "-" and p["primary"] == "-") if not s else (
                 p["groupDatabase"] != "-" and p["primary"] == "1" and s["primary"] == "0"
                 and p["groupDatabase"] == s["groupDatabase"] and p["applying"] == s["applying"] == "1")
+        if s and ("serverName" in p or "serverName" in s):
+            good = good and bool(p.get("serverName") and s.get("serverName") and p["serverName"] != s["serverName"])
     else:
         good = p["role"] == "PRIMARY" and (p["targets"] == "-" if not s else
                 s["role"] == "PHYSICAL STANDBY" and p["targets"] == s["uniqueName"] != p["uniqueName"]

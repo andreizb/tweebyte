@@ -439,12 +439,12 @@ class TweetServiceTests {
 	void testSearchTweets() {
 		String searchTerm = "example";
 
-		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyInt())).willReturn(new ArrayList<>());
+		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyLong())).willReturn(new ArrayList<>());
 
 		CompletableFuture<List<TweetDto>> result = this.tweetService.searchTweets(searchTerm, 0, 10);
 
 		assertThat(result.join()).isEmpty();
-		verify(this.tweetRepository).findBySimilarity(eq(searchTerm), eq(10), eq(0));
+		verify(this.tweetRepository).findBySimilarity(eq(searchTerm), eq(10), eq(0L));
 	}
 
 	@Test
@@ -572,7 +572,7 @@ class TweetServiceTests {
 			.willReturn(CompletableFuture.completedFuture(List.of(author)));
 		ReflectionTestUtils.setField(this.tweetService, "userService", userServiceMock);
 
-		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyInt()))
+		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyLong()))
 			.willReturn(new ArrayList<>(List.of(entity)));
 		given(this.tweetMapper.mapEntityToDto(any(TweetEntity.class), any(UserDto.class))).willReturn(new TweetDto());
 
@@ -626,7 +626,7 @@ class TweetServiceTests {
 			.willReturn(CompletableFuture.completedFuture(List.of()));
 		ReflectionTestUtils.setField(this.tweetService, "userService", userServiceMock);
 
-		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyInt()))
+		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyLong()))
 			.willReturn(new ArrayList<>(List.of(entity)));
 
 		Throwable ex = catchThrowable(() -> this.tweetService.searchTweets("foo", 0, 10).join());

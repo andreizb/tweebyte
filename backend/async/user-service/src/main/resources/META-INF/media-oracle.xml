@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+    <entity class="ro.tweebyte.userservice.entity.MediaAssetEntity">
+        <attributes>
+            <basic name="data">
+                <column name="data" nullable="false"/>
+                <lob/>
+            </basic>
+        </attributes>
+    </entity>
+    <entity class="ro.tweebyte.userservice.entity.UserEntity">
+        <attributes>
+            <basic name="biography">
+                <column name="biography" nullable="true"/>
+            </basic>
+        </attributes>
+    </entity>
+</entity-mappings>

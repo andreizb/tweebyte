@@ -13,14 +13,14 @@ import ro.tweebyte.persistence.spi.AsyncSqlProvider.Parameter;
 
 final class ProviderStatement implements Statement {
     private final ProviderConnection connection;
-    private final String sql;
+    private final ProviderSql sql;
     private final List<List<Parameter>> batch = new ArrayList<>();
     private final NavigableMap<Integer, Parameter> bindings = new TreeMap<>();
     private List<String> generated = List.of();
 
     ProviderStatement(ProviderConnection connection, String sql) {
         this.connection = connection;
-        this.sql = Objects.requireNonNull(sql);
+        this.sql = ProviderSql.parse(Objects.requireNonNull(sql), connection.database);
     }
 
     @Override
@@ -34,7 +34,7 @@ final class ProviderStatement implements Statement {
 
     @Override
     public Statement bind(String name, Object value) {
-        return bind(indexOf(name), value);
+        return bind(sql.indexOf(name), value);
     }
 
     @Override
@@ -44,7 +44,7 @@ final class ProviderStatement implements Statement {
 
     @Override
     public Statement bindNull(String name, Class<?> type) {
-        return bindNull(indexOf(name), type);
+        return bindNull(sql.indexOf(name), type);
     }
 
     private Statement put(int index, Parameter parameter) {
@@ -53,13 +53,6 @@ final class ProviderStatement implements Statement {
         }
         bindings.put(index, parameter);
         return this;
-    }
-
-    private static int indexOf(String name) {
-        if (!name.startsWith("$")) {
-            throw new IllegalArgumentException("Expected PostgreSQL positional bind identifier");
-        }
-        return Integer.parseInt(name.substring(1)) - 1;
     }
 
     @Override
@@ -71,8 +64,7 @@ final class ProviderStatement implements Statement {
 
     @Override
     public Statement returnGeneratedValues(String... columns) {
-        generated = columns.length == 0 ? List.of("*")
-                : java.util.Arrays.stream(columns).map(ProviderConnection::identifier).toList();
+        generated = columns.length == 0 ? List.of("*") : List.of(columns);
         return this;
     }
 
@@ -91,16 +83,15 @@ final class ProviderStatement implements Statement {
         if (!bindings.isEmpty() || parameters.isEmpty()) {
             parameters.add(snapshot());
         }
-        String query = generated.isEmpty() ? sql : sql.stripTrailing().replaceFirst(";$", "")
-                + " RETURNING " + String.join(", ", generated);
+        var query = GeneratedValues.plan(sql.text(), generated, connection.database);
         return Flux.fromIterable(parameters)
-                .concatMap(values -> connection.execute(query, values))
+                .concatMap(values -> query.execute(connection, values))
                 .map(ProviderResult::of);
     }
 
     private List<Parameter> snapshot() {
         if (!bindings.isEmpty() && bindings.lastKey() != bindings.size() - 1) {
-            throw new IllegalStateException("PostgreSQL statement has an unbound parameter");
+            throw new IllegalStateException("Statement has an unbound parameter");
         }
         return List.copyOf(bindings.values());
     }

@@ -23,10 +23,6 @@ import ro.tweebyte.tweetservice.entity.TweetEntity;
 @Table(name = "shelf_entry")
 public class ShelfEntry {
 
-	@Embeddable
-	public record Key(UUID shelfId, UUID tweetId) implements Serializable {
-	}
-
 	@EmbeddedId
 	Key id;
 
@@ -44,6 +40,10 @@ public class ShelfEntry {
 
 	ReadingShelf.Card view() {
 		return new ReadingShelf.Card(this.tweet.getId(), this.tweet.getContent());
+	}
+
+	@Embeddable
+	public record Key(UUID shelfId, UUID tweetId) implements Serializable {
 	}
 
 }

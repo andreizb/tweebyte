@@ -462,6 +462,87 @@
     </build>
     <profiles>
         <profile>
+            <id>phase-b</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.6.1</version>
+                        <executions><execution>
+                            <id>portable-tweet-search</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals>
+                            <configuration><sources>
+                                <source>${project.basedir}/../../portable-search/src/main/java</source>
+                                <source>${project.basedir}/../user-service/src/codec/java</source>
+                                <source>${project.basedir}/src/phase-b/java</source>
+                            </sources></configuration>
+                        </execution>
+                        <execution>
+                            <id>portable-search-contract</id><phase>generate-test-sources</phase><goals><goal>add-test-source</goal></goals>
+                            <configuration><sources>
+                                <source>${project.basedir}/../../portable-search/src/test/java</source>
+                            </sources></configuration>
+                        </execution></executions>
+                    </plugin>
+                </plugins>
+            </build>
+            <dependencies>
+                <dependency>
+                    <groupId>org.mariadb.jdbc</groupId>
+                    <artifactId>mariadb-java-client</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>com.mysql</groupId>
+                    <artifactId>mysql-connector-j</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>com.microsoft.sqlserver</groupId>
+                    <artifactId>mssql-jdbc</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>com.oracle.database.jdbc</groupId>
+                    <artifactId>ojdbc11</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-mysql</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-sqlserver</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-database-oracle</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.mariadb</groupId>
+                    <artifactId>r2dbc-mariadb</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>io.asyncer</groupId>
+                    <artifactId>r2dbc-mysql</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>io.r2dbc</groupId>
+                    <artifactId>r2dbc-mssql</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>com.oracle.database.r2dbc</groupId>
+                    <artifactId>oracle-r2dbc</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>jooq</id>
             <dependencies>
                 <dependency>
@@ -533,6 +614,17 @@
         </profile>
         <profile>
             <id>hibernate-reactive</id>
+            <build><plugins><plugin>
+                <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.6.1</version>
+                <executions>
+                    <execution><id>hibernate-shelf-entities</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals>
+                        <configuration><sources><source>${project.basedir}/src/hibernate/java</source></sources></configuration>
+                    </execution>
+                    <execution><id>hibernate-shelf-mapping</id><phase>generate-resources</phase><goals><goal>add-resource</goal></goals>
+                        <configuration><resources><resource><directory>${project.basedir}/src/hibernate/resources</directory></resource></resources></configuration>
+                    </execution>
+                </executions>
+            </plugin></plugins></build>
             <dependencies>
                 <dependency>
                     <groupId>ro.tweebyte</groupId>

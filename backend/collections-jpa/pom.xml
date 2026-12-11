@@ -27,7 +27,10 @@
                 <configuration><outputDirectory>${project.build.directory}/generated-sources/collections</outputDirectory>
                     <resources><resource>
                         <directory>${project.basedir}/../async/tweet-service/src/main/java</directory>
-                        <includes><include>ro/tweebyte/tweetservice/collections/*.java</include></includes>
+                        <includes>
+                            <include>ro/tweebyte/tweetservice/collections/*.java</include>
+                            <include>ro/tweebyte/tweetservice/repository/*TweetAccess.java</include>
+                        </includes>
                         <excludes><exclude>**/package-info.java</exclude></excludes><filtering>false</filtering>
                     </resource></resources>
                 </configuration>
@@ -37,7 +40,8 @@
             <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.6.1</version>
             <executions><execution><id>compile-shared-collections</id><phase>generate-sources</phase>
                 <goals><goal>add-source</goal></goals>
-                <configuration><sources><source>${project.build.directory}/generated-sources/collections</source></sources></configuration>
+                <configuration><sources><source>${project.build.directory}/generated-sources/collections</source>
+                    <source>${project.basedir}/src/shared/java</source></sources></configuration>
             </execution></executions>
         </plugin>
         <plugin>

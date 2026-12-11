@@ -3,18 +3,18 @@ package ro.tweebyte.tweetservice;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.persistence.EntityManager;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.tweebyte.tweetservice.collections.ReadingShelf;
 import ro.tweebyte.tweetservice.collections.ShelfStore;
+import ro.tweebyte.tweetservice.repository.EntityManagerTweetAccess;
 
 /** Run the shared repository with the isolation level selected for the portable database pool. */
 @Service
 @Primary
 public class PortableShelfStore extends ShelfStore {
-    public PortableShelfStore(EntityManager em) { super(em); }
+    public PortableShelfStore(EntityManagerTweetAccess database) { super(database); }
 
     @Override @Transactional(readOnly = true)
     public ReadingShelf.Shelf one(UUID id) { return super.one(id); }

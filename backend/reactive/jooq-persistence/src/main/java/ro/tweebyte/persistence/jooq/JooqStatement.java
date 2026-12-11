@@ -14,11 +14,14 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.Parameter;
 import io.r2dbc.spi.Result;
 import io.r2dbc.spi.Statement;
 import org.jooq.DSLContext;
+import org.jooq.Param;
 import org.jooq.QueryPart;
+import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
@@ -33,17 +36,20 @@ final class JooqStatement implements Statement {
 
 	private final String sql;
 
+	private final Connection connection;
+
 	private final List<Map<Integer, QueryPart>> batch = new ArrayList<>();
 
 	private final Map<Integer, QueryPart> bindings = new HashMap<>();
 
-	private String returning = "";
+	private String returning;
 
 	private int fetchSize;
 
-	JooqStatement(DSLContext dsl, String sql) {
+	JooqStatement(DSLContext dsl, String sql, Connection connection) {
 		this.dsl = dsl;
 		this.sql = sql;
+		this.connection = connection;
 	}
 
 	@Override
@@ -55,6 +61,7 @@ final class JooqStatement implements Statement {
 
 	@Override
 	public Statement bind(int index, Object value) {
+		Objects.checkIndex(index, Integer.MAX_VALUE);
 		Objects.requireNonNull(value, "value");
 		QueryPart parameter = value instanceof Parameter typed
 				? DSL.val(typed.getValue(), typed.getType().getJavaType()) : DSL.val(value);
@@ -69,6 +76,7 @@ final class JooqStatement implements Statement {
 
 	@Override
 	public Statement bindNull(int index, Class<?> type) {
+		Objects.checkIndex(index, Integer.MAX_VALUE);
 		this.bindings.put(index, DSL.val(null, type));
 		return this;
 	}
@@ -80,19 +88,20 @@ final class JooqStatement implements Statement {
 
 	@Override
 	public Statement returnGeneratedValues(String... columns) {
-		this.returning = " RETURNING " + (columns.length == 0 ? "*" : Arrays.stream(columns)
+		this.returning = columns.length == 0 ? "*" : Arrays.stream(columns)
 			.map(JooqStatement::unquoteIdentifier)
 			.map(DSL::name)
 			.map(this.dsl::render)
-			.collect(Collectors.joining(", ")));
+			.collect(Collectors.joining(", "));
 		return this;
 	}
 
 	private static String unquoteIdentifier(String column) {
-		// Spring Data passes rendered PostgreSQL identifiers (for example, "id").
-		// Let jOOQ apply dialect quoting once for both rendered and plain names.
-		if (column.length() >= 2 && column.startsWith("\"") && column.endsWith("\"")) {
-			return column.substring(1, column.length() - 1).replace("\"\"", "\"");
+		if (column.length() >= 2) {
+			String quote = column.substring(0, 1);
+			if ((quote.equals("\"") || quote.equals("`")) && column.endsWith(quote)) {
+				return column.substring(1, column.length() - 1).replace(quote + quote, quote);
+			}
 		}
 		return column;
 	}
@@ -113,6 +122,17 @@ final class JooqStatement implements Statement {
 	}
 
 	private Result query(Map<Integer, QueryPart> parameters) {
+		if (this.dsl.dialect().family() != SQLDialect.POSTGRES) {
+			QueryPart[] ordered = new QueryPart[parameters.size()];
+			for (int index = 0; index < ordered.length; index++) {
+				ordered[index] = Objects.requireNonNull(parameters.get(index), "Unbound positional jOOQ parameter");
+			}
+			if (this.returning != null && this.dsl.dialect().family() == SQLDialect.MYSQL) {
+				Object[] values = Arrays.stream(ordered).map(parameter -> ((Param<?>) parameter).getValue()).toArray();
+				return JooqResult.mysqlInsert(this.dsl, this.sql, ordered, values, this.returning, this.connection);
+			}
+			return result(this.sql, ordered);
+		}
 		var values = new ArrayList<QueryPart>();
 		String query = MARKER.matcher(this.sql).replaceAll(match -> {
 			var parameter = parameters.get(markerIndex(match.group()));
@@ -122,7 +142,12 @@ final class JooqStatement implements Statement {
 			values.add(parameter);
 			return "{" + (values.size() - 1) + "}";
 		});
-		return new JooqResult(this.dsl, query + this.returning, values.toArray(QueryPart[]::new), this.fetchSize);
+		return result(query, values.toArray(QueryPart[]::new));
+	}
+
+	private Result result(String query, QueryPart[] values) {
+		return new JooqResult(this.dsl, this.returning == null ? query : query + " RETURNING " + this.returning,
+				values, this.fetchSize);
 	}
 
 	private static int markerIndex(String marker) {

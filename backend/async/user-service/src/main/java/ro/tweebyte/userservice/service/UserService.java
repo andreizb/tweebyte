@@ -36,8 +36,8 @@ import ro.tweebyte.userservice.model.TweetDto;
 import ro.tweebyte.userservice.model.TweetInteractionsEntryDto;
 import ro.tweebyte.userservice.model.UserDto;
 import ro.tweebyte.userservice.model.UserUpdateRequest;
-import ro.tweebyte.userservice.repository.MediaAssetRepository;
-import ro.tweebyte.userservice.repository.UserRepository;
+import ro.tweebyte.userservice.repository.MediaAssetStore;
+import ro.tweebyte.userservice.repository.UserStore;
 
 @Service
 @RequiredArgsConstructor
@@ -45,9 +45,9 @@ public class UserService {
 
 	private static final String USER_NOT_FOUND_BY_ID = "User not found for id: ";
 
-	private final UserRepository userRepository;
+	private final UserStore userRepository;
 
-	private final MediaAssetRepository mediaAssetRepository;
+	private final MediaAssetStore mediaAssetRepository;
 
 	private final InteractionClient interactionClient;
 

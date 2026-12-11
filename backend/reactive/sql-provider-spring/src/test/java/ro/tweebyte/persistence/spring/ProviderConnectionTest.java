@@ -27,10 +27,71 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProviderConnectionTest {
     @Test
+    void reportsTheConfiguredPhysicalIsolationWithoutResettingItAfterBegin() {
+        var session = new RecordingSession();
+        var snapshot = IsolationLevel.valueOf("SNAPSHOT");
+        var connection = new ProviderConnection(session, ProviderDatabase.SQL_SERVER, snapshot);
+        assertThat(connection.getTransactionIsolationLevel()).isEqualTo(snapshot);
+        Mono.from(connection.beginTransaction()).block();
+        Mono.from(connection.rollbackTransaction()).block();
+        assertThat(session.operations).containsExactly("begin", "rollback");
+    }
+
+    @Test
+    void forwardsDialectMarkersInBindingOrderAndPreservesQuotedSql() {
+        var mysql = ProviderSql.parse("SELECT '?' AS label FROM t WHERE id=? AND tag=? /* ? */", ProviderDatabase.MYSQL);
+        assertThat(mysql.text()).isEqualTo("SELECT '?' AS label FROM t WHERE id=$1 AND tag=$2 /* ? */");
+        var sqlServer = ProviderSql.parse("SELECT @@SPID, [@quoted] FROM t WHERE a=@P1 AND b=@P0 OR c=@P1",
+                ProviderDatabase.SQL_SERVER);
+        assertThat(sqlServer.text()).isEqualTo("SELECT @@SPID, [@quoted] FROM t WHERE a=$1 AND b=$2 OR c=$1");
+        assertThat(sqlServer.indexOf("P0")).isOne();
+        assertThat(sqlServer.indexOf("@P1")).isZero();
+        var oracle = ProviderSql.parse("SELECT ':P0', id FROM t WHERE id=:P0_id", ProviderDatabase.ORACLE);
+        assertThat(oracle.text()).isEqualTo("SELECT ':P0', id FROM t WHERE id=$1");
+        assertThat(oracle.indexOf("P0_id")).isZero();
+    }
+
+    @Test
+    void usesServerOutputAndQuotesMariaDbGeneratedColumns() {
+        var sql = "INSERT INTO posts (id, body) VALUES ($1, $2)";
+        assertThat(GeneratedValues.plan(sql, List.of("id"), ProviderDatabase.SQL_SERVER).readback())
+                .isEqualTo("SELECT [id] FROM posts WHERE id=$1");
+        assertThat(GeneratedValues.plan("INSERT INTO posts (body) VALUES ($1)", List.of("id"), ProviderDatabase.SQL_SERVER).statement())
+                .isEqualTo("INSERT INTO posts (body) OUTPUT INSERTED.[id] VALUES ($1)");
+        assertThat(GeneratedValues.plan(sql, List.of("id"), ProviderDatabase.MARIADB).statement())
+                .endsWith(" RETURNING `id`");
+        assertThatThrownBy(() -> GeneratedValues.plan("INSERT INTO posts (body) VALUES ($1)", List.of("id"), ProviderDatabase.ORACLE))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void readsTheInsertedRowOnItsOwningTransactionAndRollsBackMissingResults() {
+        for (var engine : List.of(ProviderDatabase.ORACLE, ProviderDatabase.MYSQL, ProviderDatabase.SQL_SERVER)) {
+            var session = new RecordingSession();
+            session.result = new QueryResult(List.of("id"), List.of(List.of(23L)), 1);
+            var connection = new ProviderConnection(session, engine);
+            var plan = GeneratedValues.plan("INSERT INTO posts (body,id) VALUES ($2,$1)", List.of("id"), engine);
+            var parameters = List.of(new Parameter(23L, Long.class), new Parameter("post", String.class));
+            assertThat(plan.execute(connection, parameters).block().rows()).isEqualTo(List.of(List.of(23L)));
+            assertThat(session.operations).containsExactly("begin", plan.statement(), plan.readback(), "commit");
+            assertThat(session.binds.getLast()).isEqualTo(List.of(parameters.getFirst()));
+            session.operations.clear();
+            session.result = new QueryResult(List.of("id"), List.of(), 1);
+            assertThatThrownBy(() -> plan.execute(connection, parameters).block()).hasMessageContaining("readback");
+            assertThat(session.operations).containsExactly("begin", plan.statement(), plan.readback(), "rollback");
+            session.operations.clear();
+            Mono.from(connection.beginTransaction()).block();
+            assertThatThrownBy(() -> plan.execute(connection, parameters).block()).hasMessageContaining("readback");
+            assertThat(session.operations).containsExactly("begin", plan.statement(), plan.readback());
+            Mono.from(connection.rollbackTransaction()).block();
+        }
+    }
+
+    @Test
     void requestsAllGeneratedColumnsWhenNoColumnNamesAreProvided() {
         var session = new RecordingSession();
         session.result = new QueryResult(List.of("id"), List.of(List.of(42L)), 1);
-        var connection = new ProviderConnection(session);
+        var connection = new ProviderConnection(session, ProviderDatabase.POSTGRESQL);
 
         var id = Flux.from(connection.createStatement("INSERT INTO fixture DEFAULT VALUES;")
                 .returnGeneratedValues().execute())
@@ -44,7 +105,7 @@ class ProviderConnectionTest {
     @Test
     void snapshotsBoundArgumentsWhenReusingAStatementBatch() {
         var session = new RecordingSession();
-        var connection = new ProviderConnection(session);
+        var connection = new ProviderConnection(session, ProviderDatabase.POSTGRESQL);
         var statement = connection.createStatement("INSERT INTO fixture (id) VALUES ($1)");
         statement.bind(0, 11).add();
         statement.bind("$1", 22).add();
@@ -62,7 +123,7 @@ class ProviderConnectionTest {
         var session = new RecordingSession();
         session.result = new QueryResult(List.of("Id", "optional"),
                 List.of(Arrays.asList(42L, null)), 1);
-        var statement = new ProviderConnection(session)
+        var statement = new ProviderConnection(session, ProviderDatabase.POSTGRESQL)
                 .createStatement("INSERT INTO fixture (optional) VALUES ($1);")
                 .bindNull("$1", String.class).returnGeneratedValues("\"Id\"", "optional");
 
@@ -83,7 +144,7 @@ class ProviderConnectionTest {
     void serializesTransactionOperationsAndPreservesUpdateCounts() {
         var session = new RecordingSession();
         session.result = new QueryResult(List.of(), List.of(), 2);
-        var connection = new ProviderConnection(session);
+        var connection = new ProviderConnection(session, ProviderDatabase.POSTGRESQL);
         Mono.from(connection.setTransactionIsolationLevel(IsolationLevel.SERIALIZABLE)).block();
         Mono.from(connection.beginTransaction()).block();
         assertThat(connection.isAutoCommit()).isFalse();
@@ -111,7 +172,7 @@ class ProviderConnectionTest {
         var session = new RecordingSession();
         var pending = new CompletableFuture<QueryResult>();
         session.pending = pending;
-        var connection = new ProviderConnection(session);
+        var connection = new ProviderConnection(session, ProviderDatabase.POSTGRESQL);
         var statement = Mono.from(connection.createStatement("SELECT 1").execute()).subscribe();
         statement.dispose();
         var closed = Mono.from(connection.close()).toFuture();
@@ -137,7 +198,7 @@ class ProviderConnectionTest {
             @Override
             public void close() {
             }
-        });
+        }, ProviderDatabase.POSTGRESQL);
         var subscriber = factory.create().subscribe();
         subscriber.dispose();
         pending.complete(session);
@@ -147,7 +208,7 @@ class ProviderConnectionTest {
     @Test
     void propagatesSqlstateAndAllowsRollbackAfterFailure() {
         var session = new RecordingSession();
-        var connection = new ProviderConnection(session);
+        var connection = new ProviderConnection(session, ProviderDatabase.POSTGRESQL);
         Mono.from(connection.setAutoCommit(false)).block();
         session.pending = CompletableFuture.failedFuture(new SqlFailure("23505", "duplicate", null));
         assertThatThrownBy(() -> Mono.from(connection.createStatement("INSERT INTO fixture DEFAULT VALUES")
@@ -161,7 +222,7 @@ class ProviderConnectionTest {
     @Test
     void keepsMaterializedReadOptionsAndSupportsValidationAndBatching() {
         var session = new RecordingSession();
-        var connection = new ProviderConnection(session);
+        var connection = new ProviderConnection(session, ProviderDatabase.POSTGRESQL);
         var options = new TransactionDefinition() {
             @Override
             @SuppressWarnings("unchecked")
@@ -195,7 +256,7 @@ class ProviderConnectionTest {
 
     @Test
     void rejectsIncompleteBindingsAndOperationsAfterClose() {
-        var connection = new ProviderConnection(new RecordingSession());
+        var connection = new ProviderConnection(new RecordingSession(), ProviderDatabase.POSTGRESQL);
         var statement = connection.createStatement("SELECT $1").fetchSize(3);
         assertThatThrownBy(() -> statement.bind("wrong", 1)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> statement.bind(-1, 1)).isInstanceOf(IndexOutOfBoundsException.class);

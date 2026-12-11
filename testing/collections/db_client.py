@@ -28,7 +28,12 @@ def command(engine, *, headings=False, environ=None):
         flags = [] if headings else ["--skip-column-names","--raw"]
         return [engine, "--defaults-extra-file="+settings,"--batch",*flags,database], ""
     if engine == "sqlserver":
+        intent = environ.get("TWEEBYTE_SQLCMD_INTENT")
+        if intent and intent != "ReadOnly":
+            raise ValueError("sqlcmd accepts ReadOnly for an explicit application intent")
         return ["sqlcmd","-S",environ["SQLCMDSERVER"],"-d",environ["SQLCMDDBNAME"],
+                *(["-U",environ["SQLCMDUSER"]] if environ.get("SQLCMDUSER") else []),
+                *(["-K","ReadOnly"] if intent else []),
                 "-b","-h","-1","-W"], "SET NOCOUNT ON;\n"
     alias = environ["COLLECTION_ORACLE_WALLET_ALIAS"]
     if not re.fullmatch(r"[a-zA-Z0-9_.-]+",alias):

@@ -5,9 +5,12 @@
 
 package ro.tweebyte.equivalence.support;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -22,6 +25,10 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocket;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,12 +47,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 public final class DbReset {
 
+	private static final AtomicLong MEDIA_RESET_SEQUENCE = new AtomicLong();
+
 	private static final List<Db> DBS = List.of(new Db("user_service_db", 54321), new Db("tweet_service_db", 54322),
 			new Db("interaction_service_db", 54323));
 
-	private static final String KEYCLOAK_BASE = System.getProperty("fe.keycloak.base.url", "http://localhost:8090");
+	private static final String KEYCLOAK_BASE = FixtureReset.enabled()
+			? FixtureReset.setting("TWEEBYTE_FE_KEYCLOAK_URL") : System.getProperty("fe.keycloak.base.url", "http://localhost:8090");
 
-	private static final String KEYCLOAK_REALM = "tweebyte";
+	private static final String KEYCLOAK_REALM = FixtureReset.enabled()
+			? FixtureReset.setting("TWEEBYTE_FE_KEYCLOAK_REALM") : "tweebyte";
 
 	/**
 	 * Loopback host for the locally-published infra. Resolved from
@@ -94,12 +105,51 @@ public final class DbReset {
 	private DbReset() {
 	}
 
+	public static void closeFixtureConnections() throws SQLException {
+		FixtureReset.closeConnections();
+	}
+
 	public static void clearAll() {
-		for (Db db : DBS) {
-			clear(db);
+		if (FixtureReset.enabled()) {
+			FixtureReset.clear();
 		}
+		else {
+			for (Db db : DBS) {
+				clear(db);
+			}
+		}
+		flushMediaCaches();
 		flushRedis();
 		flushKeycloak();
+	}
+
+	private static void flushMediaCaches() {
+		String userService = System.getProperty("fe.user.health.url", "https://localhost:9091/actuator/health");
+		String fallback = URI.create(userService).resolve("/media/cache").toString();
+		String endpoints = System.getenv().getOrDefault("TWEEBYTE_FE_MEDIA_CACHE_URLS", fallback);
+		long sequence = MEDIA_RESET_SEQUENCE.incrementAndGet();
+		for (String endpoint : endpoints.split(",", -1)) {
+			try {
+				String separator = endpoint.contains("?") ? "&" : "?";
+				URI uri = URI.create(endpoint.strip() + separator + "fixture_reset=" + sequence);
+				HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
+				try {
+					connection.setInstanceFollowRedirects(false);
+					connection.setConnectTimeout(5000);
+					connection.setReadTimeout(5000);
+					connection.setRequestMethod("DELETE");
+					if (connection.getResponseCode() != HttpURLConnection.HTTP_NO_CONTENT) {
+						throw new IOException("Media cache reset returned HTTP " + connection.getResponseCode());
+					}
+				}
+				finally {
+					connection.disconnect();
+				}
+			}
+			catch (IOException | RuntimeException ex) {
+				report("Media cache reset failed at " + endpoint, ex);
+			}
+		}
 	}
 
 	/**
@@ -123,7 +173,7 @@ public final class DbReset {
 				.GET()
 				.build(), HttpResponse.BodyHandlers.ofString());
 			if (list.statusCode() != 200) {
-				System.err.println("[DbReset] WARN: Keycloak user list returned " + list.statusCode());
+				report("Keycloak user list returned " + list.statusCode(), null);
 				return;
 			}
 			for (JsonNode user : mapper.readTree(list.body())) {
@@ -134,27 +184,32 @@ public final class DbReset {
 					continue;
 				}
 				String id = user.path("id").asText();
-				http.send(HttpRequest
+				HttpResponse<Void> deleted = http.send(HttpRequest
 					.newBuilder(URI.create(KEYCLOAK_BASE + "/admin/realms/" + KEYCLOAK_REALM + "/users/" + id))
 					.header("Authorization", "Bearer " + token)
 					.DELETE()
 					.build(), HttpResponse.BodyHandlers.discarding());
+				if (deleted.statusCode() != 204 && deleted.statusCode() != 404) {
+					report("Keycloak user deletion returned " + deleted.statusCode(), null);
+				}
 			}
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
-			System.err.println("[DbReset] WARN: Keycloak realm flush interrupted: " + ex.getMessage());
+			report("Keycloak realm flush interrupted", ex);
 		}
 		catch (IOException | RuntimeException ex) {
 			// Keycloak may be unavailable in non-FE contexts; be loud but don't fail the
 			// run.
-			System.err.println("[DbReset] WARN: Keycloak realm flush failed: " + ex.getMessage());
+			report("Keycloak realm flush failed", ex);
 		}
 	}
 
 	private static String keycloakAdminToken(HttpClient http) throws IOException, InterruptedException {
-		String admin = System.getProperty("fe.keycloak.admin.user", "admin");
-		String password = System.getProperty("fe.keycloak.admin.password", "admin");
+		String admin = FixtureReset.enabled() ? FixtureReset.setting("TWEEBYTE_FE_KEYCLOAK_ADMIN")
+				: System.getProperty("fe.keycloak.admin.user", "admin");
+		String password = FixtureReset.enabled() ? FixtureReset.setting("TWEEBYTE_FE_KEYCLOAK_PASSWORD")
+				: System.getProperty("fe.keycloak.admin.password", "admin");
 		String form = "grant_type=password&client_id=admin-cli" + "&username="
 				+ URLEncoder.encode(admin, StandardCharsets.UTF_8) + "&password="
 				+ URLEncoder.encode(password, StandardCharsets.UTF_8);
@@ -163,7 +218,14 @@ public final class DbReset {
 				.header("Content-Type", "application/x-www-form-urlencoded")
 				.POST(HttpRequest.BodyPublishers.ofString(form))
 				.build(), HttpResponse.BodyHandlers.ofString());
-		return new ObjectMapper().readTree(resp.body()).path("access_token").asText();
+		if (resp.statusCode() != 200) {
+			throw new IOException("Functional realm administrator login returned " + resp.statusCode());
+		}
+		String token = new ObjectMapper().readTree(resp.body()).path("access_token").asText();
+		if (token.isBlank()) {
+			throw new IOException("Functional realm administrator received an empty token");
+		}
+		return token;
 	}
 
 	/**
@@ -175,9 +237,26 @@ public final class DbReset {
 	 * raw FLUSHALL RESP command so no Redis client dep needs to be added.
 	 */
 	private static void flushRedis() {
-		try (Socket sock = new Socket(LOOPBACK_HOST, REDIS_PORT)) {
+		String host = FixtureReset.enabled() ? FixtureReset.setting("TWEEBYTE_FE_REDIS_HOST") : LOOPBACK_HOST;
+		int port = FixtureReset.enabled() ? Integer.parseInt(FixtureReset.setting("TWEEBYTE_FE_REDIS_PORT")) : REDIS_PORT;
+		boolean tls = FixtureReset.enabled() && Boolean.parseBoolean(System.getenv("TWEEBYTE_FE_REDIS_TLS"));
+		try (Socket sock = tls ? HttpsURLConnection.getDefaultSSLSocketFactory().createSocket(host, port)
+				: new Socket(host, port)) {
 			sock.setSoTimeout(2_000);
+			if (sock instanceof SSLSocket secure) {
+				var parameters = secure.getSSLParameters();
+				parameters.setEndpointIdentificationAlgorithm("HTTPS");
+				secure.setSSLParameters(parameters);
+				secure.startHandshake();
+			}
 			OutputStream out = sock.getOutputStream();
+			if (FixtureReset.enabled()) {
+				int index = Integer.parseUnsignedInt(FixtureReset.setting("TWEEBYTE_FE_REDIS_DB"));
+				BufferedReader reply = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.US_ASCII));
+				redisCommand(out, reply, "SELECT", Integer.toString(index));
+				redisCommand(out, reply, "FLUSHDB");
+				return;
+			}
 			// RESP2: *1\r\n$8\r\nFLUSHALL\r\n
 			out.write("*1\r\n$8\r\nFLUSHALL\r\n".getBytes(StandardCharsets.US_ASCII));
 			out.flush();
@@ -187,8 +266,7 @@ public final class DbReset {
 		catch (IOException | RuntimeException ex) {
 			// Redis may be unavailable in non-FE contexts (unit tests); be loud but don't
 			// fail.
-			System.err.println("[DbReset] WARN: Redis FLUSHALL on " + LOOPBACK_HOST + ":" + REDIS_PORT + " failed: "
-					+ ex.getMessage());
+			report("Redis functional cache reset failed", ex);
 		}
 	}
 
@@ -208,6 +286,25 @@ public final class DbReset {
 		catch (IOException ignored) {
 			// EOF / read-timeout on a best-effort drain is fine — nothing depends on it.
 		}
+	}
+
+	private static void redisCommand(OutputStream out, BufferedReader reply, String... args) throws IOException {
+		StringBuilder command = new StringBuilder("*").append(args.length).append("\r\n");
+		for (String arg : args) {
+			command.append('$').append(arg.length()).append("\r\n").append(arg).append("\r\n");
+		}
+		out.write(command.toString().getBytes(StandardCharsets.US_ASCII));
+		out.flush();
+		if (!"+OK".equals(reply.readLine())) {
+			throw new IOException("Redis rejected the functional reset command");
+		}
+	}
+
+	private static void report(String message, Exception cause) {
+		if (FixtureReset.enabled()) {
+			throw new IllegalStateException(message, cause);
+		}
+		System.err.println("[DbReset] WARN: " + message + (cause == null ? "" : ": " + cause.getMessage()));
 	}
 
 	private static void clear(Db db) {

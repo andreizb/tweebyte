@@ -3,6 +3,7 @@ import exec from 'k6/execution';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import { fail } from 'k6';
 
+const gatewayHeaders = __ENV.TWEEBYTE_GATEWAY_TOKEN ? { Authorization: 'Bearer ' + __ENV.TWEEBYTE_GATEWAY_TOKEN } : {};
 const api = (__ENV.BASE_URL || 'http://api:9092') + '/collections';
 const mode = __ENV.MODE || 'open';
 const workload = __ENV.WORKLOAD || 'catalog';
@@ -90,7 +91,7 @@ function same(got,want) {
   return Object.keys(got).length===keys.length && keys.every(k=>same(got[k],want[k]));
 }
 function request(method,path,body,name,allowConflict=false){
-  const params={headers:{'Content-Type':'application/json'},tags:{name}};
+  const params={headers:{...gatewayHeaders,'Content-Type':'application/json'},tags:{name}};
   if(routed) params.headers['X-Tweebyte-Window']=replicaWindow;
   if(selectedRoute && method==='GET'){
     // A read feeding a subsequent versioned write always uses the primary.

@@ -23,6 +23,7 @@ import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
 import ro.tweebyte.interactionservice.entity.FollowEntity;
@@ -40,6 +41,7 @@ import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -132,7 +134,6 @@ class RecommendationServiceTests {
 		String cachedData = this.objectMapper.writeValueAsString(Map.of(UUID.randomUUID(), 1.0));
 
 		given(this.valueOperations.get("popular_users::")).willReturn(Mono.just(cachedData));
-		given(this.followRepository.findAllFollowedIds()).willReturn(Flux.just(UUID.randomUUID()));
 
 		// fetchPopularUsers returns Mono<Map<UUID,Double>> directly so the
 		// caller composes it via flatMapMany without blocking.
@@ -143,6 +144,7 @@ class RecommendationServiceTests {
 		}).verifyComplete();
 
 		verify(this.valueOperations).get("popular_users::");
+		verify(this.followRepository, never()).findAllFollowedIds();
 	}
 
 	@Test
@@ -212,21 +214,34 @@ class RecommendationServiceTests {
 	}
 
 	@Test
-	void fetchPopularUsers_SingleFlightInitializedByPostConstruct_Reused() {
-		// PostConstruct wires the shared single-flight Mono before any request; the
-		// cache-miss path then reuses that instance rather than re-initializing it.
+	void concurrentPopularUserMissesShareOneWriteAndEvictionForcesAFreshRead() {
+		UUID removed = UUID.randomUUID();
+		Sinks.One<UUID> firstRead = Sinks.one();
 		given(this.valueOperations.get("popular_users::")).willReturn(Mono.empty());
 		given(this.valueOperations.set(eq("popular_users::"), anyString(), any(Duration.class)))
 			.willReturn(Mono.just(true));
-		given(this.followRepository.findAllFollowedIds()).willReturn(Flux.empty());
+		given(this.followRepository.findAllFollowedIds()).willReturn(firstRead.asMono().flux(), Flux.empty());
+		given(this.tweetService.getUserTweetsSummary(removed)).willReturn(Flux.empty());
+		given(this.followRepository.countByFollowedIdAndStatus(removed, Status.ACCEPTED.name()))
+			.willReturn(Mono.just(1L));
+		given(this.likeService.getTweetLikesCounts(List.of())).willReturn(Mono.just(Map.of()));
+		given(this.retweetService.getRetweetCountsForTweets(List.of())).willReturn(Mono.just(Map.of()));
 
-		// Drive the PostConstruct initializer so the single-flight field is non-null
-		// before fetchPopularUsers subscribes.
-		this.recommendationService.initPopularUsersSingleFlight();
+		StepVerifier.create(Mono.zip(this.recommendationService.fetchPopularUsers(),
+				this.recommendationService.fetchPopularUsers()))
+			.then(() -> assertThat(firstRead.tryEmitValue(removed)).isEqualTo(Sinks.EmitResult.OK))
+			.assertNext(pair -> {
+				assertThat(pair.getT1()).containsOnlyKeys(removed);
+				assertThat(pair.getT2()).isEqualTo(pair.getT1());
+			})
+			.verifyComplete();
+		verify(this.followRepository).findAllFollowedIds();
 
 		StepVerifier.create(this.recommendationService.fetchPopularUsers())
 			.expectNextMatches(Map::isEmpty)
 			.verifyComplete();
+		verify(this.followRepository, times(2)).findAllFollowedIds();
+		verify(this.valueOperations, times(2)).set(eq("popular_users::"), anyString(), any(Duration.class));
 	}
 
 	@Test

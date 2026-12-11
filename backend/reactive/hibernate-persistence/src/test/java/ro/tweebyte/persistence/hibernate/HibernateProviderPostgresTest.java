@@ -2,6 +2,7 @@ package ro.tweebyte.persistence.hibernate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.time.Duration;
@@ -13,12 +14,51 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import ro.tweebyte.persistence.spi.AsyncSqlProvider;
 import ro.tweebyte.persistence.spi.SqlSettings;
 
 /** Real PostgreSQL proof. Set HIBERNATE_PROVIDER_TEST=1 and the connection variables to run. */
 class HibernateProviderPostgresTest {
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+	@ParameterizedTest
+	@ValueSource(strings = {HibernateProviderFactory.STAGE, HibernateProviderFactory.MUTINY})
+	void verifiesTheLivePostgresCertificateAndServerName(String profile) throws Exception {
+		Assumptions.assumeTrue("VERIFY_FULL".equals(System.getenv("HIBERNATE_PROVIDER_TEST_SSL_MODE")));
+		URI trusted = URI.create(required("HIBERNATE_PROVIDER_TEST_URI"));
+		String ca = required("HIBERNATE_PROVIDER_TEST_SSL_ROOT_CERT");
+		assertEquals(List.of(List.of(true)), serverTls(profile, trusted, ca, "VERIFY_FULL").rows());
+
+		Exception wrongCa = assertThrows(Exception.class,
+				() -> serverTls(profile, trusted, required("HIBERNATE_PROVIDER_TEST_OTHER_CA"), "VERIFY_FULL"));
+		assertTrue(isTlsHandshakeFailure(wrongCa), wrongCa::toString);
+		URI alias = URI.create(required("HIBERNATE_PROVIDER_TEST_OTHER_HOST_URI"));
+		assertEquals(List.of(List.of(true)), serverTls(profile, alias, ca, "VERIFY_CA").rows());
+		Exception wrongName = assertThrows(Exception.class, () -> serverTls(profile, alias, ca, "VERIFY_FULL"));
+		assertTrue(isTlsHandshakeFailure(wrongName), wrongName::toString);
+	}
+
+	private static AsyncSqlProvider.QueryResult serverTls(String profile, URI uri, String ca, String mode) throws Exception {
+		SqlSettings settings = new SqlSettings(uri, required("HIBERNATE_PROVIDER_TEST_USER"),
+				required("HIBERNATE_PROVIDER_TEST_PASSWORD"), 2, mode, ca);
+		try (AsyncSqlProvider provider = new HibernateProviderFactory().open(profile, settings);
+				SessionGuard guard = openSession(provider)) {
+			return await(guard.session.execute("SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()", List.of()));
+		}
+	}
+
+	private static boolean isTlsHandshakeFailure(Throwable failure) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			// Vert.x 5.1.10 InitiateSslHandler reports a stackless VertxException on SSL upgrade failure.
+			if (cause instanceof javax.net.ssl.SSLHandshakeException || cause instanceof java.security.cert.CertificateException
+					|| (cause instanceof io.vertx.core.VertxException && "SSL handshake failed".equals(cause.getMessage()))) {
+				return true;
+			}
+		}
+		return false;
+	}
 
 	@Test
 	void bothApisExecuteOnPostgresAndPreserveTransactionSemantics() throws Exception {

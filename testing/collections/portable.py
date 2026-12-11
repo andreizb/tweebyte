@@ -20,17 +20,18 @@ TYPES = {
 }
 
 
-def ddl(engine):
+def ddl(engine, *, include_tweets=True):
     uid,version,integer,text,suffix = TYPES[engine]
     def string(n):
         return f"{text}({n} CHAR)" if engine=="oracle" else f"{text}({n})"
     check = "trim(title) IS NOT NULL" if engine=="oracle" else "length(trim(title)) > 0"
     if engine=="sqlserver":
         check="len(ltrim(rtrim(title))) > 0"
-    return f"""CREATE TABLE tweets (
+    tweets = f"""CREATE TABLE tweets (
     id {uid} NOT NULL PRIMARY KEY, content {string(255)} NOT NULL
 ){suffix};
-CREATE TABLE reading_shelf (
+""" if include_tweets else ""
+    return tweets + f"""CREATE TABLE reading_shelf (
     id {uid} NOT NULL PRIMARY KEY, owner_id {uid} NOT NULL, parent_id {uid},
     title {string(120)} NOT NULL, revision {version} DEFAULT 0 NOT NULL,
     CONSTRAINT coll_shelf_owner UNIQUE (id,owner_id),

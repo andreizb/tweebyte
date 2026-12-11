@@ -17,6 +17,7 @@ import io.netty.handler.ssl.SslContextBuilder;
 import io.r2dbc.pool.ConnectionPool;
 import io.r2dbc.pool.ConnectionPoolConfiguration;
 import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.IsolationLevel;
 import io.r2dbc.spi.Option;
 import io.r2dbc.spi.ValidationDepth;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,6 +43,10 @@ import reactor.netty.resources.LoopResources;
 
 @Configuration
 public class ReactivePoolConfiguration {
+
+	@Value("${tweebyte.database.isolation:}")
+	private String workloadIsolation;
+
 
 	@Value("${app.concurrency.user.read-scheduler.pool-size:1000}")
 	private int readSchedulerPoolSize;
@@ -209,6 +214,10 @@ public class ReactivePoolConfiguration {
 		ConnectionFactory delegate = factoryBuilder.build();
 		ConnectionPoolConfiguration.Builder pool = ConnectionPoolConfiguration.builder(delegate);
 		applyPoolProperties(properties.getPool(), pool);
+		if (this.workloadIsolation != null && !this.workloadIsolation.isBlank()) {
+			IsolationLevel level = IsolationLevel.valueOf(this.workloadIsolation);
+			pool.postAllocate(connection -> connection.setTransactionIsolationLevel(level));
+		}
 		pool.customizer(builder -> builder.acquisitionScheduler(acquisitionScheduler));
 		return new ConnectionPool(pool.build());
 	}

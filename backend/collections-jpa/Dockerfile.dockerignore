@@ -19,3 +19,5 @@
 !backend/reactive/tweet-service/.mvn/
 !backend/reactive/tweet-service/.mvn/**
 !backend/reactive/tweet-service/mvnw
+!backend/async/tweet-service/src/main/java/ro/tweebyte/tweetservice/repository/
+!backend/async/tweet-service/src/main/java/ro/tweebyte/tweetservice/repository/*TweetAccess.java

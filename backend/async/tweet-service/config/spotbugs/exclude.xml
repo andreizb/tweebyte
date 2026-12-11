@@ -20,4 +20,20 @@
 		<Bug pattern="EI_EXPOSE_REP2"/>
 	</Match>
 
+	<!-- SQL NULL and an empty JSON array are distinct persisted media values.
+	     MediaIdsJsonTests checks both directions of this converter contract. -->
+	<Match>
+		<Class name="ro.tweebyte.tweetservice.entity.MediaIdsJson"/>
+		<Method name="convertToEntityAttribute" params="java.lang.String"/>
+		<Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+	</Match>
+
+	<!-- Hibernate reads the mapped slot through field access and uses it in @OrderBy.
+	     OrmTweetStoreTests and the gateway check verify the persisted bookmark order. -->
+	<Match>
+		<Class name="ro.tweebyte.tweetservice.collections.ShelfEntry"/>
+		<Field name="slot"/>
+		<Bug pattern="URF_UNREAD_FIELD"/>
+	</Match>
+
 </FindBugsFilter>

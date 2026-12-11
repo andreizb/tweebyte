@@ -23,8 +23,8 @@ import org.springframework.stereotype.Service;
 
 import ro.tweebyte.userservice.client.InteractionClient;
 import ro.tweebyte.userservice.client.TweetClient;
-import ro.tweebyte.userservice.repository.MediaAssetRepository;
-import ro.tweebyte.userservice.repository.UserRepository;
+import ro.tweebyte.userservice.repository.MediaAssetStore;
+import ro.tweebyte.userservice.repository.UserStore;
 import ro.tweebyte.userservice.util.MediaConstants;
 
 /**
@@ -61,9 +61,9 @@ public class StaleMediaCleanupService {
 	@Value("${app.cleanup.media.stale-after-days:30}")
 	private long staleAfterDays;
 
-	private final UserRepository userRepository;
+	private final UserStore userRepository;
 
-	private final MediaAssetRepository mediaAssetRepository;
+	private final MediaAssetStore mediaAssetRepository;
 
 	private final TweetClient tweetClient;
 

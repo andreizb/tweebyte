@@ -34,9 +34,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
 /**
- * Covers {@code linkTweetToHashtagsCreatingMissing} — the rich tweet-update rebuild
- * untouched by {@link HashtagServiceTests} — exercising both the find-existing and the
- * create-missing branches.
+ * Covers the shared catalog and link updates for existing, new and removed hashtags.
  */
 @ExtendWith(MockitoExtension.class)
 class HashtagServiceBranchTests {

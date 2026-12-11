@@ -19,27 +19,32 @@ import ro.tweebyte.interactionservice.entity.LikeEntity;
 import ro.tweebyte.interactionservice.model.TweetCount;
 
 @Repository
-public interface LikeRepository extends JpaRepository<LikeEntity, UUID> {
+public interface LikeRepository extends JpaRepository<LikeEntity, UUID>, LikeStore {
 
-	@Query("SELECT l FROM LikeEntity l WHERE l.userId = :userId AND l.likeableType = :likeableType "
-			+ "ORDER BY l.id LIMIT :limit OFFSET :offset")
+	@Override
+	<S extends LikeEntity> S save(S entity);
+
+	@Override
+	void deleteAll(Iterable<? extends LikeEntity> entities);
+
+	@Override
+	List<LikeEntity> findAll();
+
+	@Query(InteractionQueries.LIKES_FOR_USER)
 	List<LikeEntity> findByUserIdAndLikeableType(@Param("userId") UUID userId,
 			@Param("likeableType") LikeEntity.LikeableType likeableType, @Param("limit") int limit,
 			@Param("offset") int offset);
 
 	// Batched count: one GROUP BY resolves the like counts for a whole page of
 	// tweets, replacing the per-tweet countByLikeableIdAndLikeableType fan-out.
-	@Query("SELECT new ro.tweebyte.interactionservice.model.TweetCount(l.likeableId, CAST(COUNT(l) AS long)) "
-			+ "FROM LikeEntity l WHERE l.likeableId IN :tweetIds AND l.likeableType = :likeableType "
-			+ "GROUP BY l.likeableId")
+	@Query(InteractionQueries.LIKE_COUNTS)
 	List<TweetCount> countByLikeableIdInAndLikeableType(@Param("tweetIds") Collection<UUID> tweetIds,
 			@Param("likeableType") LikeEntity.LikeableType likeableType);
 
 	Optional<LikeEntity> findByUserIdAndLikeableIdAndLikeableType(UUID userId, UUID likeableId,
 			LikeEntity.LikeableType likeableType);
 
-	@Query("SELECT l FROM LikeEntity l WHERE l.likeableId = :likeableId AND l.likeableType = :likeableType "
-			+ "ORDER BY l.id LIMIT :limit OFFSET :offset")
+	@Query(InteractionQueries.LIKES_FOR_TARGET)
 	List<LikeEntity> findByLikeableIdAndLikeableType(@Param("likeableId") UUID likeableId,
 			@Param("likeableType") LikeEntity.LikeableType likeableType, @Param("limit") int limit,
 			@Param("offset") int offset);
