@@ -1,0 +1,54 @@
+{
+  "_comment": "Locked transition settings: matched 5-rps grid and guards around W0/W1/W2 historical brackets supported by the pilot at the sampled bracket endpoints.",
+  "locked": true,
+  "arms": [
+    "async-pinned",
+    "reactive"
+  ],
+  "reps": 5,
+  "reps_basis": "5 = the repetitions of the historical knee cells (RESULTS.md 4.3.4). A two-sided Mann-Whitney U test needs at least 4 runs per arm before p < 0.05 is possible.",
+  "step": 5,
+  "guard_points": 1,
+  "historical_bracket": {
+    "W0": [
+      210,
+      225
+    ],
+    "W1": [
+      200,
+      210
+    ],
+    "W2": [
+      125,
+      150
+    ]
+  },
+  "bracket_basis": "RESULTS.md 4.3 at T=400: the last rate with p99 ratio <= 5 and the first rejection-free rate with ratio > 5 (W0 210: 1.13x, 225: 8.51x; W1 200: 4.54x, 210: 9.18x; W2 125: 1.11x, 150: 9.28x; all 0.00 % errors). Unlocked rates = every `step` rps from the lower to the upper end plus `guard_points` rates beyond each end.",
+  "rates": {
+    "W0": [
+      205,
+      210,
+      215,
+      220,
+      225,
+      230
+    ],
+    "W1": [
+      195,
+      200,
+      205,
+      210,
+      215
+    ],
+    "W2": [
+      120,
+      125,
+      130,
+      135,
+      140,
+      145,
+      150,
+      155
+    ]
+  }
+}

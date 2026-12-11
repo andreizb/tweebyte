@@ -113,7 +113,7 @@ public class PlotCommand implements Callable<Integer> {
 
             Map<String, List<CellStat>> bySeries = new LinkedHashMap<>();
             for (CellStat c : group.getValue()) {
-                StringBuilder s = new StringBuilder(c.stack);
+                StringBuilder s = new StringBuilder(c.arm());
                 if (!c.poolSize.isEmpty()) s.append(" pool=").append(c.poolSize);
                 if (!c.rejectPolicy.isEmpty()) s.append(" policy=").append(c.rejectPolicy);
                 String series = s.toString();
@@ -134,6 +134,7 @@ public class PlotCommand implements Callable<Integer> {
                         (Double.isNaN(p.e2eP99CiHigh) || Double.isNaN(p.e2eP99CiLow))
                                 ? 0 : (p.e2eP99CiHigh - p.e2eP99CiLow) / 2.0).toArray();
                 chart.addSeries(s.getKey(), xs, ys, err);
+                System.out.printf("  series [%s] %s (%d points)%n", safe(group.getKey()), s.getKey(), pts.size());
             }
             BitmapEncoder.saveBitmapWithDPI(chart,
                     outDir.resolve("target_rps_scaling_" + safe(group.getKey())).toString(),
@@ -149,6 +150,7 @@ public class PlotCommand implements Callable<Integer> {
      */
     private void plotPoolSizeScaling(List<CellStat> cells) throws Exception {
         List<CellStat> asyncCells = cells.stream().filter(c -> "async".equals(c.stack)).toList();
+        // handoff and pinned cells have different mechanics: they get separate figures (arm in the group key).
         Map<String, List<CellStat>> byWorkload = new LinkedHashMap<>();
         for (CellStat c : asyncCells) {
             String calTag = c.calibrationTag == null || c.calibrationTag.isEmpty()
@@ -156,7 +158,8 @@ public class PlotCommand implements Callable<Integer> {
             String camp = c.campaign == null || c.campaign.isEmpty()
                     ? "uncampaigned" : c.campaign;
             byWorkload.computeIfAbsent(c.workload + "_" + c.transport + "_" + calTag + "_" + camp
-                            + "_" + c.tokensPerResponse + "_" + c.promptVariant + "_" + c.aiBackend,
+                            + "_" + c.tokensPerResponse + "_" + c.promptVariant + "_" + c.aiBackend
+                            + ("handoff".equals(c.dispatchMode) ? "_handoff" : ""),
                     x -> new ArrayList<>()).add(c);
         }
         for (var group : byWorkload.entrySet()) {
@@ -208,7 +211,9 @@ public class PlotCommand implements Callable<Integer> {
             String common = String.join("|", c.workload, c.transport,
                     String.valueOf(c.targetRps), String.valueOf(c.cancelRate), calTag, camp,
                     tpr, pv, ab);
-            if ("async".equals(c.stack)) {
+            if ("async".equals(c.stack) && "handoff".equals(c.dispatchMode)) {
+                continue;   // handoff is a different dispatch mechanism; not part of the H1 (pinned vs reactive) pairing
+            } else if ("async".equals(c.stack)) {
                 asyncByShared.computeIfAbsent(common, k -> new ArrayList<>()).add(c);
             } else if ("reactive".equals(c.stack)) {
                 reactiveByShared.put(common, c);
@@ -288,7 +293,9 @@ public class PlotCommand implements Callable<Integer> {
             String common = String.join("|", c.workload, c.transport,
                     String.valueOf(c.targetRps), String.valueOf(c.cancelRate), calTag, camp,
                     tpr, pv, ab);
-            if ("async".equals(c.stack)) {
+            if ("async".equals(c.stack) && "handoff".equals(c.dispatchMode)) {
+                continue;   // handoff is a different dispatch mechanism; not part of the H1 (pinned vs reactive) pairing
+            } else if ("async".equals(c.stack)) {
                 asyncByShared.computeIfAbsent(common, k -> new ArrayList<>()).add(c);
             } else if ("reactive".equals(c.stack)) {
                 reactiveByShared.put(common, c);
@@ -421,11 +428,13 @@ public class PlotCommand implements Callable<Integer> {
                 String tokensPerResponse = (tprIdx >= 0 && tprIdx < f.length) ? f[tprIdx] : "";
                 String promptVariant = (pvIdx >= 0 && pvIdx < f.length) ? f[pvIdx] : "";
                 String aiBackend = (abIdx >= 0 && abIdx < f.length) ? f[abIdx] : "";
+                int dmIdx = headerCols.indexOf("dispatch_mode");
+                String dispatchMode = (dmIdx >= 0 && dmIdx < f.length) ? f[dmIdx] : "";
                 out.add(new CellStat(stack, workload, transport, rps,
                         poolSize, rejectPolicy, cancelRate, calibrationTag, campaign, nRuns,
                         e2eP99Mean, e2eP99CiLow, e2eP99CiHigh,
                         ttftP99Mean, ttftP99CiLow, ttftP99CiHigh, deliveredRps,
-                        tokensPerResponse, promptVariant, aiBackend));
+                        tokensPerResponse, promptVariant, aiBackend, dispatchMode));
             }
         }
         return out;
@@ -445,6 +454,10 @@ public class PlotCommand implements Callable<Integer> {
                     double e2eP99Mean, double e2eP99CiLow, double e2eP99CiHigh,
                     double ttftP99Mean, double ttftP99CiLow, double ttftP99CiHigh,
                     double deliveredRps,
-                    String tokensPerResponse, String promptVariant, String aiBackend) {
+                    String tokensPerResponse, String promptVariant, String aiBackend, String dispatchMode) {
+        /** async-handoff | async-pinned (also legacy async) | reactive. */
+        String arm() {
+            return "async".equals(stack) ? ("handoff".equals(dispatchMode) ? "async-handoff" : "async-pinned") : stack;
+        }
     }
 }
