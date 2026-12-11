@@ -24,6 +24,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
 
 /**
  * Locks the actuator management plane behind HTTP Basic in prod / functional-equivalence
@@ -73,8 +75,10 @@ public class ActuatorSecurityConfig {
 	@Order(2)
 	public SecurityFilterChain appSecurityFilterChain(HttpSecurity http) {
 		try {
+			var browserWrites = new AndRequestMatcher(CsrfFilter.DEFAULT_CSRF_MATCHER,
+					ActuatorSecurityConfig::requiresBrowserToken);
 			return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-				.csrf(csrf -> csrf.ignoringRequestMatchers(ActuatorSecurityConfig::statelessApiRequest))
+				.csrf(csrf -> csrf.requireCsrfProtectionMatcher(browserWrites))
 				.build();
 		}
 		catch (Exception ex) {
@@ -82,15 +86,17 @@ public class ActuatorSecurityConfig {
 		}
 	}
 
-	static boolean statelessApiRequest(HttpServletRequest request) {
-		if ("cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {
-			return false;
+	private static boolean requiresBrowserToken(HttpServletRequest request) {
+		String site = request.getHeader("Sec-Fetch-Site");
+		// Both gateways strip cookies and forward the verified bearer header to the service.
+		if (request.getHeader(HttpHeaders.COOKIE) != null || "cross-site".equals(site)) {
+			return true;
 		}
 		String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
 		if (authorization != null) {
-			return authorization.startsWith("Bearer ") && authorization.length() > 7;
+			return !authorization.regionMatches(true, 0, "Bearer ", 0, 7) || authorization.substring(7).isBlank();
 		}
-		return request.getHeader(HttpHeaders.COOKIE) == null && request.getHeader(HttpHeaders.ORIGIN) == null;
+		return site != null || request.getHeader(HttpHeaders.ORIGIN) != null;
 	}
 
 }
