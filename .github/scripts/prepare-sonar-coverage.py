@@ -23,30 +23,57 @@ TEST_PATTERNS = (
 )
 
 
+def compiled_sources(module):
+    repo = Path.cwd().resolve()
+    sources = {}
+    status = module / "target/maven-status/maven-compiler-plugin/compile"
+    for inputs in status.glob("*/inputFiles.lst"):
+        for line in inputs.read_text().splitlines():
+            path = Path(line).resolve()
+            if path.is_file() and path.is_relative_to(repo):
+                sources.setdefault(path.name, set()).add(path.relative_to(repo))
+    return sources
+
+
 def java_coverage(modules, output):
-    coverage = ET.Element("coverage", version="1")
+    by_path = {}
     for module in modules:
         report = module / "target/site/jacoco/jacoco.xml"
+        compiled = compiled_sources(module)
         file_count = 0
         for package in ET.parse(report).getroot().findall("package"):
             for source in package.findall("sourcefile"):
-                path = module / "src/main/java" / package.attrib["name"] / source.attrib["name"]
                 lines = source.findall("line")
                 if not lines:
                     continue
+                relative = Path(package.attrib["name"], source.attrib["name"])
+                candidates = [p for p in compiled.get(relative.name, ()) if p.parts[-len(relative.parts):] == relative.parts]
+                if len(candidates) > 1:
+                    raise ValueError(f"Ambiguous JaCoCo source in {module}: {candidates}")
+                path = candidates[0] if candidates else module / "src/main/java" / relative
                 if not path.is_file():
                     raise ValueError(f"JaCoCo source path not found: {path}")
-                file = ET.SubElement(coverage, "file", path=str(path))
+                observed = by_path.setdefault(path, {})
                 for line in lines:
                     n = line.attrib
-                    attrs = {"lineNumber": n["nr"], "covered": str(int(n["ci"]) > 0).lower()}
-                    branches = int(n["mb"]) + int(n["cb"])
-                    if branches:
-                        attrs.update(branchesToCover=str(branches), coveredBranches=n["cb"])
-                    ET.SubElement(file, "lineToCover", attrs)
+                    number, hits = int(n["nr"]), int(n["cb"])
+                    branches = int(n["mb"]) + hits
+                    covered, previous, total = observed.get(number, (False, 0, branches))
+                    if total != branches:
+                        raise ValueError(f"Inconsistent branch count for {path}:{number}")
+                    # The XML counts branches without identifying them. Use the best observed count.
+                    observed[number] = (covered or int(n["ci"]) > 0, max(previous, hits), branches)
                 file_count += 1
         if not file_count:
             raise ValueError(f"No Java coverage in {report}")
+    coverage = ET.Element("coverage", version="1")
+    for path, observed in by_path.items():
+        file = ET.SubElement(coverage, "file", path=str(path))
+        for number, (covered, hits, branches) in sorted(observed.items()):
+            attrs = {"lineNumber": str(number), "covered": str(covered).lower()}
+            if branches:
+                attrs.update(branchesToCover=str(branches), coveredBranches=str(hits))
+            ET.SubElement(file, "lineToCover", attrs)
     ET.ElementTree(coverage).write(output, encoding="utf-8", xml_declaration=True)
 
 
