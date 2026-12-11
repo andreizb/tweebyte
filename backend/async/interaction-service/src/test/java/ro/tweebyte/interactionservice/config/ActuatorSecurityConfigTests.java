@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockServletContext;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,13 +58,31 @@ class ActuatorSecurityConfigTests {
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		assertThat(status(post("/likes").header("Sec-Fetch-Site", "cross-site")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(status(post("/likes").header(HttpHeaders.REFERER, "https://ui.example.test/")))
+			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(status(post("/likes").principal(() -> "fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		MockHttpServletRequest sessionWrite = post("/likes").buildRequest(new MockServletContext());
+		sessionWrite.setRequestedSessionId("fixture");
+		sessionWrite.setRequestedSessionIdFromURL(true);
+		assertThat(filter(this.csrf, sessionWrite)).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+	}
+
+	@Test
+	void defaultSessionProtectionRejectsBothStatelessServiceCallers() throws Exception {
+		var defaultFilter = new CsrfFilter(new HttpSessionCsrfTokenRepository());
+		var servlet = new MockServletContext();
+		assertThat(filter(defaultFilter, post("/likes").buildRequest(servlet)))
+			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(filter(defaultFilter,
+				post("/likes").header(HttpHeaders.AUTHORIZATION, "Bearer fixture").buildRequest(servlet)))
+			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 	}
 
 	@Test
 	void acceptsAValidSpringTokenForTheSameSession() throws Exception {
 		MockHttpServletRequest read = get("/likes").header(HttpHeaders.COOKIE, "session=fixture")
 			.buildRequest(new MockServletContext());
-		assertThat(filter(read)).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+		assertThat(filter(this.csrf, read)).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 		CsrfToken token = (CsrfToken) read.getAttribute(CsrfToken.class.getName());
 		String value = token.getToken();
 		assertThat(status(post("/likes").session((MockHttpSession) read.getSession(false))
@@ -72,12 +91,12 @@ class ActuatorSecurityConfigTests {
 	}
 
 	private int status(MockHttpServletRequestBuilder request) throws Exception {
-		return filter(request.buildRequest(new MockServletContext()));
+		return filter(this.csrf, request.buildRequest(new MockServletContext()));
 	}
 
-	private int filter(MockHttpServletRequest request) throws Exception {
+	private int filter(CsrfFilter filter, MockHttpServletRequest request) throws Exception {
 		var response = new MockHttpServletResponse();
-		this.csrf.doFilter(request, response,
+		filter.doFilter(request, response,
 				(req, res) -> ((HttpServletResponse) res).setStatus(HttpServletResponse.SC_NO_CONTENT));
 		return response.getStatus();
 	}
