@@ -312,7 +312,7 @@ def collection_outcome(record, host, workload):
     return ("passed" if valid else "incomplete Collections evidence"), path
 
 
-def inventory(writer, receipts=(), directory_receipts=(), directory_package=None):
+def inventory(writer, receipts=(), directory_receipts=(), directory_package=None, *, recorded_only=False):
     import ai_routes
 
     evidence = gateway_receipts(receipts)
@@ -334,10 +334,13 @@ def inventory(writer, receipts=(), directory_receipts=(), directory_package=None
             is_ai = native_gateway and w["id"].startswith("ai-")
             if is_collection or is_ai:
                 case = w["id"]
+            linked_receipt = evidence.get((host, engine, caller)) if case else None
+            if recorded_only and linked_receipt is None:
+                continue
             gateway = [case, "receipt required" if case else "", "", "", "", "", ""]
             runtime = [""] * (len(runtime_fields) + 1)
-            if case and (host, engine, caller) in evidence:
-                record, path, digest, complete = evidence[(host, engine, caller)]
+            if linked_receipt is not None:
+                record, path, digest, complete = linked_receipt
                 runtime = [json.dumps(record[field], sort_keys=True) if isinstance(record.get(field), dict)
                            else record.get(field, "") for field in runtime_fields]
                 count = record.get("app_topology", {}).get("instances_per_role")
@@ -359,7 +362,7 @@ def inventory(writer, receipts=(), directory_receipts=(), directory_package=None
             writer.writerow((engine, api, caller, executor, arm, provider, w["feature"], w["id"], w["owners"],
                              w["access"], w["behavior"], w["launcher"], status(host, engine, arm, w["id"]), *gateway,
                              json.dumps(w["parameters"], sort_keys=True), *runtime))
-    append_directory(writer, directory_receipts, directory_package)
+    append_directory(writer, directory_receipts, directory_package, recorded_only=recorded_only)
 
 
 def example_target(engine):
@@ -386,6 +389,8 @@ def main():
     inv.add_argument("--directory-receipt", type=Path, action="extend", nargs="+", default=[],
                      help="join four native Micronaut user routes per engine")
     inv.add_argument("--directory-package", type=Path, help="frozen Micronaut directory bundle used for those receipts")
+    inv.add_argument("--recorded-only", action="store_true",
+                     help="export only rows linked to supplied receipts, preserving missing cases and failed outcomes")
     p = commands.add_parser("configure")
     p.add_argument("--target", type=Path, required=True)
     p.add_argument("--engine", choices=ENGINES, required=True)
@@ -403,7 +408,8 @@ def main():
         return
     if args.action == "inventory":
         try:
-            inventory(csv.writer(sys.stdout), args.gateway_receipt, args.directory_receipt, args.directory_package)
+            inventory(csv.writer(sys.stdout), args.gateway_receipt, args.directory_receipt, args.directory_package,
+                      recorded_only=args.recorded_only)
         except (OSError, ValueError, KeyError) as err:
             cli.error(str(err))
         return

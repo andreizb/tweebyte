@@ -415,12 +415,24 @@ jobs:
               --out "$RUNNER_TEMP/native-gateway/$host-$caller" --cucumber || status=1
           done
           exit "$status"
+      - name: Verify and export workload, Cucumber and AI evidence
+        working-directory: ${{ runner.temp }}/native-gateway
+        run: |
+          stage=$(mktemp -d "$RUNNER_TEMP/native-verified.XXXXXXXX")
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/plan.py" inventory --recorded-only \
+            --gateway-receipt */receipt.json > "$stage/workload-inventory.csv"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/journeys.py" \
+            --gateway-receipt */receipt.json > "$stage/cucumber-scenarios.csv"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/journeys.py" --ai-paths \
+            --gateway-receipt */receipt.json > "$stage/ai-database-access.csv"
+          mv -T "$stage" verified
       - name: Retain native gateway qualification records
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: native-sqlserver-${{ matrix.family }}
           path: |
+            ${{ runner.temp }}/native-gateway/verified/*.csv
             ${{ runner.temp }}/native-gateway/*/receipt.json
             ${{ runner.temp }}/native-gateway/*/database-platform.json
             ${{ runner.temp }}/native-gateway/*/package-register.json

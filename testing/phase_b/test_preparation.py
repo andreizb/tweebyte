@@ -951,6 +951,10 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(json.loads(passed[0]["gateway_loaded"]), receipt["loaded"])
             self.assertEqual(json.loads(passed[0]["gateway_jdk"])["tweet"], PINS["jdk"])
             self.assertTrue(any(r["gateway_case_status"] == "case absent" for r in rows))
+            compact = io.StringIO()
+            inventory(csv.writer(compact), [path], recorded_only=True)
+            self.assertEqual(list(csv.DictReader(io.StringIO(compact.getvalue()))),
+                             [r for r in rows if r["gateway_receipt"]])
             with self.assertRaisesRegex(ValueError, "one gateway receipt"):
                 gateway_receipts([path, path])
             for target, change in ((receipt["loaded"]["user"]["driver"], {"version": "0"}),

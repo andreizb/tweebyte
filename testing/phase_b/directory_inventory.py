@@ -111,13 +111,15 @@ def host_register(paths, package):
             "other_libraries": {p: d for p, d in build["packages"].items() if p.startswith("lib/") and p not in host_files}}
 
 
-def append_directory(writer, paths, package):
+def append_directory(writer, paths, package, *, recorded_only=False):
     results = directory_receipts(paths, package)
     checker = "python3 testing/phase_b/check_micronaut_users.py check"
     for engine in ENGINES:
         proof, path, digest = results.get(engine, ({}, "", ""))
         for case, method, workload, route in CASES:
             for arm, provider in (("A", "Micronaut Data R2DBC"), ("B", "frozen adapter"), ("C", "frozen direct")):
+                if recorded_only and (arm != "A" or not proof):
+                    continue
                 status = "requires a frozen published comparison provider" if arm != "A" else "native user directory route"
                 row = ["", "", "", "", "", "", ""]
                 runtime = [""] * 6
