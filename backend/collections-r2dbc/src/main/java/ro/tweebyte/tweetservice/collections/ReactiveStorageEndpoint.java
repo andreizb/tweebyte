@@ -18,7 +18,7 @@ class ReactiveStorageEndpoint {
 
     @GetMapping("/collections/diagnostics/storage")
     Mono<Evidence> role() {
-        String family = switch(db.engine) { case "mariadb" -> "mysql"; case "sqlserver" -> "mssql"; default -> db.engine; };
+        String family = switch(db.engine()) { case "mariadb" -> "mysql"; case "sqlserver" -> "mssql"; default -> db.engine(); };
         String sql = switch (family) {
             case "postgresql" -> "SELECT CASE WHEN pg_is_in_recovery() THEN 'standby' ELSE 'primary' END,version(),split_part(version(),' ',1)";
             case "mysql" -> "SELECT CASE WHEN @@global.read_only=1 THEN 'read-only' ELSE 'writable' END,version(),@@version_comment";

@@ -18,8 +18,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -62,8 +64,18 @@ class ShelfForwarder {
         this.metrics = metrics;
     }
 
-    @RequestMapping(value="/collections/**", produces=MediaType.APPLICATION_JSON_VALUE)
-    Mono<ResponseEntity<String>> forward(ServerHttpRequest request, @RequestBody(required=false) Mono<String> body) {
+    @GetMapping(value="/collections/**", produces=MediaType.APPLICATION_JSON_VALUE)
+    Mono<ResponseEntity<String>> read(ServerHttpRequest request) {
+        return forward(request, Mono.empty());
+    }
+
+    @RequestMapping(value="/collections/**", method={RequestMethod.POST, RequestMethod.PUT},
+            produces=MediaType.APPLICATION_JSON_VALUE)
+    Mono<ResponseEntity<String>> write(ServerHttpRequest request, @RequestBody(required=false) Mono<String> body) {
+        return forward(request, body);
+    }
+
+    private Mono<ResponseEntity<String>> forward(ServerHttpRequest request, Mono<String> body) {
         URI uri = request.getURI();
         // Build the target from a fixed service origin and the application's already matched path.
         URI target = URI.create(this.upstream.toASCIIString() + uri.getRawPath()

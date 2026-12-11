@@ -58,7 +58,7 @@ public class StorageRoutes {
                 if (!reader.isResolvable()) throw new ServiceUnavailableException("No read persistence unit");
                 yield reader.get();
             }
-            default -> throw new BadRequestException("Unknown read preference");
+            case null, default -> throw new BadRequestException("Unknown read preference");
         };
     }
 

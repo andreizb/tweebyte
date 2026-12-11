@@ -13,8 +13,9 @@ import ro.tweebyte.persistence.spi.AsyncSqlProvider.QueryResult;
 record GeneratedValues(String statement, String readback, int keyIndex) {
     private static final String NAME = "(?:[A-Za-z_][A-Za-z0-9_$#]*|\"[A-Za-z_][A-Za-z0-9_$#]*\"|`[A-Za-z_][A-Za-z0-9_$#]*`|\\[[A-Za-z_][A-Za-z0-9_$#]*\\])";
     private static final Pattern INSERT = Pattern.compile("(?is)^\\s*INSERT\\s+INTO\\s+(" + NAME
-            + "(?:\\." + NAME + ")?)\\s*\\((" + NAME + "(?:\\s*,\\s*" + NAME + ")*)\\)\\s*"
-            + "(VALUES)\\s*\\((\\$[1-9][0-9]*(?:\\s*,\\s*\\$[1-9][0-9]*)*)\\)\\s*$");
+            + "(?:\\." + NAME + ")?)\\s*\\(([^()]*)\\)\\s*(VALUES)\\s*\\(([^()]*)\\)\\s*$");
+    private static final Pattern FIELD = Pattern.compile(NAME);
+    private static final Pattern PARAMETER = Pattern.compile("\\$[1-9][0-9]*");
 
     static GeneratedValues plan(String sql, List<String> columns, ProviderDatabase engine) {
         if (columns.isEmpty()) return new GeneratedValues(sql, null, -1);
@@ -27,9 +28,13 @@ record GeneratedValues(String statement, String readback, int keyIndex) {
         if (!insert.matches()) throw new UnsupportedOperationException("Generated values require a single bound INSERT");
         // SQL Server rejects direct OUTPUT for tables with an enabled trigger, including tweets.
         // Reading the assigned key on the same transaction also observes values produced by the trigger.
-        List<String> fields = Arrays.asList(insert.group(2).split("\\s*,\\s*"));
-        String[] parameters = insert.group(4).split("\\s*,\\s*");
-        for (int i = 0; i < fields.size() && parameters.length == fields.size(); i++) {
+        List<String> fields = Arrays.stream(insert.group(2).split(",", -1)).map(String::strip).toList();
+        String[] parameters = Arrays.stream(insert.group(4).split(",", -1)).map(String::strip).toArray(String[]::new);
+        if (fields.size() != parameters.length || !fields.stream().allMatch(FIELD.asMatchPredicate())
+                || !Arrays.stream(parameters).allMatch(PARAMETER.asMatchPredicate())) {
+            throw new UnsupportedOperationException("Generated values require a single bound INSERT");
+        }
+        for (int i = 0; i < fields.size(); i++) {
             String key = fields.get(i);
             if (unquote(key).equalsIgnoreCase("id")) {
                 String readback = "SELECT " + String.join(", ", names) + " FROM " + insert.group(1) + " WHERE " + key + "=$1";

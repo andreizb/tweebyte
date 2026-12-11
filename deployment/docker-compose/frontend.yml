@@ -20,6 +20,8 @@
 # follow the same conventions as the application services.
 services:
   frontend:
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 80
     image: ${REGISTRY:+${REGISTRY}/}${IMAGE_PREFIX:-tweebyte}-frontend:${TAG:-local}
     build:
       # Repo-root-relative (like async.yml's ./backend/async/...): compose resolves build

@@ -27,6 +27,8 @@ def package(revision, out):
         name = "localhost/tweebyte-qualified/frontend:" + portable_tag(digest, revision)
         with tarfile.open(context, "r:") as source:
             nginx = source.extractfile("nginx.conf").read()
+            main_config = source.extractfile("nginx-main.conf") if "nginx-main.conf" in source.getnames() else None
+            nginx_main = main_config.read() if main_config else None
             app_config = source.extractfile("deploy/config.json").read()
         settings = json.loads(app_config)
         if settings["useMock"] or not any(g["id"] == settings["activeGatewayId"] and g["baseUrl"] == "" for g in settings["gateways"]):
@@ -39,9 +41,14 @@ def package(revision, out):
     record, files, configs = inspect_oci(oci, revision, name)
     static = "usr/share/nginx/html/"
     conf = "etc/nginx/conf.d/default.conf"
-    if (files.get(conf) != sha256(nginx).hexdigest() or files.get(static + "assets/config.json") != sha256(app_config).hexdigest()
+    server_files = {conf: sha256(nginx).hexdigest()}
+    if nginx_main is not None:
+        server_files["etc/nginx/nginx.conf"] = sha256(nginx_main).hexdigest()
+    if (any(files.get(path) != digest for path, digest in server_files.items())
+            or files.get(static + "assets/config.json") != sha256(app_config).hexdigest()
             or static + "index.html" not in files or not any(f.startswith(static + "main") and f.endswith(".js") for f in files)
-            or any(f != conf and not f.startswith(static) for f in files)
+            or any(f not in server_files and not f.startswith(static) for f in files)
+            or (nginx_main is not None and any(c.get("User") != "nginx:nginx" for c in configs.values()))
             or any("80/tcp" not in c["ExposedPorts"] or c["Entrypoint"] != ["/docker-entrypoint.sh"] for c in configs.values())):
         raise ValueError("the packaged website differs from the production assets or nginx configuration")
     assets = out / "frontend-files.json"

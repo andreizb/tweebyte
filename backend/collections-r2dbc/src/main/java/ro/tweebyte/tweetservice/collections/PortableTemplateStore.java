@@ -34,8 +34,21 @@ class PortableTemplateStore extends ShelfStore {
     }
 
     @Table("reading_shelf")
-    record BinaryRow(@Id byte[] id, @Column("owner_id") byte[] ownerId, @Column("parent_id") byte[] parentId,
-                     String title, long revision) {
+    static final class BinaryRow {
+        @Id private final byte[] id;
+        @Column("owner_id") private final byte[] ownerId;
+        @Column("parent_id") private final byte[] parentId;
+        private final String title;
+        private final long revision;
+
+        BinaryRow(byte[] id, byte[] ownerId, byte[] parentId, String title, long revision) {
+            this.id = id;
+            this.ownerId = ownerId;
+            this.parentId = parentId;
+            this.title = title;
+            this.revision = revision;
+        }
+
         ReadingShelf.Shelf view() {
             return new ReadingShelf.Shelf(PortableDatabase.uuid(id), PortableDatabase.uuid(ownerId),
                     PortableDatabase.uuid(parentId), title, revision);

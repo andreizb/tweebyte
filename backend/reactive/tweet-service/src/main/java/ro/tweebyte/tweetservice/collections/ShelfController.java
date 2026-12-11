@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,11 @@ import reactor.core.publisher.Mono;
 public class ShelfController {
 
 	private final ShelfStore store;
+
+	@Autowired
+	ShelfController(ObjectProvider<ShelfStore> stores) {
+		this(stores.getObject());
+	}
 
 	public ShelfController(ShelfStore store) {
 		this.store = store;

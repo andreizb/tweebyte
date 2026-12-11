@@ -209,6 +209,6 @@ class Databases(unittest.TestCase):
 
     def test_demo_ids_are_stable_across_engines_and_are_scoped_to_the_owner(self):
         a,b = UUID(int=1),UUID(int=2)
-        self.assertEqual(demo_id(a,"shelf",1),demo_id(a,"shelf",1))
+        self.assertEqual(demo_id(a,"shelf",1),UUID("21c10fe5-1dfd-ef92-c619-35e7b21dceb5"))
         self.assertNotEqual(demo_id(a,"shelf",1),demo_id(b,"shelf",1))
         self.assertNotEqual(demo_id(a,"tweet",1),demo_id(a,"shelf",1))

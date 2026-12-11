@@ -198,8 +198,32 @@ jobs:
       - name: Run shared Cucumber contract against ${{ matrix.profile }}
         run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml verify -P${{ matrix.profile }}
 
+      - name: Export coverage from the packaged services exercised by Cucumber
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python3 testing/phase_b/functional_coverage.py --adapter "$PROFILE" --out "$RUNNER_TEMP/functional-coverage/$PROFILE"
+
       - name: Stop the functional-equivalence infrastructure
         run: ./run.sh runtime down infra functional-equivalence
+
+      - name: Exercise the portable Collections API and record its packaged coverage
+        if: matrix.profile != 'hibernate-mutiny'
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          case "$PROFILE" in
+            quarkus) stack=quarkus-orm ;;
+            micronaut) stack=spring ;;
+            hibernate-stage) stack=jpa ;;
+          esac
+          python3 testing/phase_b/functional_coverage.py --collections "$stack" --out "$RUNNER_TEMP/functional-coverage/collections-$stack"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: functional-coverage-${{ matrix.profile }}
+          path: ${{ runner.temp }}/functional-coverage/
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Install PostgreSQL client for the existing workload seeder
         run: |
@@ -476,7 +500,7 @@ jobs:
   sonarcloud:
     name: SonarQube Cloud quality gate
     runs-on: ubuntu-latest
-    needs: [build-test-lint, frontend, integrations, reactive-provider-maven]
+    needs: [build-test-lint, frontend, integrations, reactive-provider-maven, functional-equivalence-adapters]
     permissions:
       contents: read
     if: needs.integrations.outputs.sonar == 'true'
@@ -511,6 +535,16 @@ jobs:
             )
           done
 
+      - name: Add coverage of portable search and relational SQL contracts
+        run: |
+          module=backend/reactive/tweet-service
+          target=testing-results/sonar-runtime/default-tweet/target
+          mkdir -p "$target/site/jacoco"
+          cp "$module/target/site/jacoco/jacoco.xml" "$target/site/jacoco/"
+          cp -R "$module/target/maven-status" "$target/"
+          ./"$module"/mvnw -f "$module/pom.xml" -B -ntp -Pphase-b -Dtest=WordSimilarityTests,PortableDatabaseTests,JsonTweetColumnsTests \
+            clean test jacoco:report dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
       - name: Generate frontend coverage
         working-directory: frontend
         run: |
@@ -522,6 +556,11 @@ jobs:
           ./backend/reactive/jooq-persistence/run-postgres-check.sh
           ./testing/functional-equivalence/mvnw -B -ntp -f backend/reactive/jooq-persistence/pom.xml \
             dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Verify Collections cache reads, conflicts and committed writes
+        run: |
+          ./testing/functional-equivalence/mvnw -B -ntp -f backend/collections-cache/pom.xml \
+            verify dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
 
       - name: Generate reactive provider coverage and analysis classpaths
         run: |
@@ -546,8 +585,17 @@ jobs:
             "$tools_dir/bin/python" -m coverage run --timid --branch --parallel-mode \
               --source=.github/scripts "$test_script"
           done
+          "$tools_dir/bin/python" -m coverage run --timid --branch --parallel-mode \
+            --source=deployment/collections -m unittest discover -s testing/collections -p test_ui.py
           "$tools_dir/bin/python" -m coverage combine
           "$tools_dir/bin/python" -m coverage xml -o testing-results/sonar/python.xml
+
+      - name: Download functional coverage from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: functional-coverage-*
+          path: testing-results/sonar-runtime
+          merge-multiple: true
 
       - name: Prepare monorepo scanner properties and coverage
         run: python3 .github/scripts/prepare-sonar-coverage.py

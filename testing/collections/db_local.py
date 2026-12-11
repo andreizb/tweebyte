@@ -128,6 +128,7 @@ def main():
     parser.add_argument("--engine",choices=ENGINES,required=True)
     parser.add_argument("--stack",choices=STACKS,default="quarkus-orm")
     parser.add_argument("--project",required=True)
+    parser.add_argument("--jacoco-agent", type=Path, help="instrument the application for a functional coverage check")
     parser.add_argument("--preset",choices=PRESETS,default="sample")
     parser.add_argument("--writers",type=positive,default=1024)
     parser.add_argument("--port",type=positive,default=9192)
@@ -170,6 +171,13 @@ def main():
             env["COLLECTION_INIT_DIR"]=str(area/"database-bootstrap")
         if info.get("replicated"):
             base+=["-f","deployment/collections/local-"+engine+"-standby.yml"]
+        if args.jacoco_agent is not None:
+            agent = args.jacoco_agent.resolve(strict=True)
+            override = area / "functional-coverage.json"
+            write_json(override, {"services": {"api": {"volumes": [{"type": "bind", "source": str(agent),
+                "target": "/jacoco-agent.jar", "read_only": True}], "environment": {"JAVA_TOOL_OPTIONS":
+                "-Xms256m -Xmx512m -javaagent:/jacoco-agent.jar=destfile=/tmp/tweebyte.exec,includes=ro.tweebyte.*"}}}})
+            base += ["-f", str(override)]
         if args.action in ("config","down"):
             subprocess.run(base+(["config","--quiet"] if args.action=="config" else ["down"]),cwd=ROOT,env=env,check=True)
             return

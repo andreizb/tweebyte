@@ -13,6 +13,9 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "testing/collections"))
+from db_demo import install as install_portable_demo
+
 STATE=ROOT/"testing-results"/"collections-ui"
 COMPOSE=ROOT/"deployment"/"docker-compose"
 STACKS=("async","loom","reactive","jooq","micronaut","quarkus","quarkus-orm","hibernate-stage","hibernate-mutiny")
@@ -34,19 +37,15 @@ def private_target(raw):
     return raw.rstrip("/")+"/"
 
 
-def command(argv, env):
-    subprocess.run(argv,cwd=ROOT,env=env,check=True)
-
-
-def seed(cmd, env, viewer, owners):
+def seed(compose, env, viewer, owners):
     source = ROOT / "testing" / "collections"
-    preamble = (source / "demo-functions.sql").read_text()
+    preamble = "\\getenv viewer TWEEBYTE_SEED_VIEWER\n\\getenv owners TWEEBYTE_SEED_OWNERS\n" + (source / "demo-functions.sql").read_text()
+    seed_env = dict(env, TWEEBYTE_SEED_VIEWER=str(viewer), TWEEBYTE_SEED_OWNERS=str(owners))
     for service, script in (("user", "users"), ("tweet", "tweets"), ("interaction", "follows")):
         sql = preamble + "\n" + (source / f"demo-{script}.sql").read_text()
-        psql = ["exec", "-T", service + "-service-db", "psql", "-Xq", "-U", "postgres",
-                "-d", service + "_service_db", "-v", "ON_ERROR_STOP=1",
-                "-v", f"viewer={viewer}", "-v", f"owners={owners}"]
-        subprocess.run(cmd + psql, input=sql, text=True, cwd=ROOT, env=env, check=True)
+        subprocess.run(["docker", "compose", *compose, "exec", "-T", "-e", "TWEEBYTE_SEED_VIEWER", "-e", "TWEEBYTE_SEED_OWNERS",
+                        service + "-service-db", "psql", "-Xq", "-U", "postgres", "-d", service + "_service_db",
+                        "-v", "ON_ERROR_STOP=1"], input=sql, text=True, cwd=ROOT, env=seed_env, check=True)
     print(f"Seeded {owners} readers, {owners * 256} posts and {owners * 7} collections for {viewer}.")
 
 
@@ -94,7 +93,7 @@ def main():
                    FRONTEND_PORT=str(args.port),ASYNC_ADDITIONAL_PROFILES="loom" if args.stack=="loom" else "",
                    AI_BACKEND="mock",IMAGE_PREFIX="tweebyte-collections-ui",TAG="local")
         layer="async" if args.stack in ("async","loom") else "reactive"
-        cmd=["docker","compose","--project-directory",str(ROOT),"-p","twcoll-ui","--env-file",str(conf),
+        cmd=["--project-directory",str(ROOT),"-p","twcoll-ui","--env-file",str(conf),
              "--profile","full","-f",str(COMPOSE/"infrastructure.yml"),"-f",str(COMPOSE/(layer+".yml"))]
         services = ["frontend","keycloak"]
         if args.stack=="quarkus-orm":
@@ -107,7 +106,7 @@ def main():
             cmd+=["-f",str(ROOT/"deployment/collections/ui-external-collections.yml")]
         cmd+=["-f",str(COMPOSE/"frontend.yml"),"-f",str(ROOT/"deployment/collections/ui-private.yml")]
         if args.action=="down":
-            command(cmd+["down","--remove-orphans"],env)
+            subprocess.run(["docker","compose",*cmd,"down","--remove-orphans"],cwd=ROOT,env=env,check=True)
             return
         if args.action=="seed":
             if args.collections_url:
@@ -116,15 +115,15 @@ def main():
                     parser.error("the UI preset and the portable fixture must agree")
             seed(cmd, env, args.owner, presets[args.preset])
             if args.collections_url:
-                command([sys.executable,str(ROOT/"testing/collections/db_demo.py"),"--fixture",str(args.collections_fixture),
-                         "--fixture-id",str(args.fixture_id),"--owner",str(args.owner)],env)
+                install_portable_demo(args.collections_fixture, args.fixture_id, args.owner)
+                print("Portable demo projection verified.")
             return
-        command(["docker","run","--rm","--user",env["TWEEBYTE_SERVICE_USER"],
+        subprocess.run(["docker","run","--rm","--user",env["TWEEBYTE_SERVICE_USER"],
                  "-e","TWEEBYTE_TLS_KEYSTORE_PASSWORD","-e","TWEEBYTE_TLS_TRUSTSTORE_PASSWORD",
                  "-v",str(tls)+":/tls","-v",str(COMPOSE/"tls/gen-certs.sh")+":/generator.sh:ro",
                  "-v",str(ROOT/"deployment/collections/prepare-pki.sh")+":/prepare.sh:ro",
-                 JDK,"sh","/prepare.sh"],env)
-        command(cmd+["up","-d","--build","--remove-orphans","--wait",*services],env)
+                 JDK,"sh","/prepare.sh"],cwd=ROOT,env=env,check=True)
+        subprocess.run(["docker","compose",*cmd,"up","-d","--build","--remove-orphans","--wait",*services],cwd=ROOT,env=env,check=True)
         print(f"http://127.0.0.1:{args.port}/shelves")
 
 

@@ -18,6 +18,7 @@ RUN npm run build
 
 # --- Stage 2: serve ---------------------------------------------------------------
 FROM scratch AS site
+COPY nginx-main.conf /etc/nginx/nginx.conf
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/tweebyte/browser /usr/share/nginx/html
 # Prod runtime config (real backend, same-origin) overrides the bundled dev config.
@@ -25,6 +26,7 @@ COPY --chmod=644 deploy/config.json /usr/share/nginx/html/assets/config.json
 
 FROM nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
 COPY --from=site / /
+USER nginx:nginx
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
     CMD wget -qO- http://localhost/ >/dev/null 2>&1 || exit 1

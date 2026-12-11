@@ -8,6 +8,7 @@ import java.util.ArrayList;
 
 import io.r2dbc.spi.ConnectionFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -22,7 +23,7 @@ import org.springframework.data.relational.core.mapping.NamingStrategy;
 @Configuration(proxyBeanMethods = false)
 public class RelationalConfiguration {
 	@Bean
-	R2dbcCustomConversions r2dbcCustomConversions(ConnectionFactory factory,
+	R2dbcCustomConversions r2dbcCustomConversions(@Qualifier("connectionFactory") ConnectionFactory factory,
 			@Value("${tweebyte.database.binary-uuid:false}") boolean binary,
 			@Value("${tweebyte.database.json-media:false}") boolean jsonMedia) {
 		var codecs = new ArrayList<>();

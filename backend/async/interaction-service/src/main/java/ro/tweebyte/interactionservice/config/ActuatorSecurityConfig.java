@@ -5,18 +5,19 @@
 
 package ro.tweebyte.interactionservice.config;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -61,7 +62,6 @@ public class ActuatorSecurityConfig {
 				.httpBasic(Customizer.withDefaults())
 				.authenticationManager(new ProviderManager(provider))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-				.csrf(AbstractHttpConfigurer::disable)
 				.build();
 		}
 		catch (Exception ex) {
@@ -74,12 +74,23 @@ public class ActuatorSecurityConfig {
 	public SecurityFilterChain appSecurityFilterChain(HttpSecurity http) {
 		try {
 			return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-				.csrf(AbstractHttpConfigurer::disable)
+				.csrf(csrf -> csrf.ignoringRequestMatchers(ActuatorSecurityConfig::statelessApiRequest))
 				.build();
 		}
 		catch (Exception ex) {
 			throw new IllegalStateException("Failed to configure security filter chain", ex);
 		}
+	}
+
+	static boolean statelessApiRequest(HttpServletRequest request) {
+		if ("cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {
+			return false;
+		}
+		String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+		if (authorization != null) {
+			return authorization.startsWith("Bearer ") && authorization.length() > 7;
+		}
+		return request.getHeader(HttpHeaders.COOKIE) == null && request.getHeader(HttpHeaders.ORIGIN) == null;
 	}
 
 }

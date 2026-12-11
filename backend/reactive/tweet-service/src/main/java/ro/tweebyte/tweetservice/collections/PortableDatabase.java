@@ -34,6 +34,10 @@ class PortableDatabase implements ShelfDatabase {
 		this.transactions = TransactionalOperator.create(tx);
 	}
 
+	String engine() {
+		return this.engine;
+	}
+
 	boolean binaryKeys() {
 		return this.engine.equals("mysql") || this.engine.equals("mariadb") || this.engine.equals("oracle");
 	}

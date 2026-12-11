@@ -11,6 +11,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,7 +33,12 @@ public class ShelfController {
 
 	private final Executor executor;
 
-	public ShelfController(ShelfStore store, @Qualifier("ioExecutor") Executor executor) {
+	@Autowired
+	ShelfController(ObjectProvider<ShelfStore> stores, @Qualifier("ioExecutor") Executor executor) {
+		this(stores.getObject(), executor);
+	}
+
+	public ShelfController(ShelfStore store, Executor executor) {
 		this.store = store;
 		this.executor = executor;
 	}

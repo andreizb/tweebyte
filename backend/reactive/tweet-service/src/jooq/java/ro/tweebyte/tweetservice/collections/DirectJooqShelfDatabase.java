@@ -15,6 +15,7 @@ import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -29,7 +30,7 @@ class DirectJooqShelfDatabase implements ShelfDatabase {
 	private final DSLContext queries;
 
 	@Autowired
-	DirectJooqShelfDatabase(ConnectionFactory pool) {
+	DirectJooqShelfDatabase(@Qualifier("connectionFactory") ConnectionFactory pool) {
 		this(DSL.using(pool, JooqR2dbcConfiguration.dialect(pool)));
 	}
 

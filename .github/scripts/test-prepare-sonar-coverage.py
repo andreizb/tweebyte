@@ -71,7 +71,7 @@ class TestSonarCoverage(unittest.TestCase):
         for module in modules:
             inputs = module / "target/maven-status/maven-compiler-plugin/compile/default-compile/inputFiles.lst"
             inputs.parent.mkdir(parents=True)
-            inputs.write_text(str(source.resolve()) + "\n")
+            inputs.write_text(str(Path.cwd() / "backend/.." / source) + "\n")
             report = module / "target/site/jacoco/jacoco.xml"
             report.parent.mkdir(parents=True)
             report.write_text(JACOCO if module == modules[0] else JACOCO.replace('mb="1" cb="1"', 'mb="0" cb="2"'))

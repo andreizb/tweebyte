@@ -152,7 +152,7 @@ public final class WordSimilarity {
 		// pg_trgm stores three bytes of its legacy checksum for multibyte UTF-8 trigrams.
 		int crc = -1;
 		for (byte value : new String(new int[] { a, b, c }, 0, 3).getBytes(StandardCharsets.UTF_8)) {
-			crc = (crc << 8) ^ CRC[((crc >>> 24) ^ value) & 255];
+			crc = (crc << 8) ^ CRC[(crc >>> 24) ^ Byte.toUnsignedInt(value)];
 		}
 		crc = ~crc;
 		return ((crc & 255) << 16) | (crc & 0xff00) | ((crc >>> 16) & 255);
