@@ -1,0 +1,7 @@
+prompt,arm,n_runs,offered_rps,main_s,attempts,validated_completions,failures,indeterminate,interrupted
+short,async-pinned,2,2,60,241,241,0,0,0
+short,reactive,2,2,60,241,241,0,0,0
+medium,async-pinned,2,2,60,242,242,0,0,0
+medium,reactive,2,2,60,242,242,0,0,0
+long,async-pinned,1,2,60,121,119,2,0,0
+long,reactive,2,2,60,241,241,0,0,0
