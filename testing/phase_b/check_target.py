@@ -15,6 +15,9 @@ from render import IDENTITY, PORT, ROUTING_PATH, ROUTING_XML, TLS, database_trus
 def verify_fixture(directory, engine):
     manifest = directory / "manifest.json"
     bundle = json.loads(manifest.read_text())
+    if bundle["format"] not in (1, 2) or (bundle["format"] == 2 and
+            not re.fullmatch(r"[a-f0-9]{64}", str(bundle.get("logical_seed_sha256", "")))):
+        raise ValueError("unrecognized fixture format or missing logical seed digest")
     if bundle["engine"] != engine or set(bundle["roles"]) != set(ROLES):
         raise ValueError("fixture engine or service ownership differs from the plan")
     files = set()

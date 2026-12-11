@@ -6,6 +6,8 @@ The same four service images and frontend image can be referenced from a local o
 
 From the repository root, use a fresh output directory. The commands below only generate files. The sample fixture is small enough for functional checks. The community and archive fixtures have 800 and 8,000 owners and at least 256 saved posts per owner.
 
+Each owner’s tweet with a hashtag and a mention is one second newer than the bulk posts. It appears on the first feed page on all five engines, including SQL Server with its native UUID ordering. Fixture format 2 records a common SHA-256 over the generated rows, synthetic media and workload inputs before engine-specific SQL encoding. Read and edit trial exports include this digest in their fixture identity. Historical format 1 receipts retain their original identity.
+
 ```sh
 D=testing-results/native-target
 mkdir -p "$D"

@@ -37,6 +37,16 @@ jobs:
             python3 testing/phase_b/plan.py example-target --engine "$engine" > "$RUNNER_TEMP/target-$engine.json"
             python3 testing/phase_b/plan.py configure --target "$RUNNER_TEMP/target-$engine.json" \
               --engine "$engine" --host spring-jpa --caller platform > "$RUNNER_TEMP/plan-$engine.json"
+            python3 testing/phase_b/fixture.py --engine "$engine" --scale sample --writers 2 \
+              --fixture-id 3fcf4f85-468a-4a00-9e45-570e5e3b27e7 --out "$RUNNER_TEMP/fixture-$engine"
+            for workload in authenticated-profile-read ordered-feed-page; do
+              python3 testing/phase_b/read_trial.py prepare --workload "$workload" \
+                --fixture "$RUNNER_TEMP/fixture-$engine" --plan "$RUNNER_TEMP/plan-$engine.json" \
+                --gateway https://gateway.example.test --physical-id "$(python3 -c 'import uuid; print(uuid.uuid4())')" \
+                --phase functional --site ci --block-id native --pair-id "$workload" --condition-id "$engine" --order 1 \
+                --key-count 2 --rate-per-second 4 --seconds 2 --preallocated-vus 2 --max-vus 4 \
+                --timeout-seconds 10 --drain-seconds 10 --out "$RUNNER_TEMP/$engine-$workload"
+            done
           done
       - name: Replay the published streaming results
         run: |

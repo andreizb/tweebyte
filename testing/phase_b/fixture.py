@@ -31,6 +31,8 @@ COLS = {
     "retweets": "id,original_tweet_id,retweeter_id,content,created_at,media_ids",
 }
 STAMP = "2026-01-02 03:04:05"
+# Keep the enriched tweet in the measured feed even on engines with a different native UUID sort order.
+SOCIAL_TWEET_STAMP = "2026-01-02 03:04:06"
 
 
 def download_data():
@@ -84,7 +86,7 @@ def rows(role, owners, writers):
         for n in range(1, owners + 1):
             owner, tweet, tag = uuid_text(1, n), uuid_text(6, n), uuid_text(7, n)
             mentioned = n % owners + 1
-            yield "tweets", (tweet, owner, 0, initial_tweet_content(n, owners), STAMP, [PREVIEW])
+            yield "tweets", (tweet, owner, 0, initial_tweet_content(n, owners), SOCIAL_TWEET_STAMP, [PREVIEW])
             yield "hashtags", (tag, "topic" + str(n))
             yield "tweet_hashtag", (tweet, tag)
             yield "mentions", (uuid_text(9, n), uuid_text(1, mentioned), "reader" + str(mentioned), tweet)
@@ -146,6 +148,9 @@ def sql_checks(engine, role, counts, token):
             f"JOIN tweet_hashtag th ON th.tweet_id=t.id JOIN hashtags h ON h.id=th.hashtag_id "
             f"WHERE t.id={uid(6, 1)} AND t.user_id={uid(1, 1)} AND t.version=0 AND h.text='topic1' "
             f"AND m.user_id={uid(1, 2)} AND m.text='reader2')=1")
+        checks["feed-enriched-root"] = (f"EXISTS (SELECT 1 FROM tweets t WHERE t.id={uid(6, 1)} "
+            f"AND NOT EXISTS (SELECT 1 FROM tweets peer WHERE peer.user_id=t.user_id AND peer.id<>t.id "
+            f"AND peer.created_at>=t.created_at))")
         checks["bookmark-edges"] = ("(SELECT COUNT(*) FROM shelf_entry e JOIN reading_shelf s ON s.id=e.shelf_id "
                                     f"JOIN tweets t ON t.id=e.tweet_id WHERE s.revision=0)={counts['shelf_entry']}")
     if role == "interaction":
@@ -173,6 +178,9 @@ def generate(engine, scale, writers, token, dest):
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         stage = Path(tmp) / "bundle"
         write_migrations(engine, stage)
+        logical = sha256()
+        def record_logical(value):
+            logical.update((json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode())
         specs = {}
         for role in ROLES:
             folder = stage / role
@@ -186,8 +194,10 @@ def generate(engine, scale, writers, token, dest):
                     for aid, mime, data in ((PREVIEW, "image/jpeg", (ASSETS / "cpu-image-preview/synthetic-256.jpg").read_bytes()),
                                             (DOWNLOAD, "text/plain", download_data())):
                         out.write(asset_sql(engine, aid, mime, data, STAMP))
+                        record_logical([role, "media_assets", aid, mime, STAMP, sha256(data).hexdigest()])
                     counts["media_assets"] = 3  # Includes the application's permanent avatar.
                 for table, record in rows(role, owners, writers):
+                    record_logical([role, table, record])
                     columns = COLS[table]
                     values = ",".join(literal(engine, c, value) for c, value in zip(columns.split(","), record, strict=True))
                     out.write(f"INSERT INTO {table} ({columns}) VALUES ({values});\n")
@@ -206,7 +216,8 @@ def generate(engine, scale, writers, token, dest):
             specs[role] = {"tables": counts, "probes": sorted(checks)}
         workload_inputs(stage, owners)
         files = {str(f.relative_to(stage)): stream_hash(f) for f in sorted(stage.rglob("*")) if f.is_file()}
-        manifest = {"format": 1, "fixture_id": token, "engine": engine, "scale": scale,
+        record_logical({name: digest for name, digest in files.items() if name.startswith("inputs/")})
+        manifest = {"format": 2, "fixture_id": token, "engine": engine, "scale": scale, "logical_seed_sha256": logical.hexdigest(),
                     "owners": owners, "writers": writers, "roles": specs, "sha256": files}
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
         stage.rename(dest)

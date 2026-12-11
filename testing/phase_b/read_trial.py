@@ -13,7 +13,7 @@ from uuid import UUID
 
 from admission import admission, file_ref
 from check_target import verify_fixture
-from conditional_trial import PHASES, canonical, plan_identity, write_json
+from conditional_trial import PHASES, canonical, fixture_identity, plan_identity, write_json
 from jmeter_runtime import TOOLS
 from read_samples import read_points, reconcile
 from read_witness import FEED, PAGE_COUNT, PAGE_SIZE, PROFILE, cohort, snapshot, vendor_query
@@ -38,10 +38,6 @@ def schedule(workload, load, count):
     return offered, canonical([workload, PAGE_SIZE, PAGE_COUNT[workload], load, count, file_sha(SCRIPT), file_sha(VALIDATOR)])
 
 
-def fixture_hash(manifest, keys):
-    return canonical([manifest["fixture_id"], manifest["scale"], manifest["owners"], manifest["writers"], keys])
-
-
 def prepare(args):
     plan = read(args.plan)
     digest = verify_fixture(args.fixture, plan["engine"])
@@ -61,7 +57,7 @@ def prepare(args):
     identity = {**plan_identity(plan), "physical_trial_id": str(UUID(str(args.physical_id))), "phase": args.phase,
                 "site": args.site, "block_id": args.block_id, "pair_id": args.pair_id, "condition_id": args.condition_id,
                 "order_in_pair": args.order, "retry_of": str(args.retry_of) if args.retry_of else "", "workload": args.workload,
-                "fixture_id": manifest["fixture_id"], "fixture_manifest_sha256": digest, "logical_fixture_sha256": fixture_hash(manifest, keys),
+                "fixture_id": manifest["fixture_id"], "fixture_manifest_sha256": digest, "logical_fixture_sha256": fixture_identity(manifest, keys),
                 "offered_schedule_sha256": schedule_hash, "key_count": len(keys), **load}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     if args.out.exists():
@@ -102,7 +98,7 @@ def preflight(args, trial, keys):
         raise ValueError("fixture changed since preparation")
     manifest = read(args.fixture / "manifest.json")
     if (identity["fixture_id"] != manifest["fixture_id"] or keys != cohort(args.fixture, manifest["owners"], len(keys))
-            or identity["logical_fixture_sha256"] != fixture_hash(manifest, keys)):
+            or identity["logical_fixture_sha256"] != fixture_identity(manifest, keys)):
         raise ValueError("owner cohort differs from the verified fixture")
     if engine in ("oracle", "sqlserver") and plan["database_topology"] == "primary-standby" and live.get("fixture_id") != identity["fixture_id"]:
         raise ValueError("external topology evidence must identify the trial fixture")

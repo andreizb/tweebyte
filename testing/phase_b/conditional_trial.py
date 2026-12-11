@@ -66,7 +66,10 @@ def plan_identity(plan):
 
 
 def fixture_identity(manifest, keys):
-    return canonical([manifest["fixture_id"], manifest["scale"], manifest["owners"], manifest["writers"], keys])
+    fields = [manifest["fixture_id"], manifest["scale"], manifest["owners"], manifest["writers"], keys]
+    if manifest["format"] == 2:
+        fields.append(manifest["logical_seed_sha256"])
+    return canonical(fields)
 
 
 def schedule_identity(load, count):

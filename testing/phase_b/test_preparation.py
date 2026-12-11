@@ -39,6 +39,7 @@ from paths import write as write_paths
 from estimate import estimate
 from effort import activities
 from fixture import DOWNLOAD, PREVIEW, generate
+from conditional_trial import canonical, fixture_identity
 from journeys import checked_tree, common_feature_rows, dimensions, matched_websites, observed as observed_journeys, partitioned
 from inspect_workloads import verified_cases
 from jmeter_runtime import artifact
@@ -1238,12 +1239,14 @@ class PreparationTests(unittest.TestCase):
 
     def test_all_engines_have_deterministic_service_owned_fixtures(self):
         counts = None
+        logical_seeds = set()
         for engine in ENGINES:
             with self.subTest(engine=engine), tempfile.TemporaryDirectory() as temp:
                 d = Path(temp) / "fixture"
                 a = generate(engine, "sample", 4, TOKEN, d)
                 b = generate(engine, "sample", 4, TOKEN, Path(temp) / "copy")
                 self.assertEqual(a, b)
+                logical_seeds.add(a["logical_seed_sha256"])
                 self.assertEqual(set(a["roles"]), {"user", "tweet", "interaction"})
                 biography = d / "user/migration/V2__empty_profile_biography.sql"
                 self.assertEqual(biography.is_file(), engine == "oracle")
@@ -1263,6 +1266,18 @@ class PreparationTests(unittest.TestCase):
                     reset = (d / role / "reset.sql").read_text().splitlines()
                     self.assertTrue(all(str(TOKEN) in line and f"service_role='{role}'" in line for line in reset))
                 self.assertIn("000000000000", (d / "user/reset.sql").read_text().replace("-", ""))
+        self.assertEqual(len(logical_seeds), 1)
+
+    def test_trial_identity_distinguishes_changed_rows_with_the_same_fixture_id_and_counts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            current = generate("sqlserver", "sample", 2, TOKEN, root / "new")
+            with patch("fixture.SOCIAL_TWEET_STAMP", "2026-01-02 03:04:05"):
+                tied = generate("sqlserver", "sample", 2, TOKEN, root / "tied")
+            self.assertEqual(current["roles"], tied["roles"])
+            self.assertNotEqual(fixture_identity(current, []), fixture_identity(tied, []))
+            legacy = {key: tied[key] for key in ("fixture_id", "scale", "owners", "writers")}
+            self.assertEqual(fixture_identity({**legacy, "format": 1}, []), canonical([*legacy.values(), []]))
 
     def test_trace_detects_raw_bypass_even_with_an_adapter_sibling(self):
         common = {"role": "tweet", "operation": "replace-mentions", "phase": "application", "trace": "r"}
