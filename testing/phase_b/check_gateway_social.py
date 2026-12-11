@@ -280,10 +280,10 @@ def verify_journeys(edge, server, role_proof, fixture_id):
                  [f"/tweet-service/tweets/{owner}/feed?page={n}&size={PAGE_SIZE}" for n in range(len(reference["pages"]))])
         pages = [expect(call("GET", path), 200) for path in paths]
         payload = json.dumps({"workload": workload, "reference": reference, "pages": pages}, sort_keys=True)
-        subprocess.run(["node", str(Path(__file__).with_name("check_read_payload.mjs")), "--gateway"],
-                       input=payload, text=True, check=True)
+        contract = subprocess.run(["node", str(Path(__file__).with_name("check_read_payload.mjs")), "--gateway"],
+                                  input=payload, text=True, stdout=subprocess.PIPE, check=True)
         return {"paths": paths, "ordered_ids": [[post["id"] for post in page] for page in reference["pages"]],
-                "sql_and_http_sha256": sha256(payload.encode()).hexdigest()}
+                "sql_and_http_sha256": sha256(payload.encode()).hexdigest(), **json.loads(contract.stdout)}
     def popular_hashtags():
         actual = expect(call("GET", "/tweet-service/tweets/hashtag/popular"), 200)
         column = key_sql(server.engine, "h.id")

@@ -5,12 +5,41 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { matchesRead } from './read_response.mjs';
 
+function rejectCorruptRelations(reference, pages) {
+  const checks = [];
+  for (const field of ['hashtags', 'mentions']) {
+    const page = reference.pages.findIndex(posts => posts.some(post => post[field]?.length));
+    assert.ok(page >= 0, 'the selected feed must exercise ' + field);
+    const slot = reference.pages[page].findIndex(post => post[field].length);
+    function rejects(change, name) {
+      const posts = structuredClone(pages[page]);
+      change(posts[slot][field], posts);
+      assert.equal(matchesRead('ordered-feed-page', posts, reference, page), false, field + '-' + name);
+      checks.push(field + '-' + name);
+    }
+    rejects(items => items.pop(), 'omitted');
+    rejects(items => items.push({ ...items[0] }), 'duplicated');
+    rejects(items => { items[0].id = 'unregistered-id'; }, 'wrong-id');
+    rejects(items => { items[0].text += '-different'; }, 'wrong-text');
+    rejects((items, posts) => {
+      const other = posts[(slot + 1) % posts.length];
+      (other[field] ??= []).push(items.pop());
+    }, 'wrong-tweet');
+    if (field === 'mentions') {
+      rejects(items => { items[0].user_id = 'unregistered-user'; }, 'wrong-user');
+    }
+  }
+  return checks;
+}
+
 if (process.argv[2] === '--gateway') {
   const { workload, reference, pages } = JSON.parse(readFileSync(0, 'utf8'));
   assert.equal(pages.length, reference.pages.length);
   for (const [page, response] of pages.entries()) {
     assert.ok(matchesRead(workload, response, reference, page), workload + ' page ' + page + ' differs from primary SQL');
   }
+  console.log(JSON.stringify({ checked_pages: pages.length,
+    rejected_corruptions: workload === 'ordered-feed-page' ? rejectCorruptRelations(reference, pages) : [] }));
   process.exit(0);
 }
 
@@ -33,6 +62,9 @@ const http = {
       '/tweet-service/tweets/' + owner + '/feed?page=' + page + '&size=' + trial.page_size : '/user-service/users/' + owner;
     assert.equal(url, trial.gateway + path);
     assert.equal(options.headers.Authorization, 'Bearer ' + tokens[owner]);
+    assert.equal(options.headers['X-Request-ID'], trial.identity.physical_trial_id + '/' + ordinal);
+    assert.equal(execution.vu.metrics.metadata.request_id, options.headers['X-Request-ID']);
+    assert.equal(Object.keys(options.tags).length, 1);
     assert.deepEqual(Array.from(options.responseCallback), [200]);
     assert.equal(options.tags.name, trial.identity.workload);
     assert.equal(execution.vu.metrics.metadata.read_attempt, String(ordinal));
@@ -76,6 +108,11 @@ for (let ordinal = 0; ordinal < expected.length * trial.pages; ordinal++) {
     { ...post, user_id: ref.author } : { ...post });
   const body = posts => trial.identity.workload === 'ordered-feed-page' ? posts :
     { id: ref.owner, user_name: ref.handle, followers: ref.followers, following: ref.following, tweets: posts };
+  if (trial.identity.workload === 'ordered-feed-page' && page === 0) {
+    rejectCorruptRelations(ref, ref.pages.map(posts => posts.map(post => ({ ...post, user_id: ref.author }))));
+    const unordered = good.map(post => ({ ...post, hashtags: post.hashtags.toReversed(), mentions: post.mentions.toReversed() }));
+    assert.ok(matchesRead(trial.identity.workload, unordered, ref, page));
+  }
   for (const [status, json, verdict] of [
     [200, () => body(good), 'read'], [200, () => body(good.toReversed()), 'wrong-body'],
     [200, () => body(good.map(p => ({ ...p, user_id: 'another-owner' }))), 'wrong-body'],

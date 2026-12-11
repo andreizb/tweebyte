@@ -15,7 +15,7 @@ from fixture import generate, uuid_text
 from plan import configure, example_target
 from read_samples import read_points, reconcile
 from read_trial import admit, bundle, finish, prepare, schedule
-from read_witness import FEED, PAGE_COUNT, PAGE_SIZE, PROFILE, cohort, snapshot
+from read_witness import FEED, PAGE_COUNT, PAGE_SIZE, PROFILE, cohort, feed_relations, snapshot
 from register import file_sha
 from trial_register import export
 
@@ -63,6 +63,13 @@ class ReadTrialTests(unittest.TestCase):
             if "FROM tweets" in sql:
                 self.assertIn("ORDER BY created_at DESC,id DESC", sql)
                 return "\n".join(uuid_text(3, 100*n+j) for j in range(PAGE_SIZE * PAGE_COUNT[name]))
+            if "FROM tweet_hashtag" in sql or "FROM mentions" in sql:
+                roots = sql.split(" IN (")[1].split("'")
+                tag = "FROM tweet_hashtag" in sql
+                user = "" if tag else uuid_text(1, 2).replace("-", "")
+                return "\n".join(roots[slot].replace("-", "") + uuid_text(7 if tag else 9, i).replace("-", "") +
+                                 user + ("topic" if tag else "reader") + str(i) + "|#"
+                                 for slot, i in ((1, 2), (1, 1), (3, 3)))
             if "FROM likes" in sql:
                 return sql.split(" IN (")[1].split("'")[1]
             return ""
@@ -73,7 +80,8 @@ class ReadTrialTests(unittest.TestCase):
             tags = {"physical_trial_id": trial["identity"]["physical_trial_id"], "scenario": "reads", "name": trial["identity"]["workload"]}
             for name, value in (("read_assessments", 1), ("http_reqs", 1), ("http_req_duration", 10+i)):
                 more = {"outcome": outcome} if name == "read_assessments" else {"method": "GET", "status": str(status)}
-                yield {"type": "Point", "metric": name, "data": {"tags": dict(tags, **more), "metadata": {"read_attempt": str(i)},
+                metadata = {"read_attempt": str(i), "request_id": f"{tags['physical_trial_id']}/{i}"}
+                yield {"type": "Point", "metric": name, "data": {"tags": dict(tags, **more), "metadata": metadata,
                        "value": value, "time": "2000-01-01T00:00:00Z"}}
 
     def raw(self, path, points):
@@ -90,6 +98,20 @@ class ReadTrialTests(unittest.TestCase):
             result = subprocess.run(["node", "--experimental-vm-modules", js, self.args.bundle, file],
                                     check=True, capture_output=True, text=True)
             self.assertEqual(json.loads(result.stdout)["cases"], 6 * len(keys) * trial["pages"])
+
+    def test_primary_sql_membership_rejects_duplicate_and_unselected_edges(self):
+        root, tag = uuid_text(3, 1), uuid_text(7, 1)
+        edge = root.replace("-", "") + tag.replace("-", "") + "topic|#  |#   "
+        for engine in ("postgresql", "oracle", "sqlserver", "mysql", "mariadb"):
+            posts = {root: {}}
+            def query(role, sql):
+                self.assertEqual(role, "tweet")
+                return edge if "FROM tweet_hashtag" in sql else ""
+            feed_relations(engine, "0", posts, query)
+            self.assertEqual(posts[root], {"hashtags": [{"id": tag, "text": "topic|#  "}], "mentions": []})
+            for corrupted in (edge + "\n" + edge, "f" * 32 + edge[32:], edge.rstrip()[:-2]):
+                with self.assertRaises(ValueError):
+                    feed_relations(engine, "0", posts, lambda *_: corrupted)
 
     def test_five_engines_check_all_role_fences_and_wrong_follow_before_tweets(self):
         keys = cohort(self.fixture, 4, 1)
@@ -124,12 +146,16 @@ class ReadTrialTests(unittest.TestCase):
     def test_duplicates_cross_trial_points_and_overwritten_inputs_are_rejected(self):
         trial, keys = self.inputs(FEED)
         points = list(self.points(trial, [(200, "read")]))
-        for poison in ("duplicate", "foreign", "setup"):
+        for poison in ("duplicate", "foreign", "uncorrelated", "missing-id", "setup"):
             bad = json.loads(json.dumps(points))
             if poison == "duplicate":
                 bad.append(bad[0])
             elif poison == "foreign":
                 bad[0]["data"]["tags"]["physical_trial_id"] = str(uuid4())
+            elif poison == "uncorrelated":
+                bad[0]["data"]["metadata"]["request_id"] += "0"
+            elif poison == "missing-id":
+                del bad[0]["data"]["metadata"]["request_id"]
             else:
                 bad[1]["data"]["tags"]["method"] = "POST"
             with self.assertRaises(ValueError):

@@ -43,6 +43,39 @@ def uuid_rows(raw):
     return [str(UUID(row.strip())) for row in raw.splitlines() if row.strip()]
 
 
+def feed_relations(engine, in_page, posts, query):
+    joins = (("hashtags", "tweet_hashtag th JOIN hashtags h ON th.hashtag_id=h.id", "th.tweet_id", ("h.id",), "h.text"),
+             ("mentions", "mentions m", "m.tweet_id", ("m.id", "m.user_id"), "m.text"))
+    for field, table, root, identifiers, text in joins:
+        # Vendor clients print one string per row. Each UUID occupies exactly 32 hex characters.
+        columns = [key_sql(engine, column) for column in (root, *identifiers)] + [text, "'|#'"]
+        projection = ("CONCAT(" + ",".join(columns) + ")" if engine in ("mysql", "mariadb", "sqlserver")
+                      else "||".join(columns))
+        raw = query("tweet", f"SELECT {projection} FROM {table} WHERE {root} IN ({in_page});")
+        for post in posts.values():
+            post[field] = []
+        seen = set()
+        for line in raw.splitlines():
+            row = line.rstrip()
+            if not row:
+                continue
+            if not row.endswith("|#"):
+                raise ValueError(f"incomplete {field} relation in the primary SQL projection")
+            row = row[:-2]
+            width = 32 * (1 + len(identifiers))
+            root_id, *ids = [str(UUID(hex=row[i:i+32])) for i in range(0, width, 32)]
+            identity = (root_id, ids[0]) if field == "hashtags" else ids[0]
+            if root_id not in posts or identity in seen or not row[width:]:
+                raise ValueError(f"invalid or duplicate {field} relation in the primary SQL projection")
+            seen.add(identity)
+            item = {"id": ids[0], "text": row[width:]}
+            if field == "mentions":
+                item["user_id"] = ids[1]
+            posts[root_id][field].append(item)
+        for post in posts.values():
+            post[field].sort(key=lambda row: row["id"])
+
+
 def snapshot(engine, fixture_id, workload, keys, query):
     for role in ROLES:
         verify_primary_fixture(engine, fixture_id, role, partial(query, role))
@@ -67,6 +100,10 @@ def snapshot(engine, fixture_id, workload, keys, query):
             raise ValueError("independent SQL did not return the expected full, distinct pages")
         in_page = ",".join(encoded_uuid(engine, value) for value in ids)
         posts = {value: {"id": value} for value in ids}
+        if workload == FEED:
+            feed_relations(engine, in_page, posts, query)
+            if not any(post["hashtags"] and post["mentions"] for post in posts.values()):
+                raise ValueError("the selected feed must include a committed tweet with both a hashtag and a mention")
         for field, table, column, predicate in (("likes_count", "likes", "likeable_id", " AND likeable_type='TWEET'"),
                                                 ("replies_count", "replies", "tweet_id", ""),
                                                 ("retweets_count", "retweets", "original_tweet_id", "")):

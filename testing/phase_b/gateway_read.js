@@ -35,9 +35,11 @@ export default function () {
   const page = Math.floor(ordinal / expected.length) % reference.pages.length;
   const path = workload === 'authenticated-profile-read' ? '/user-service/users/' + reference.owner :
     '/tweet-service/tweets/' + reference.owner + '/feed?page=' + page + '&size=' + trial.page_size;
+  const requestId = trial.identity.physical_trial_id + '/' + ordinal;
   exec.vu.metrics.metadata.read_attempt = String(ordinal);
+  exec.vu.metrics.metadata.request_id = requestId;
   const response = http.get(trial.gateway + path, {
-    headers: { Authorization: 'Bearer ' + tokens[index] }, tags: { name: workload },
+    headers: { Authorization: 'Bearer ' + tokens[index], 'X-Request-ID': requestId }, tags: { name: workload },
     timeout: load.timeout_seconds + 's', responseCallback: http.expectedStatuses(200),
   });
   let outcome = 'http-error';
