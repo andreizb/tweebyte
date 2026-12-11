@@ -1,0 +1,321 @@
+{
+  "_comment": "Complete native streaming benchmark. The rate and repetition grid is shared by all three arms within each workload.",
+  "probe_output": {
+    "workloads": [
+      "W1"
+    ],
+    "tokens": [
+      64,
+      150,
+      400
+    ],
+    "rates": [
+      100,
+      200,
+      400
+    ],
+    "reps": 1,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ]
+  },
+  "probe_buffered": {
+    "workloads": [
+      "W1"
+    ],
+    "rates": [
+      100,
+      200,
+      400
+    ],
+    "reps": 3,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ]
+  },
+  "probe_live": {
+    "endpoint": "W1: POST /tweets/ai/users/00000000-0000-0000-0000-000000000001/conversations/<fresh uuid>/summarize, Accept: text/event-stream, body {\"prompt\": <prompts.json short|medium|long>}; tweet-service then streams from LIVE_LLM_BASE_URL/v1/chat/completions with model LIVE_LLM_MODEL",
+    "workloads": [
+      "W1"
+    ],
+    "prompts": [
+      "short",
+      "medium",
+      "long"
+    ],
+    "rates": [
+      2
+    ],
+    "reps_by_prompt_arm": {
+      "short": {
+        "async-pinned": 2,
+        "reactive": 2
+      },
+      "medium": {
+        "async-pinned": 2,
+        "reactive": 2
+      },
+      "long": {
+        "async-pinned": 1,
+        "reactive": 2
+      }
+    },
+    "warmup_s": 30,
+    "main_s": 60,
+    "arms": [
+      "async-pinned",
+      "reactive"
+    ],
+    "default_live_max_tokens": 200,
+    "timing_label": "k6 first-byte time (timings.waiting) is HTTP TTFB, a proxy for TTFT; it is reported as http_ttfb_*"
+  },
+  "estimate_assumptions": {
+    "_note": "Wall-clock model for the dry-run. These are ASSUMPTIONS, not measurements; override with AI_EST_*.",
+    "infra_up_s": 120,
+    "analysis_build_and_ingest_s": 180,
+    "boot_s": 90,
+    "teardown_s": 20,
+    "per_run_overhead_s": 15,
+    "drain_worst_case_s": 60,
+    "drain_typical_s": 10
+  },
+  "calibration_sha256": "bd67945e84987a5eafbf5fc6f5c7fdeaa0e8266675d740f83637c3c4ac0ff7c6",
+  "grid_rps_by_workload": {
+    "W0": [
+      10,
+      25,
+      50,
+      75,
+      100,
+      125,
+      150,
+      175,
+      190,
+      200,
+      205,
+      210,
+      215,
+      220,
+      225,
+      230,
+      250,
+      260,
+      275,
+      285,
+      300,
+      350,
+      400,
+      500,
+      650
+    ],
+    "W1": [
+      10,
+      25,
+      50,
+      75,
+      100,
+      125,
+      150,
+      175,
+      190,
+      195,
+      200,
+      205,
+      210,
+      215,
+      220,
+      225,
+      250,
+      300,
+      350,
+      400,
+      500,
+      650
+    ],
+    "W2": [
+      10,
+      25,
+      50,
+      75,
+      100,
+      120,
+      125,
+      130,
+      135,
+      140,
+      145,
+      150,
+      155,
+      175,
+      190,
+      200,
+      210,
+      225,
+      250,
+      300,
+      350,
+      400,
+      500,
+      650
+    ]
+  },
+  "primary": {
+    "pool": 400,
+    "queue_capacity": 4000,
+    "reject_policy": "abort",
+    "mock_tokens": 150,
+    "mock_itl_ms": 11,
+    "tokens_per_response": 150,
+    "prealloc_vus": 15000,
+    "max_vus": 30000,
+    "ramp_s": 20,
+    "warmup_s": 60,
+    "main_s": 180,
+    "graceful_stop_s": 60,
+    "calibration_tag": "qwen-3.5-4b-mlxlm-v2",
+    "reps_by_cell": {
+      "W0": {
+        "205": 5,
+        "210": 5,
+        "215": 5,
+        "220": 5,
+        "225": 5,
+        "230": 5,
+        "260": 5,
+        "275": 5,
+        "285": 5
+      },
+      "W1": {
+        "190": 5,
+        "195": 5,
+        "200": 5,
+        "205": 5,
+        "210": 5,
+        "215": 5,
+        "220": 5
+      },
+      "W2": {
+        "120": 5,
+        "125": 5,
+        "130": 5,
+        "135": 5,
+        "140": 5,
+        "145": 5,
+        "150": 5,
+        "155": 5
+      }
+    },
+    "default_reps": 1,
+    "arms": [
+      "async-pinned",
+      "async-handoff",
+      "reactive"
+    ],
+    "workloads": [
+      "W0",
+      "W1",
+      "W2"
+    ]
+  },
+  "transition": false,
+  "pool_sweep": {
+    "locked": true,
+    "arms": [
+      "async-pinned"
+    ],
+    "pools": [
+      200,
+      400,
+      800
+    ],
+    "runs_per_cell": 3,
+    "assumed_residency_s": {
+      "W0": 1.84,
+      "W1": 2.0,
+      "W2": 2.9
+    },
+    "bracket_factors": [
+      0.9,
+      0.95,
+      1.0,
+      1.05,
+      1.1
+    ],
+    "rate_step": 5,
+    "rates": {
+      "W0": {
+        "200": [
+          100,
+          105,
+          110,
+          115,
+          120
+        ],
+        "400": [
+          195,
+          205,
+          215,
+          230,
+          240
+        ],
+        "800": [
+          390,
+          415,
+          435,
+          455,
+          480
+        ]
+      },
+      "W1": {
+        "200": [
+          90,
+          95,
+          100,
+          105,
+          110
+        ],
+        "400": [
+          180,
+          190,
+          200,
+          210,
+          220
+        ],
+        "800": [
+          150,
+          160,
+          170,
+          180,
+          190,
+          200,
+          250
+        ]
+      },
+      "W2": {
+        "200": [
+          60,
+          65,
+          70,
+          75,
+          80
+        ],
+        "400": [
+          125,
+          130,
+          140,
+          145,
+          150
+        ],
+        "800": [
+          250,
+          260,
+          275,
+          290,
+          305
+        ]
+      }
+    }
+  }
+}
