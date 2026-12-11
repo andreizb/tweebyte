@@ -1,0 +1,27 @@
+{
+  "_comment": "Pool sweep candidate rates. After the pilot, put explicit per-workload/per-pool rates in `rates` (e.g. {\"W1\": {\"400\": [190,200,210]}}) and set locked=true: a locked sweep REFUSES to plan unless every workload x pool has explicit rates. While unlocked, rates are derived as knee*factor with knee = T / assumed_residency_s, residencies taken from RESULTS.md 4.2/4.3 (T=400 knee: W0 between 210 and 225, W1 about 200, W2 between 125 and 150). Override the file path with AI_POOL_SWEEP_FILE. No log-normal load A/B arm exists.",
+  "locked": false,
+  "arms": [
+    "async-pinned"
+  ],
+  "pools": [
+    200,
+    400,
+    800
+  ],
+  "runs_per_cell": 3,
+  "assumed_residency_s": {
+    "W0": 1.84,
+    "W1": 2.0,
+    "W2": 2.9
+  },
+  "bracket_factors": [
+    0.9,
+    0.95,
+    1.0,
+    1.05,
+    1.1
+  ],
+  "rate_step": 5,
+  "rates": {}
+}
