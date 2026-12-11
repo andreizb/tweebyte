@@ -1220,7 +1220,6 @@ main() {
   if [[ -z "$ACTUATOR_URL" ]]; then
     ACTUATOR_URL="${BASE_URL}/actuator/prometheus"
   fi
-  resolve_docker_addressing
 
   require_positive_int "WARMUP seconds" "$(secs_from_duration "$WARMUP_SECS_RAW")"
   MAIN_SECS="$(secs_from_duration "$DURATION")"
@@ -1238,6 +1237,7 @@ main() {
   mkdir -p "$RESULTS_ROOT"
   OUT_DIR="$(mktemp -d "${RESULTS_ROOT}/results_${WORKLOAD_SLUG}_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
   cleanup_result_init "$OUT_DIR" k6 "$RUNS" "${CONCURRENCY_LIST[*]}"
+  resolve_docker_addressing
   {
     echo "git_sha=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
     if git -C "$REPO_ROOT" diff --quiet HEAD -- 2>/dev/null; then
