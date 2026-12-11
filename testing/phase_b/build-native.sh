@@ -54,8 +54,9 @@ for host in "${hosts[@]}"; do
     if ! docker run --rm --cpus 1 --memory 1792m \
         --mount "type=bind,src=$snapshot/backend,dst=/src/backend" \
         --mount "type=bind,src=$snapshot/deployment/phase-b/package-native.sh,dst=/src/package-native.sh,readonly" \
-        --mount "type=bind,src=$cache,dst=/root/.m2" --mount "type=bind,src=$out/bundles,dst=/bundles" \
-        -e MAVEN_OPTS=-Xmx640m "$jdk" bash /src/package-native.sh "$role" "$package_host" "/bundles/$key" > "$out/$key.log" 2>&1; then
+        --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+        --mount "type=bind,src=$cache,dst=/maven" --mount "type=bind,src=$out/bundles,dst=/bundles" \
+        -e "MAVEN_OPTS=-Xmx640m -Duser.home=/tmp -Dmaven.repo.local=/maven/repository" "$jdk" bash /src/package-native.sh "$role" "$package_host" "/bundles/$key" > "$out/$key.log" 2>&1; then
       printf '%s\n' "$key" >> "$out/failed-bundles.txt"
       status=1
     fi

@@ -14,15 +14,15 @@ Run the fixture check with `python3 testing/phase_b/check_fixture.py --engine po
 
 Four service JARs from public commit `563cf4fe49d0c29ed8f53b74b4db3f42e610916b` were packaged once for Linux ARM64 and AMD64. The same service and frontend images ran on all five engines with one application instance per role, one primary and READ COMMITTED. The observed repository callers used platform threads. Each data service loaded Hibernate ORM 7.4.15.Final on Eclipse Temurin 25.0.5.1+2-LTS.
 
-| Server | Loaded JDBC driver | 16 gateway journeys | Browser registration, post and reload |
-|---|---|---|---|
-| PostgreSQL 16.15 | `org.postgresql.jdbc.PgConnection` 42.7.14 | 16/16 | Passed, committed user and tweet verified |
-| Oracle AI Database 26ai Free 23.26.3.0.0 | `oracle.jdbc.driver.T4CConnection` 23.26.4.0.0 | 16/16 | Passed, committed user and tweet verified |
-| SQL Server 2022 Developer CU27 (16.0.4295.3, x86-64 emulation) | `com.microsoft.sqlserver.jdbc.SQLServerConnection` 13.6.2.jre11 | 16/16 | Passed, committed user and tweet verified |
-| MySQL Community 8.4.11 | `com.mysql.cj.jdbc.ConnectionImpl` 26.10.0 | 16/16 | Passed, committed user and tweet verified |
-| MariaDB 11.4.13 | `org.mariadb.jdbc.Connection` 3.5.11 | 16/16 | Passed, committed user and tweet verified |
+| Server | Loaded JDBC driver | Gateway journeys | Full Cucumber suite | Browser registration, post and reload |
+|---|---|---|---|---|
+| PostgreSQL 16.15 | `org.postgresql.jdbc.PgConnection` 42.7.14 | 16/16 | 401/401 | Passed, committed user and tweet verified |
+| Oracle AI Database 26ai Free 23.26.3.0.0 | `oracle.jdbc.driver.T4CConnection` 23.26.4.0.0 | 16/16 | 401/401 | Passed, committed user and tweet verified |
+| SQL Server 2022 Developer CU27 (16.0.4295.3, x86-64 emulation) | `com.microsoft.sqlserver.jdbc.SQLServerConnection` 13.6.2.jre11 | 16/16 | 401/401 | Passed, committed user and tweet verified |
+| MySQL Community 8.4.11 | `com.mysql.cj.jdbc.ConnectionImpl` 26.10.0 | 16/16 | 401/401 | Passed, committed user and tweet verified |
+| MariaDB 11.4.13 | `org.mariadb.jdbc.Connection` 3.5.11 | 16/16 | 401/401 | Passed, committed user and tweet verified |
 
-The gateway checks included authenticated profile reads, ordered feed pagination, follow relationships, search, hashtags, counts, media and racing edits. The Collections checks exercised owner rejection, a conflicting write, forced rollback, post-commit reads and the bookmark graph. Each engine also served four synthetic AI requests covering streaming and buffering. These functional checks produced no timing measurements. The complete website scenario suite and deployments with additional instances have separate receipts.
+The gateway checks included authenticated profile reads, ordered feed pagination, follow relationships, search, hashtags, counts, media and racing edits. The Collections checks exercised owner rejection, a conflicting write, forced rollback, post-commit reads and the bookmark graph. Each engine also served four synthetic AI requests covering streaming and buffering. These functional checks produced no timing measurements. The full suite used the same Cucumber revision `4edd413a03b2a00cbea40f5f15482086f195882c` across all five databases. All 2,005 scenarios passed with zero failures, errors or skips. This qualification used a single application instance and primary database.
 
 | Service | Packaged JAR SHA-256 | Multi-platform OCI index digest |
 |---|---|---|
@@ -32,6 +32,12 @@ The gateway checks included authenticated profile reads, ordered feed pagination
 | interaction | `942522c874b77e5a6251d72acfa7ac614feec70287526e4aa40117d3d1b9b54b` | `sha256:9d94cce9f033d1c238baa9a57a2aec9c7b444dcffb1c4950d8ce9a7b1e063f3d` |
 
 The OCI register SHA-256 is `8425427e3f735957800b4554e284a7177a98ddcfab51facb0cd26e1aa1820e22`. The loader checks both platforms’ manifests and the archive digest before use. The per-engine receipt records loaded JDBC and provider JAR digests, the database image, server edition, process identity, browser result and independent database assertions. [Reproduction commands](../deployment/phase-b/README.md)
+
+### Quarkus 4.0.2 Collections qualification
+
+The service built from `edd286dff58837ec4abd4ef44792bebea072f013` passed lookup, pagination, catalog, tree, create, rename and append through the authenticated gateway on all five engines. All 35 route-and-engine checks passed. JVM method-entry recordings identified the REST and Hibernate Mutiny session threads. The native SQL checks verified committed bookmarks and revisions and zero residual rows after a forced failed batch. The five-engine Java archive SHA-256 is `c12a22a15932a28f2be4c5e2c6228ff34e987c0463fbe7f0fd2314e61e82800e`.
+
+The stock Quarkus 4.0.2 platform is a separately qualified Collections host. Its loaded libraries and the two augmentation failures under the shared stack are recorded in the [native runbook](../deployment/phase-b/README.md).
 
 ## 1. Functional Equivalence
 

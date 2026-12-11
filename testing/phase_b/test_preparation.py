@@ -19,7 +19,7 @@ from check_micronaut_users import classify_batch, loaded_libraries as micronaut_
 from check_standalone_shelves import check_tls_log, isolation_rows, run_container
 from check_xa_recovery import confirm_named_writes, verify_crash
 from check_quarkus_service import loaded_clients
-from combined_inventory import native_row as quarkus_workload_row
+from combined_inventory import native_row as quarkus_workload_row, qualified_routes
 import quarkus_calls
 from quarkus_inventory import gateway_contract as quarkus_gateway_contract
 from app_instances import access_counts, checked_media_resets, routed_changes
@@ -70,6 +70,13 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(wait_for_interaction_restart(edge, "member-one", identity), urls)
         self.assertEqual([call.args for call in probe.call_args_list], [(url + "/v3/api-docs",) for url in urls])
         self.assertTrue(all(call.kwargs["context"] is identity for call in probe.call_args_list))
+
+    def test_quarkus_inventory_requires_distinct_selected_releases_and_all_engine_routes(self):
+        for platforms in ((), ("4.0.2", "4.0.2"), ("unknown",)):
+            with self.subTest(platforms=platforms), self.assertRaisesRegex(ValueError, "distinct registered"):
+                qualified_routes([], platforms)
+        with self.assertRaisesRegex(ValueError, "seven verified routes"):
+            qualified_routes([], ("4.0.2",))
 
     def test_quarkus_mixed_workload_combines_two_routes_from_one_qualified_runtime(self):
         common = dict(engine="mysql", platform="4.0.1", application_commit="source", gateway_sha256="gateway",
