@@ -7,6 +7,7 @@ package ro.tweebyte.tweetservice.controller;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -187,6 +188,47 @@ class AiControllerTests {
 			.exchange()
 			.expectStatus()
 			.isOk();
+	}
+
+	@Test
+	void bufferedUsesDecimalPointHeadersUnderDecimalCommaLocale() {
+		Locale previous = Locale.getDefault();
+		Locale previousFormat = Locale.getDefault(Locale.Category.FORMAT);
+		Locale.setDefault(Locale.GERMANY);
+		Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
+		try {
+			assertThat(String.format("%.3f", 1.25)).isEqualTo("1,250");
+
+			stubChatClientStream(Flux.just("foo", "bar"));
+			this.webTestClient.post()
+				.uri(AI_BASE + "/buffered")
+				.contentType(MediaType.APPLICATION_JSON)
+				.bodyValue(Map.of("prompt", "hi"))
+				.exchange()
+				.expectStatus()
+				.isOk()
+				.expectHeader()
+				.value("X-Tweebyte-TTFT-Ms", val -> assertThat(val).matches("\\d+\\.\\d{3}").doesNotContain(","))
+				.expectHeader()
+				.value("X-Tweebyte-E2E-Ms", val -> assertThat(val).matches("\\d+\\.\\d{3}").doesNotContain(","));
+
+			stubChatClientStream(Flux.empty());
+			this.webTestClient.post()
+				.uri(AI_BASE + "/buffered")
+				.contentType(MediaType.APPLICATION_JSON)
+				.bodyValue(Map.of("prompt", "empty"))
+				.exchange()
+				.expectStatus()
+				.isOk()
+				.expectHeader()
+				.valueEquals("X-Tweebyte-TTFT-Ms", "-1.000")
+				.expectHeader()
+				.value("X-Tweebyte-E2E-Ms", val -> assertThat(val).matches("\\d+\\.\\d{3}").doesNotContain(","));
+		}
+		finally {
+			Locale.setDefault(previous);
+			Locale.setDefault(Locale.Category.FORMAT, previousFormat);
+		}
 	}
 
 	@Test

@@ -1,0 +1,7 @@
+prompt_size,repetition,main_starts,indeterminate_well_framed,incomplete_http_200,transport_errors
+short,n1,120,120,0,0
+short,n2,120,120,0,0
+medium,n1,121,121,0,0
+medium,n2,121,121,0,0
+long,n1,121,120,1,0
+long,n2,121,118,3,0
