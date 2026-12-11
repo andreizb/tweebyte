@@ -27,6 +27,17 @@ class IntegrationFreezeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "four service images"):
             verify_integration(direct, {**self.images, "tweet": self.images["user"]}, self.freeze)
 
+    def test_published_commit_can_identify_a_checksummed_candidate(self):
+        candidate = self.freeze["published_candidate"]
+        del candidate["release"]
+        base = "https://github.com/example/provider/"
+        candidate["source_url"] = base + "commit/" + candidate["commit"]
+        verify_integration(self.plan, self.images, self.freeze)
+        for ref in ("tree/main", "commit/" + "f" * 40):
+            candidate["source_url"] = base + ref
+            with self.assertRaisesRegex(ValueError, "matching published commit"):
+                verify_integration(self.plan, self.images, self.freeze)
+
     def test_missing_duplicate_and_different_bytes_block_the_comparison(self):
         for change in ("missing", "duplicate", "mismatched"):
             freeze = deepcopy(self.freeze)

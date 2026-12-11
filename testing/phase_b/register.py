@@ -170,11 +170,16 @@ def verify_contents(libs, packages, tree_file, host, engine, role, comparison_dr
     for original, patch in (comparison_drivers or {}).items():
         if original not in PINS["drivers"][engine] or not patch.get("reason") or not re.fullmatch(r"[0-9a-f]{64}", patch["sha256"]):
             raise ValueError("invalid frozen driver difference")
-        if patch["coordinate"] != original and original in resolved:
-            raise ValueError("both stock and replacement driver present")
-        pins[patch["coordinate"]] = patch["version"]
-        if original in mandatory:
-            mandatory = (mandatory - {original}) | {patch["coordinate"]}
+        replacement = patch["coordinate"]
+        if replacement != original:
+            if original in resolved:
+                raise ValueError("both stock and replacement driver present")
+            if replacement.split(":")[-1] == original.split(":")[-1]:
+                # Boot names nested JARs by artifact and version. Check this filename once,
+                # against the replacement's exact tree coordinate, version and digest.
+                pins.pop(original)
+        pins[replacement] = patch["version"]
+        mandatory = (mandatory - {original}) | {replacement}
     reg = {}
     for ga, expected in pins.items():
         group, artifact = ga.split(":")

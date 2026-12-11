@@ -23,11 +23,13 @@ def verify_integration(plan, images, freeze):
     if set(freeze["roles"]) != roles or deployment["images"] != {role: images[role] for role in roles}:
         raise ValueError("the four service images must match the qualification freeze")
     candidate = freeze["published_candidate"]
-    release = urlsplit(candidate["release"])
-    if (release.scheme != "https" or release.netloc != "github.com" or release.query or release.fragment
-            or not re.fullmatch(r"/[^/]+/[^/]+/releases/tag/.+", release.path)
-            or not re.fullmatch(r"[a-f0-9]{40}", candidate["commit"])):
-        raise ValueError("a versioned GitHub release and exact provider commit are required")
+    revision = candidate["commit"]
+    published = urlsplit(candidate.get("source_url") or candidate.get("release", ""))
+    versioned = (re.fullmatch(r"/[^/]+/[^/]+/releases/tag/.+", published.path)
+                 or re.fullmatch(r"/[^/]+/[^/]+/commit/" + re.escape(revision), published.path))
+    if (not re.fullmatch(r"[a-f0-9]{40}", revision) or published.scheme != "https"
+            or published.netloc != "github.com" or published.query or published.fragment or not versioned):
+        raise ValueError("a versioned GitHub release or matching published commit is required")
     if plan["arm"] == "B" and (not freeze.get("adapter") or not freeze.get("required_operations")):
         raise ValueError("the adapter freeze requires its name and traced application operations")
     provider, drivers = candidate["coordinates"], candidate["driver_coordinates"][plan["engine"]]

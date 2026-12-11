@@ -1369,6 +1369,37 @@ class PreparationTests(unittest.TestCase):
                 with self.subTest(case=case), self.assertRaises(ValueError):
                     package(**{case: True})
 
+    def test_repackaged_driver_reuses_the_name_and_requires_the_registered_bytes(self):
+        original = "org.postgresql:r2dbc-postgresql"
+        replacement = "example.vendor:r2dbc-postgresql"
+        digest = "d" * 64
+        versions = {**PINS["shared"], **PINS["drivers"]["postgresql"]}
+        runtime = {ga: versions[ga] for ga in required("spring-jpa", "postgresql", "tweet")}
+        runtime[replacement] = "2.0-test"
+        libs = {f"BOOT-INF/lib/{ga.split(':')[1]}-{version}.jar": digest for ga, version in runtime.items()}
+        patches = {original: {"coordinate": replacement, "version": "2.0-test", "sha256": digest,
+                              "reason": "registered alternative transport"}}
+        with tempfile.TemporaryDirectory() as work:
+            tree = Path(work) / "runtime-tree.json"
+            def check():
+                nodes = [{"groupId": ga.split(":")[0], "artifactId": ga.split(":")[1], "version": version}
+                         for ga, version in runtime.items()]
+                tree.write_text(json.dumps({"groupId": "test", "artifactId": "app", "version": "1", "children": nodes}))
+                return verify_contents(libs, {}, tree, "spring-jpa", "postgresql", "tweet", patches)
+            self.assertEqual(check()["shared"][replacement]["sha256"], digest)
+            stock = f"BOOT-INF/lib/r2dbc-postgresql-{versions[original]}.jar"
+            libs[stock] = digest
+            with self.assertRaisesRegex(ValueError, "one packaged library"):
+                check()
+            del libs[stock]
+            runtime[original] = versions[original]
+            with self.assertRaisesRegex(ValueError, "both stock and replacement"):
+                check()
+            del runtime[original]
+            libs["BOOT-INF/lib/r2dbc-postgresql-2.0-test.jar"] = "a" * 64
+            with self.assertRaisesRegex(ValueError, "differs from the frozen"):
+                check()
+
     def test_binary_context_preserves_libraries_and_rejects_changes_outside_the_app_jar(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
