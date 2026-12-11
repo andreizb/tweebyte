@@ -10,7 +10,7 @@ import java.util.function.LongSupplier;
 import ro.tweebyte.tweetservice.service.ai.StreamDispatchMode;
 
 /**
- * Per-stream coordinator that guarantees:
+ * Coordinates terminal outcomes and worker occupancy for one SSE stream.
  * <ol>
  * <li>Each SSE stream claims at most one {@link StreamTerminalOutcome}, even under
  * competing emitter, upstream, timer, tool, or rejection callbacks.</li>
