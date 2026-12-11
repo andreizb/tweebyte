@@ -13,8 +13,10 @@ import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -116,9 +118,52 @@ public class ThreadConfiguration {
 		Counter rejectionCounter = Counter.builder("tweebyte.pool.rejections")
 			.description("Count of tasks rejected by the stream executor (delegates to the configured reject policy)")
 			.register(registry);
+		AtomicLong workerBusyNanos = new AtomicLong();
+		FunctionCounter
+			.builder("tweebyte.pool.worker.busy", workerBusyNanos, nanos -> nanos.get() / 1_000_000_000.0)
+			.baseUnit("seconds")
+			.description("Cumulative busy time spent executing tasks on streamExecutor worker threads")
+			.register(registry);
 		RejectedExecutionHandler countingHandler = new CountingRejectionHandler(baseHandler, rejectionCounter);
-		return new ThreadPoolExecutor(this.streamPoolSize, this.streamPoolSize, 60L, TimeUnit.SECONDS, queue,
-				countingHandler);
+		return new BusyTrackingThreadPoolExecutor(this.streamPoolSize, this.streamPoolSize, 60L, TimeUnit.SECONDS,
+				queue, countingHandler, workerBusyNanos);
+	}
+
+	/**
+	 * {@link ThreadPoolExecutor} subclass that accumulates per-task worker busy time
+	 * between {@link #beforeExecute} and {@link #afterExecute} (excluding queue wait and
+	 * caller-runs invocations), while preserving {@code instanceof ThreadPoolExecutor}.
+	 */
+	static final class BusyTrackingThreadPoolExecutor extends ThreadPoolExecutor {
+
+		private final AtomicLong busyNanos;
+
+		private final ThreadLocal<Long> taskStartNanos = ThreadLocal.withInitial(() -> 0L);
+
+		BusyTrackingThreadPoolExecutor(int corePoolSize, int maximumPoolSize, long keepAliveTime, TimeUnit unit,
+				BlockingQueue<Runnable> workQueue, RejectedExecutionHandler handler, AtomicLong busyNanos) {
+			super(corePoolSize, maximumPoolSize, keepAliveTime, unit, workQueue, handler);
+			this.busyNanos = busyNanos;
+		}
+
+		@Override
+		protected void beforeExecute(Thread t, Runnable r) {
+			super.beforeExecute(t, r);
+			this.taskStartNanos.set(System.nanoTime());
+		}
+
+		@Override
+		protected void afterExecute(Runnable r, Throwable t) {
+			try {
+				long start = this.taskStartNanos.get();
+				this.taskStartNanos.remove();
+				this.busyNanos.addAndGet(Math.max(0L, System.nanoTime() - start));
+			}
+			finally {
+				super.afterExecute(r, t);
+			}
+		}
+
 	}
 
 	/**
