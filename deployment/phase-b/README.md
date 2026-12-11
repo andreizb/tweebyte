@@ -409,6 +409,16 @@ python3 testing/phase_b/quarkus_releases.py --out "$D/quarkus-release-comparison
 
 The existing Cucumber suite can reuse an already-running functional target. Supply `TWEEBYTE_FE_ENGINE`, the matching `TWEEBYTE_FE_FIXTURE` directory, and `TWEEBYTE_FE_<ROLE>_JDBC_URL`, `_USER` and `_PASSWORD` for USER, TWEET and INTERACTION. The suite checks every store's fixture marker and the reset file checksums before clearing the first store. Use dedicated synthetic identity and cache services. Supply `TWEEBYTE_FE_KEYCLOAK_URL`, `_REALM`, `_ADMIN`, `_PASSWORD` and `TWEEBYTE_FE_REDIS_HOST`, `_PORT`, `_DB`. The reset deletes identities from the selected realm and clears that Redis logical database. Point `fe.gateway.base.url` and the FE TLS settings at the target. Run the [existing suite](../../testing/functional-equivalence/README.md) with `-DFE_REUSE_STACK=true`. The tweet revision scenario uses two gateway connections and an independent SQL witness.
 
+### Verifying a single repository request
+
+Capture the observer events around one authenticated request after opening the connection pool. Stop the recording before independent SQL verification. The repository entry records the implementation class and the caller's actual thread. The physical statement records its driver JAR and call stack.
+
+```sh
+python3 testing/phase_b/request_trace.py --events "$D/request-events.json" --contract "$D/request-contract.json"
+```
+
+The contract identifies the expected entry layer, implementation class, JAR, required methods, platform or virtual caller, driver JAR and SQL provider packages. A raw statement reaching the same driver without a registered provider frame fails the check. The R2DBC control in `testing/phase_b/r2dbc_trace/R2dbcBypassControl.java` records one such read. Keep each role's contract and recording with its package register.
+
 ### Gateway acceptance and relocatable Collections package
 
 The gateway checks use the packaged service, a fresh Keycloak realm, Redis over TLS, Vault and mutual TLS from gateway to service. The packaged social check starts the three data roles, runs their installed Flyway migrations and uses independent SQL after writes. It also exercises the read, feed, search and interaction routes. The native fixture contains synthetic data and the checks create disposable local containers.
