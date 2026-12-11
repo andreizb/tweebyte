@@ -10,6 +10,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2024-01-01T00:00:00Z</project.build.outputTimestamp>
     <data.version>5.1.5</data.version>
+    <netty.version>4.2.18.Final</netty.version>
+    <scram.version>3.4</scram.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -23,6 +25,11 @@
       <dependency><groupId>io.r2dbc</groupId><artifactId>r2dbc-spi</artifactId><version>1.0.0.RELEASE</version></dependency>
       <dependency><groupId>io.r2dbc</groupId><artifactId>r2dbc-pool</artifactId><version>1.0.2.RELEASE</version></dependency>
       <dependency><groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc11</artifactId><version>23.26.4.0.0</version></dependency>
+      <dependency><groupId>io.netty</groupId><artifactId>netty-codec-dns</artifactId><version>${netty.version}</version></dependency>
+      <dependency><groupId>io.netty</groupId><artifactId>netty-resolver-dns</artifactId><version>${netty.version}</version></dependency>
+      <dependency><groupId>com.ongres.scram</groupId><artifactId>scram-client</artifactId><version>${scram.version}</version></dependency>
+      <dependency><groupId>com.ongres.scram</groupId><artifactId>scram-common</artifactId><version>${scram.version}</version></dependency>
+      <dependency><groupId>tools.jackson.core</groupId><artifactId>jackson-core</artifactId><version>3.1.7</version></dependency>
     </dependencies>
   </dependencyManagement>
   <dependencies>

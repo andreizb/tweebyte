@@ -92,7 +92,8 @@ def ready(operation, cid, description, expected=200):
         except (ConnectionError, TimeoutError, URLError) as exc:
             last = type(exc).__name__
         if docker("inspect", "-f", "{{.State.Running}}", cid) != "true":
-            raise ValueError(description + " exited during startup")
+            state = docker("inspect", "-f", "exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}", cid)
+            raise ValueError(f"{description} exited during startup ({state})")
         time.sleep(1)
     raise ValueError(f"{description} did not become ready (last result {last})")
 
@@ -150,7 +151,8 @@ class Gateway:
             stack.callback(store_log, self.router, output / "router.log")
         self.tls = directory / "tls"
         self.tls.mkdir()
-        user_options = image_user(self.tls) if runtime_image or pki_for_service_image else []
+        # The host must read the mode-0600 server key when it installs TLS in the database container.
+        user_options = image_user(self.tls) if os.getuid() or runtime_image or pki_for_service_image else []
         self.password = secrets.token_hex(16)
         self.ids = owner_ids or {name: str(uuid4()) for name in ("owner", "peer")}
         self.client_secret = secrets.token_hex(20)

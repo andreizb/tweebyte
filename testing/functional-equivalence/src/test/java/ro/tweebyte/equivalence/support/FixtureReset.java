@@ -58,9 +58,12 @@ final class FixtureReset {
 		Path root = Path.of(setting("TWEEBYTE_FE_FIXTURE"));
 		try {
 			JsonNode manifest = new ObjectMapper().readTree(root.resolve("manifest.json").toFile());
-			if (!ENGINES.contains(engine) || !engine.equals(manifest.path("engine").asText())
-					|| manifest.path("format").asInt() != 1) {
+			if (!ENGINES.contains(engine) || !engine.equals(manifest.path("engine").asText())) {
 				throw new IllegalStateException("The fixture manifest and target engine differ");
+			}
+			int format = manifest.path("format").asInt(-1);
+			if (format != 1 && (format != 2 || !manifest.path("logical_seed_sha256").asText().matches("[a-f0-9]{64}"))) {
+				throw new IllegalStateException("Unsupported fixture format or invalid logical seed digest");
 			}
 			String fixture = UUID.fromString(manifest.path("fixture_id").asText()).toString();
 			// Check every marker and script again before writing through any connection.
