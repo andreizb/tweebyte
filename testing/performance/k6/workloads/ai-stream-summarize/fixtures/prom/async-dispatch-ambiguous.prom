@@ -1,0 +1,2 @@
+tweebyte_pool_dispatch_mode_info{application="tweet-service",mode="pinned"} 1.0
+tweebyte_pool_dispatch_mode_info{application="tweet-service",mode="handoff"} 1.0
