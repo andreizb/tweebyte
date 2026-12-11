@@ -40,7 +40,7 @@ mkdir "$PACKAGE_TEST_OUT/bundles/$key"
 echo "$key" >> "$PACKAGE_TEST_OUT/calls"
 case "$key" in
   *-user) if [[ -d "$PACKAGE_TEST_OUT/$key.first-attempt" ]]; then exit 0; fi
-           echo 'HTTP status 429'; exit 1 ;;
+           echo 'java.io.IOException: Server returned HTTP response code: 429 for URL: https://repo.maven.apache.org/maven2/'; exit 1 ;;
   *-tweet) echo 'invalid Java source'; exit 1 ;;
   *) exit 0 ;;
 esac
@@ -58,5 +58,5 @@ esac
             self.assertEqual(calls, ["spring-r2dbc-user", "spring-r2dbc-user", "spring-r2dbc-tweet",
                                      "spring-r2dbc-interaction", "spring-r2dbc-gateway"])
             self.assertEqual((out / "failed-bundles.txt").read_text().splitlines(), ["spring-r2dbc-tweet"])
-            self.assertIn("HTTP status 429", (out / "spring-r2dbc-user.first-attempt.log").read_text())
+            self.assertIn("HTTP response code: 429", (out / "spring-r2dbc-user.first-attempt.log").read_text())
             self.assertIn("invalid Java source", result.stderr)

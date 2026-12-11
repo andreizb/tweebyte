@@ -295,6 +295,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Prepare the checksum-verified native Maven distribution
+        run: bash .github/scripts/prepare-native-maven.sh "$RUNNER_TEMP/native-maven"
       - name: Qualify native reads, writes and rollback on PostgreSQL
         run: |
           python3 testing/phase_b/check_quarkus_service.py --platform 4.0.2 --engine postgresql \
@@ -378,6 +380,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Prepare the checksum-verified native Maven distribution
+        run: bash .github/scripts/prepare-native-maven.sh "$RUNNER_TEMP/native-maven"
       - name: Package native services and repository observer
         env:
           FAMILY: ${{ matrix.family }}

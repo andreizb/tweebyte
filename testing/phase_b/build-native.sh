@@ -57,7 +57,7 @@ build_bundle() {
     fi
     printf 'Native package failed for %s (attempt %s).\n' "$key" "$attempt" >&2
     tail -n 40 "$out/$key.log" >&2
-    if [[ $attempt == 2 ]] || ! grep -Eiq 'too many requests|toomanyrequests|((status|error|HTTP)[^0-9]{0,15})(429|502|503|504)|TLS handshake timeout|connection reset by peer|temporary failure in name resolution' "$out/$key.log"; then
+    if [[ $attempt == 2 ]] || ! grep -Eiq 'too many requests|toomanyrequests|(status|error|HTTP( response code)?)[^0-9]{0,15}(429|502|503|504)|TLS handshake timeout|connection reset by peer|temporary failure in name resolution' "$out/$key.log"; then
       return 1
     fi
     mv -- "$out/$key.log" "$out/$key.first-attempt.log"
