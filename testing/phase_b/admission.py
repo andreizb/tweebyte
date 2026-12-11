@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from catalog import BLOCKING, REACTIVE_HIBERNATE, ROLES
-from register import PINS, SQL_DISPATCH, VERTX_CLIENTS, file_sha, required, same_bytes, verify
+from register import driver_differences, PINS, SQL_DISPATCH, VERTX_CLIENTS, file_sha, required, same_bytes, verify
 
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -183,7 +183,7 @@ def admission(root, plan, freeze, live, *, fixture_id=None):
     if candidate is not None:
         from integration_freeze import verify_integration
         verify_integration(plan, live["application_images"], freeze)
-    differences = candidate.get("driver_differences", {}).get(plan["engine"], {}) if candidate else {}
+    differences = driver_differences(candidate.get("driver_differences", {})) if candidate else {}
     servers = {}
     for role in freeze["roles"]:
         spec = live["roles"][role]

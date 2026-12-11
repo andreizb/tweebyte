@@ -1375,10 +1375,19 @@ class PreparationTests(unittest.TestCase):
         digest = "d" * 64
         versions = {**PINS["shared"], **PINS["drivers"]["postgresql"]}
         runtime = {ga: versions[ga] for ga in required("spring-jpa", "postgresql", "tweet")}
+        second = "io.r2dbc:r2dbc-mssql"
+        second_replacement = "example.vendor:r2dbc-mssql"
         runtime[replacement] = "2.0-test"
+        runtime[second_replacement] = "3.0-test"
         libs = {f"BOOT-INF/lib/{ga.split(':')[1]}-{version}.jar": digest for ga, version in runtime.items()}
         patches = {original: {"coordinate": replacement, "version": "2.0-test", "sha256": digest,
                               "reason": "registered alternative transport"}}
+        patches[second] = {"coordinate": second_replacement, "version": "3.0-test", "sha256": digest,
+                           "reason": "one artifact runs with either driver"}
+        from register import driver_differences
+        self.assertEqual(driver_differences({"postgresql": {original: patches[original]}, "sqlserver": {second: patches[second]}}), patches)
+        with self.assertRaisesRegex(ValueError, "unregistered"):
+            driver_differences({"oracle": {second: patches[second]}})
         with tempfile.TemporaryDirectory() as work:
             tree = Path(work) / "runtime-tree.json"
             def check():
@@ -1387,6 +1396,7 @@ class PreparationTests(unittest.TestCase):
                 tree.write_text(json.dumps({"groupId": "test", "artifactId": "app", "version": "1", "children": nodes}))
                 return verify_contents(libs, {}, tree, "spring-jpa", "postgresql", "tweet", patches)
             self.assertEqual(check()["shared"][replacement]["sha256"], digest)
+            self.assertEqual(check()["shared"][second_replacement]["sha256"], digest)
             stock = f"BOOT-INF/lib/r2dbc-postgresql-{versions[original]}.jar"
             libs[stock] = digest
             with self.assertRaisesRegex(ValueError, "one packaged library"):

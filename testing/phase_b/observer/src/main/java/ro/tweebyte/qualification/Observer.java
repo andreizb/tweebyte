@@ -22,6 +22,14 @@ public final class Observer {
     }
 
     public static void premain(String arguments, Instrumentation instrumentation) {
+        String configured = System.getProperty("tweebyte.qualification.provider-types", "");
+        if (!configured.isBlank()) {
+            var providers = namedOneOf(configured.split(","));
+            new AgentBuilder.Default().disableClassFormatChanges().type(providers)
+                .transform((builder, type, loader, module, domain) -> builder.visit(Advice.to(ProviderCall.class).on(
+                        isMethod().and(isPublic()).and(not(isStatic())).and(not(isAbstract())).and(not(isBridge()))
+                                .and(isDeclaredBy(type))))).installOn(instrumentation);
+        }
         var directoryProxy = nameStartsWith("ro.tweebyte.micronaut.users.UserRows$").and(nameEndsWith("$Intercepted"));
         // Micronaut generates synthetic classes. Observe their public entry before transaction advice dispatches.
         new AgentBuilder.Default().disableClassFormatChanges().ignore(not(directoryProxy)).type(directoryProxy)
@@ -91,6 +99,10 @@ public final class Observer {
                     invocation.getClass().getClassLoader());
             Method repositoryMethod = (Method) contract.getMethod("getMethod").invoke(invocation);
             record("repository", repositoryMethod.getDeclaringClass(), repositoryMethod.getName(), "");
+            Object target = contract.getMethod("getThis").invoke(invocation);
+            if (target != null) {
+                record("repository-implementation", target.getClass(), repositoryMethod.getName(), "");
+            }
         }
     }
 
@@ -114,6 +126,13 @@ public final class Observer {
         @Advice.OnMethodEnter
         public static void enter(@Advice.Origin Class<?> owner, @Advice.Origin("#m") String method) {
             record("store", owner, method, "");
+        }
+    }
+
+    public static final class ProviderCall {
+        @Advice.OnMethodEnter
+        public static void enter(@Advice.Origin Class<?> owner, @Advice.Origin("#m") String method) {
+            record("provider", owner, method, "");
         }
     }
 

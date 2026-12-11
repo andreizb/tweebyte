@@ -129,6 +129,17 @@ def packaged(build):
     return libs, {build.name: file_sha(build)}
 
 
+def driver_differences(by_engine):
+    differences = {}
+    for engine, replacements in by_engine.items():
+        if engine not in PINS["drivers"] or not set(replacements) <= PINS["drivers"][engine].keys():
+            raise ValueError(f"unregistered driver difference for {engine}")
+        for coordinate, spec in replacements.items():
+            if differences.setdefault(coordinate, spec) != spec:
+                raise ValueError(f"conflicting replacement for {coordinate}")
+    return differences
+
+
 def verify(build, tree_file, host, engine, role, comparison_drivers=None, *, quarkus_platform=None):
     return verify_contents(*packaged(build), tree_file, host, engine, role, comparison_drivers,
                            quarkus_platform=quarkus_platform)
@@ -168,7 +179,7 @@ def verify_contents(libs, packages, tree_file, host, engine, role, comparison_dr
     pins.update(dict.fromkeys(sorted(vertx_modules), pins["io.vertx:vertx-core"]))
     mandatory = required(host, engine, role)
     for original, patch in (comparison_drivers or {}).items():
-        if original not in PINS["drivers"][engine] or not patch.get("reason") or not re.fullmatch(r"[0-9a-f]{64}", patch["sha256"]):
+        if not any(original in group for group in PINS["drivers"].values()) or not patch.get("reason") or not re.fullmatch(r"[0-9a-f]{64}", patch["sha256"]):
             raise ValueError("invalid frozen driver difference")
         replacement = patch["coordinate"]
         if replacement != original:

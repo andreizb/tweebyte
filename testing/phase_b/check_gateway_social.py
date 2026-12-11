@@ -255,6 +255,61 @@ def download_asset(base, token, trust):
         return {"status": response.status, "content_range": content_range, "sha256": sha256(expected).hexdigest()}
 
 
+def verify_tweet_edit(call, server, fixture_id, owner, tweet):
+    route = "/tweet-service/tweets/" + owner + "/" + tweet
+    writers = (("firstwriter", 3), ("secondwriter", 4))
+
+    def content(tag, reader):
+        return f"Conditional edit #{tag} #{tag}extra @reader{reader}"
+
+    def verify_committed(tag, reader, version):
+        expected = content(tag, reader)
+        verify_graphs(server.engine, fixture_id, [(owner, tweet, version, expected)],
+                      lambda sql: server.sql(sql, "tweet"))
+        post = expect(call("GET", "/tweet-service/tweets/" + tweet), 200)
+        if post.get("content") != expected or post.get("revision") != version:
+            raise ValueError("the post-commit gateway read returned stale tweet content or revision")
+        return {"revision": version, "content": expected, "hashtags": [tag, tag + "extra"], "mentioned_user": f"reader{reader}"}
+
+    gate = Barrier(2)
+    def edit(writer):
+        gate.wait(timeout=15)
+        return call("PUT", route, data={"content": content(*writer), "revision": 0})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(edit, writers))
+    codes = sorted(code for code, _ in responses)
+    if codes != [200, 409]:
+        raise ValueError("conditional edit returned " + str(codes))
+    outcomes = {status: writer for writer, (status, _) in zip(writers, responses, strict=True)}
+    winner = verify_committed(*outcomes[200], 1)
+    loser = outcomes[409][0]
+    def check_absent(tag):
+        query = f"SELECT COUNT(*) FROM hashtags WHERE text IN ({sql_text(tag)},{sql_text(tag + 'extra')});"
+        if int(server.sql(query, "tweet")):
+            raise ValueError("a rejected edit left new hashtag rows")
+    check_absent(loser)
+
+    # Fail the mention write inside the application's transaction, using the same valid payload on retry.
+    retry = {"content": content("retrywriter", 0), "revision": 1}
+    server.sql("ALTER TABLE mentions ADD CONSTRAINT tb_probe_mention CHECK (text <> 'reader0');", "tweet")
+    try:
+        expect(call("PUT", route, data=retry), 500)
+        verify_committed(*outcomes[200], 1)
+        check_absent("retrywriter")
+    finally:
+        drop = "DROP CHECK" if server.engine == "mysql" else "DROP CONSTRAINT"
+        server.sql(f"ALTER TABLE mentions {drop} tb_probe_mention;", "tweet")
+    expect(call("PUT", route, data=retry), 200)
+    recovered = verify_committed("retrywriter", 0, 2)
+    same_content = {"content": retry["content"], "revision": 2}
+    expect(call("PUT", route, data=same_content), 200)
+    expect(call("PUT", route, data=same_content), 409)
+    unchanged = verify_committed("retrywriter", 0, 3)
+    check_absent(loser)
+    return {"concurrent_statuses": codes, "winner": winner, "failed_edit_status": 500,
+            "after_retry": recovered, "after_same_content_edit": unchanged, "repeated_revision_status": 409}
+
+
 def verify_journeys(edge, server, role_proof, fixture_id):
     owner = edge.ids["owner"]
     tweet = uuid_text(6, 1)
@@ -504,59 +559,6 @@ def verify_journeys(edge, server, role_proof, fixture_id):
         if int(server.sql("SELECT COUNT(*) FROM follows WHERE " + predicate + ";", "interaction")):
             raise ValueError("deleted follow still present")
         return [status, 204]
-    def conditional_edit():
-        route = "/tweet-service/tweets/" + owner + "/" + tweet
-        writers = (("firstwriter", 3), ("secondwriter", 4))
-
-        def content(tag, reader):
-            return f"Conditional edit #{tag} #{tag}extra @reader{reader}"
-
-        def verify_committed(tag, reader, version):
-            expected = content(tag, reader)
-            verify_graphs(server.engine, fixture_id, [(owner, tweet, version, expected)],
-                          lambda sql: server.sql(sql, "tweet"))
-            post = expect(call("GET", "/tweet-service/tweets/" + tweet), 200)
-            if post.get("content") != expected or post.get("revision") != version:
-                raise ValueError("the post-commit gateway read returned stale tweet content or revision")
-            return {"revision": version, "content": expected, "hashtags": [tag, tag + "extra"], "mentioned_user": f"reader{reader}"}
-
-        gate = Barrier(2)
-        def edit(writer):
-            gate.wait(timeout=15)
-            return call("PUT", route, data={"content": content(*writer), "revision": 0})
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            responses = list(pool.map(edit, writers))
-        codes = sorted(code for code, _ in responses)
-        if codes != [200, 409]:
-            raise ValueError("conditional edit returned " + str(codes))
-        outcomes = {status: writer for writer, (status, _) in zip(writers, responses, strict=True)}
-        winner = verify_committed(*outcomes[200], 1)
-        loser = outcomes[409][0]
-        def check_absent(tag):
-            query = f"SELECT COUNT(*) FROM hashtags WHERE text IN ({sql_text(tag)},{sql_text(tag + 'extra')});"
-            if int(server.sql(query, "tweet")):
-                raise ValueError("a rejected edit left new hashtag rows")
-        check_absent(loser)
-
-        # Fail the mention write inside the application's transaction, using the same valid payload on retry.
-        retry = {"content": content("retrywriter", 0), "revision": 1}
-        server.sql("ALTER TABLE mentions ADD CONSTRAINT tb_probe_mention CHECK (text <> 'reader0');", "tweet")
-        try:
-            expect(call("PUT", route, data=retry), 500)
-            verify_committed(*outcomes[200], 1)
-            check_absent("retrywriter")
-        finally:
-            drop = "DROP CHECK" if server.engine == "mysql" else "DROP CONSTRAINT"
-            server.sql(f"ALTER TABLE mentions {drop} tb_probe_mention;", "tweet")
-        expect(call("PUT", route, data=retry), 200)
-        recovered = verify_committed("retrywriter", 0, 2)
-        same_content = {"content": retry["content"], "revision": 2}
-        expect(call("PUT", route, data=same_content), 200)
-        expect(call("PUT", route, data=same_content), 409)
-        unchanged = verify_committed("retrywriter", 0, 3)
-        check_absent(loser)
-        return {"concurrent_statuses": codes, "winner": winner, "failed_edit_status": 500,
-                "after_retry": recovered, "after_same_content_edit": unchanged, "repeated_revision_status": 409}
     check("user-summary", user_summary)
     check(PROFILE, lambda: fixed_rate_read_contract(PROFILE))
     check(FEED, lambda: fixed_rate_read_contract(FEED))
@@ -572,7 +574,7 @@ def verify_journeys(edge, server, role_proof, fixture_id):
     check("interaction-counts", interactions)
     check("following-cache", lambda: following_cache(edge, server, lambda n: call("GET", "/interaction-service/follows/" + owner + "/following")))
     check("follow-create-delete", follow)
-    check("tweet-edit-race", conditional_edit)
+    check("tweet-edit-race", lambda: verify_tweet_edit(call, server, fixture_id, owner, tweet))
 
 
 def repository_entries(events, caller, driver_file, host="", user_api=None, role=None, engine=None, scope="social"):
@@ -825,11 +827,13 @@ def record_database_exit(server, dest, proof):
         proof["database_at_teardown"]["log_sha256"] = file_sha(path)
 
 
-def launch_service(stack, edge, role, folder, runtime_image, observer, fixture, directory, config, budget, identity, ordinal, wallet=None):
+def launch_service(stack, edge, role, folder, runtime_image, observer, fixture, directory, config, budget, identity, ordinal, wallet=None, provider_types=()):
     directory.mkdir()
     options = jvm_options(budget) if budget else ["-Xmx480m"]
     if observer:
         options.append("-javaagent:/proof-agent.jar")
+        if provider_types:
+            options.append("-Dtweebyte.qualification.provider-types=" + ",".join(provider_types))
     options.append("-Xlog:class+load=info:file=/proof/classes.log")
     if observer and config.get("tweebyte.persistence.api") in DIRECT_ORM and role == "interaction" and config.get("app.cleanup.scheduler.initial-delay-hours") == 0:
         options.append("-XX:StartFlightRecording=name=maintenance,settings=profile,maxsize=32m")
@@ -838,7 +842,10 @@ def launch_service(stack, edge, role, folder, runtime_image, observer, fixture, 
         command = []
     elif (folder / "lib").is_dir():
         content = [*mount(folder, "/bundle"), *mount(edge.tls, "/etc/tweebyte/tls")]
-        command = ["env", "JAVA_TOOL_OPTIONS=" + " ".join(options), "sh", "/bundle/start"]
+        if (folder / "start").is_file():
+            command = ["env", "JAVA_TOOL_OPTIONS=" + " ".join(options), "sh", "/bundle/start"]
+        else:
+            command = ["java", *options, "-jar", "/bundle/app.jar"]
     else:
         content = [*mount(folder / "app.jar", "/app/service.jar"), *mount(edge.tls, "/etc/tweebyte/tls")]
         command = ["java", *options, "-jar", "/app/service.jar"]
