@@ -1,0 +1,44 @@
+{
+  "_comment": "Arm definitions. The ONLY place the MVC dispatch-mode flag lives. 'pinned' is the backend default, so the baseline arm passes no flag and stays byte-identical to the historical configuration; the preflight still VERIFIES it from tweebyte_pool_dispatch_mode_info.",
+  "arms": {
+    "async-pinned": {
+      "stack": "async",
+      "dispatch_mode": "pinned",
+      "jvm_args": [],
+      "preflight_metric": {
+        "name": "tweebyte_pool_dispatch_mode_info",
+        "label": "mode",
+        "value": "pinned"
+      },
+      "description": "Original MVC: one executor thread pinned per stream for its whole life."
+    },
+    "async-handoff": {
+      "stack": "async",
+      "dispatch_mode": "handoff",
+      "jvm_args": [
+        "-Dapp.concurrency.stream.dispatch-mode=handoff"
+      ],
+      "preflight_metric": {
+        "name": "tweebyte_pool_dispatch_mode_info",
+        "label": "mode",
+        "value": "handoff"
+      },
+      "handoff_mailbox_default": 32,
+      "handoff_mailbox_note": "Default 32, confirmed in the backend revision under review (application.properties). The campaign does NOT set it: the default is the arm under test. The property name is recorded for provenance and for a deliberate sweep.",
+      "description": "New MVC arm: stream handoff dispatch.",
+      "handoff_mailbox_property": "app.concurrency.stream.mailbox-capacity"
+    },
+    "reactive": {
+      "stack": "reactive",
+      "dispatch_mode": "",
+      "jvm_args": [],
+      "preflight_metric": null,
+      "description": "Original WebFlux."
+    }
+  },
+  "_backend_contract": {
+    "reviewed_revision": "b18b57c01ac887521baac235d8be1f3aca1c076f",
+    "branch": "experiment/mvc-async-comparator",
+    "note": "The campaign branch is stacked on this revision (PR #70) and changes no backend file."
+  }
+}
