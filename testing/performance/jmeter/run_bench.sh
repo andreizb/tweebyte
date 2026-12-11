@@ -12,6 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+source "${SCRIPT_DIR}/../lib/cleanup.sh"
 WORKLOADS_ROOT="${SCRIPT_DIR}/workloads"
 RESULTS_ROOT="${RESULTS_ROOT:-${REPO_ROOT}/testing-results/performance/jmeter}"
 
@@ -353,12 +354,26 @@ prepare_payload_if_needed() {
 # Background poller — scrapes /actuator/prometheus while JMeter runs and
 # writes one CSV row per sample. Started AFTER the warm-up so the resource
 # numbers reflect the steady-state phase (matching k6's pattern).
+# heap_series_bytes <prometheus page> <metric>: sum of every <metric>{...area="heap"...} sample in bytes, or NaN
+# (unavailable) when the page has no such sample. A missing series is never recorded as 0 bytes.
+heap_series_bytes() {
+  printf "%s\n" "$1" | HEAP_METRIC="$2" perl -ne '
+    if (/^\Q$ENV{HEAP_METRIC}\E\{[^}]*area="heap"[^}]*\}\s+([0-9.]+(?:[eE][+-]?\d+)?)/) { $s += $1; $n++ }
+    END { print $n ? sprintf("%.0f", $s) : "NaN" }'
+}
+
+# bytes_to_mb <bytes|NaN>: MB with 2 decimals; NaN stays NaN.
+bytes_to_mb() {
+  if [[ "$1" == "NaN" ]]; then echo "NaN"; else awk -v v="$1" 'BEGIN{printf "%.2f", v/1024/1024}'; fi
+}
+
 sample_resources() {
   local jmeter_pid="$1" c="$2" i="$3" csv="$4" actuator="$5" step="$6"
 
   # Columns: heap_used_* is jvm_memory_used_bytes (live objects), heap_committed_*
   # is jvm_memory_committed_bytes (heap pages committed by the JVM). Emit both so
   # reports can distinguish live occupancy from the JVM's commitment policy.
+  # NaN marks an unavailable sample: a failed scrape (every column) or a scrape without the series.
   echo "ts_iso,concurrency,run,cpu_usage_pct,heap_used_bytes,heap_used_mb,heap_committed_bytes,heap_committed_mb" > "$csv"
 
   while kill -0 "$jmeter_pid" >/dev/null 2>&1; do
@@ -378,21 +393,10 @@ sample_resources() {
       cpu_pct="$(awk -v v="$cpu_raw" 'BEGIN{printf "%.3f", v*100.0}')"
     fi
 
-    heap_bytes="$(printf "%s\n" "$page" | perl -ne '
-      if(/^jvm_memory_used_bytes\{[^}]*area="heap"[^}]*\}\s+([0-9.]+(?:[eE][+-]?\d+)?)/){
-        $s += $1
-      }
-      END { printf("%.0f", $s || 0) }
-    ')"
-    heap_mb="$(awk -v v="$heap_bytes" 'BEGIN{printf "%.2f", v/1024/1024}')"
-
-    heap_committed_bytes="$(printf "%s\n" "$page" | perl -ne '
-      if(/^jvm_memory_committed_bytes\{[^}]*area="heap"[^}]*\}\s+([0-9.]+(?:[eE][+-]?\d+)?)/){
-        $s += $1
-      }
-      END { printf("%.0f", $s || 0) }
-    ')"
-    heap_committed_mb="$(awk -v v="$heap_committed_bytes" 'BEGIN{printf "%.2f", v/1024/1024}')"
+    heap_bytes="$(heap_series_bytes "$page" jvm_memory_used_bytes)"
+    heap_mb="$(bytes_to_mb "$heap_bytes")"
+    heap_committed_bytes="$(heap_series_bytes "$page" jvm_memory_committed_bytes)"
+    heap_committed_mb="$(bytes_to_mb "$heap_committed_bytes")"
 
     echo "$ts_iso,$c,$i,$cpu_pct,$heap_bytes,$heap_mb,$heap_committed_bytes,$heap_committed_mb" >> "$csv"
     sleep "$step"
@@ -475,29 +479,18 @@ from pathlib import Path
 path = Path(sys.argv[1])
 rows = list(csv.DictReader(path.open()))
 
-# Backward-compatible: heap_committed_mb may be absent in resource csvs
-# produced by pre-patch runs. Fall back to "-" placeholders in that case.
-cpu = [float(r["cpu_usage_pct"]) for r in rows if r.get("cpu_usage_pct", "NaN") != "NaN"]
-heap = [float(r["heap_used_mb"]) for r in rows if r.get("heap_used_mb", "NaN") != "NaN"]
-heap_committed = [float(r["heap_committed_mb"]) for r in rows if r.get("heap_committed_mb", "NaN") != "NaN"]
+def samples(col):
+    # NaN or blank = unavailable sample. Backward-compatible: heap_committed_mb may be absent in
+    # resource csvs produced by pre-patch runs.
+    return [float(r[col]) for r in rows if r.get(col) not in (None, "", "NaN")]
 
-if not rows or not cpu or not heap:
-    print("\t".join(["-", "-", "-", "-", "-", "-"]))
-else:
-    if heap_committed:
-        avg_committed = f"{sum(heap_committed) / len(heap_committed):.2f}"
-        max_committed = f"{max(heap_committed):.2f}"
-    else:
-        avg_committed = "-"
-        max_committed = "-"
-    print("\t".join([
-        f"{sum(cpu) / len(cpu):.2f}",
-        f"{max(cpu):.2f}",
-        f"{sum(heap) / len(heap):.2f}",
-        f"{max(heap):.2f}",
-        avg_committed,
-        max_committed,
-    ]))
+def avg_max(vals):
+    # Each metric is summarised on its own: a missing series leaves "-" (unavailable), never 0 and
+    # never hiding the metrics that were sampled.
+    return [f"{sum(vals) / len(vals):.2f}", f"{max(vals):.2f}"] if vals else ["-", "-"]
+
+print("\t".join(avg_max(samples("cpu_usage_pct")) + avg_max(samples("heap_used_mb"))
+                + avg_max(samples("heap_committed_mb"))))
 PY
 }
 
@@ -521,9 +514,10 @@ print_run_summary() {
 
   if [[ "$COLLECT_RESOURCES" == "0" ]]; then
     printf '  resources=%s\n' "skipped"
-  elif [[ "$avg_cpu" == "-" ]]; then
+  elif [[ "$avg_cpu$avg_heap$avg_heap_committed" == "---" ]]; then
     printf '  resources=%s\n' "unavailable"
   else
+    # "-" = unavailable (the series was never sampled); it is not 0
     printf '  avg_cpu_pct=%s\n' "$avg_cpu"
     printf '  max_cpu_pct=%s\n' "$max_cpu"
     printf '  avg_heap_mb=%s\n' "$avg_heap"
@@ -675,6 +669,7 @@ run_one_cell() {
     -Jsearch_terms_file="${SEARCH_TERMS_FILE:-}" \
     >/dev/null &
   local jmeter_pid=$!
+  cleanup_track_writer "$jmeter_pid"
 
   local samp_pid=""
   if [[ "$COLLECT_RESOURCES" == "1" ]]; then
@@ -685,6 +680,7 @@ run_one_cell() {
       fi
     ) &
     samp_pid=$!
+    cleanup_track_writer "$samp_pid"
   fi
 
   wait "$jmeter_pid" || true
@@ -749,6 +745,7 @@ main() {
 
   mkdir -p "$RESULTS_ROOT"
   OUT_DIR="$(mktemp -d "${RESULTS_ROOT}/results_${WORKLOAD}_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
+  cleanup_result_init "$OUT_DIR" jmeter "$RUNS" "${CONCURRENCY_LIST[*]}"
   {
     echo "benchmark_topology=${BENCHMARK_TOPOLOGY}"
     echo "benchmark_infra_topology=${BENCHMARK_INFRA_TOPOLOGY}"
@@ -768,6 +765,7 @@ main() {
   done
 
   print_final_recap
+  cleanup_result_complete
   echo "Done. Logs in: $OUT_DIR"
 }
 
