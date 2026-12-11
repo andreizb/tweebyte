@@ -30,7 +30,7 @@ const SIZE_PX: Record<string, string> = {
   template: `
     <span
       role="img"
-      class="inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-secondary font-bold uppercase text-foreground/80"
+      class="inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-accent font-bold uppercase text-accent-foreground"
       [class]="sizeClass()"
       [attr.aria-label]="label()"
     >

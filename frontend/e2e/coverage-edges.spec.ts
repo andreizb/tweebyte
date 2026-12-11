@@ -109,8 +109,8 @@ test.describe('Edge & error paths', () => {
 
     // The first seeded tweet (Analytical Engine) carries two media ids → the grid renders.
     const firstCard = page.getByTestId('feed-list').locator('li').first();
-    await expect(firstCard.locator('.skeleton').first()).toBeVisible();
-    // No <img> resolved because the bearer fetch 500'd — the shimmer placeholder remains.
+    await expect(firstCard.getByText('Attachment unavailable').first()).toBeVisible();
+    // The failed bearer fetch has no image to render.
     await expect(firstCard.getByRole('img', { name: 'Attached media' })).toHaveCount(0);
   });
 
@@ -120,6 +120,7 @@ test.describe('Edge & error paths', () => {
     // With media bytes served, the tiles resolve to object-URL <img>s.
     await expect(firstCard.locator('img[alt="Attached media"]').first()).toBeVisible();
     await expect(firstCard.locator('img[alt="Attached media"]')).toHaveCount(2);
+    await expect(firstCard.locator('img[alt="Attached media"]').first()).not.toHaveJSProperty('naturalWidth', 0);
   });
 
   test('right-rail trends, recommendations, and health are best-effort', async ({
@@ -133,8 +134,8 @@ test.describe('Edge & error paths', () => {
     await page.waitForURL('**/home');
 
     await expect(page.getByTestId('feed-list')).toBeVisible();
-    await expect(page.getByText('Trends')).toBeVisible();
-    await expect(page.getByText('Who to follow')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Trends' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Who to follow' })).toBeVisible();
     await expect(page.getByRole('img', { name: /unreachable/i }).first()).toBeVisible();
   });
 
