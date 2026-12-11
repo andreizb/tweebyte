@@ -28,12 +28,15 @@ final class TweetQueries {
 			+ "FROM TweetEntity t JOIN t.hashtags h WHERE t.id IN :tweetIds ORDER BY t.id, h.text, h.id";
 
 	static final String PAGE_RELATIONS = """
-			select t.id as postKey, 'H' as relationKind, h.id as itemKey, nullif(h.id, h.id) as memberKey, h.text as itemText
-			from TweetEntity t join t.hashtags h where t.id in :tweetIds
-			union all
-			select m.tweetEntity.id as postKey, 'M' as relationKind, m.id as itemKey, m.userId as memberKey, m.text as itemText
-			from MentionEntity m where m.tweetEntity.id in :tweetIds
-			order by postKey, relationKind, itemText, itemKey
+			select pageRows.postKey, pageRows.relationKind, pageRows.itemKey, pageRows.memberKey, pageRows.itemText
+			from (
+			    select t.id as postKey, 'H' as relationKind, h.id as itemKey, nullif(h.id, h.id) as memberKey, h.text as itemText
+			    from TweetEntity t join t.hashtags h where t.id in :tweetIds
+			    union all
+			    select m.tweetEntity.id as postKey, 'M' as relationKind, m.id as itemKey, m.userId as memberKey, m.text as itemText
+			    from MentionEntity m where m.tweetEntity.id in :tweetIds
+			) pageRows
+			order by pageRows.postKey, pageRows.relationKind, pageRows.itemText, pageRows.itemKey
 			""";
 
 	static final String POPULAR = "select new ro.tweebyte.tweetservice.model.HashtagDto(h.id, h.text, count(t.id)) from TweetEntity t join t.hashtags h "

@@ -99,6 +99,7 @@ class OrmTweetStoreTests {
 		TweetEntity first = tweet(FIRST);
 		TweetEntity second = tweet(SECOND);
 		first.getHashtags().add(tag);
+		second.getHashtags().add(relations.save(HashtagEntity.builder().text("another").build()));
 		first.getMentions().add(MentionEntity.builder().tweetEntity(first).userId(READER).text("reader").build());
 		tweets.save(first);
 		tweets.save(second);
@@ -124,6 +125,10 @@ class OrmTweetStoreTests {
 		assertThat(relations.findMentionsByTweetId(FIRST)).extracting(MentionEntity::getUserId).containsExactly(READER);
 		assertThat(relations.findMentionsByTweetIdIn(List.of(FIRST)).getFirst().userId()).isEqualTo(READER);
 		assertThat(relations.findRelationRowsByTweetIdIn(List.of(FIRST))).extracting(row -> row[1]).containsExactly("H", "M");
+		// Global ordering must interleave the two branches of the union by tweet.
+		assertThat(relations.findRelationRowsByTweetIdIn(List.of(SECOND, FIRST)))
+			.extracting(row -> row[0] + ":" + row[1])
+			.containsExactly(FIRST + ":H", FIRST + ":M", SECOND + ":H");
 		relations.save(reloaded);
 		db.detach(found);
 		assertThat(em.contains(found)).isFalse();
