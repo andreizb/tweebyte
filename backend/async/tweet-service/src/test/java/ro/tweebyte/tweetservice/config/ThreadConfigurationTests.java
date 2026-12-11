@@ -50,6 +50,20 @@ class ThreadConfigurationTests {
 	// -------------------------------------------------------------------------
 
 	@Test
+	void streamExecutorRecordsWorkerTimeWithTheConfiguredThreadFactory() throws Exception {
+		for (boolean virtual : new boolean[] { false, true }) {
+			ThreadConfiguration config = configWith(1, 1, "abort");
+			setField(config, "virtualThreads", virtual);
+			SimpleMeterRegistry registry = new SimpleMeterRegistry();
+			try (ExecutorService executor = config.streamExecutor(registry)) {
+				assertThat(executor.submit(() -> Thread.currentThread().isVirtual()).get()).isEqualTo(virtual);
+			}
+			assertThat(registry.get("tweebyte.pool.worker.busy").functionCounter().count()).isPositive();
+			registry.close();
+		}
+	}
+
+	@Test
 	void streamExecutor_zeroQueueCapacity_usesSynchronousQueue() throws Exception {
 		ThreadConfiguration config = configWith(/* poolSize= */ 2, /* queueCapacity= */ 0, "caller-runs");
 		SimpleMeterRegistry registry = new SimpleMeterRegistry();

@@ -6,6 +6,7 @@
 package ro.tweebyte.tweetservice.controller;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -107,8 +108,8 @@ public class AiController {
 			long end = System.nanoTime();
 			double ttftMs = (firstTokenNanos.get() != -1L) ? (firstTokenNanos.get() - start) / 1_000_000.0 : -1;
 			return ResponseEntity.ok()
-				.header("X-Tweebyte-TTFT-Ms", String.format("%.3f", ttftMs))
-				.header("X-Tweebyte-E2E-Ms", String.format("%.3f", (end - start) / 1_000_000.0))
+				.header("X-Tweebyte-TTFT-Ms", String.format(Locale.ROOT, "%.3f", ttftMs))
+				.header("X-Tweebyte-E2E-Ms", String.format(Locale.ROOT, "%.3f", (end - start) / 1_000_000.0))
 				.body(Map.of("response", sb.toString()));
 		})
 			.doFinally(signalType -> this.aiMetrics.recordEndToEnd(Duration.ofNanos(System.nanoTime() - start),

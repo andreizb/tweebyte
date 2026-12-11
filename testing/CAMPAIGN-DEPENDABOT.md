@@ -121,7 +121,7 @@ These five remote branches were verified against the same base SHA and each chan
 
 ## Disposition on the Java 25 migration branch
 
-The table above records the exact scope and versions on each original proposal. The choices below apply to the migration branch. The [campaign checkpoint](CAMPAIGN-2026-11.md) records observed checks and their commits.
+The table above records the exact scope and versions on each original proposal. The choices below apply to the migration branch. The [original baseline checkpoint](https://github.com/andreizb/tweebyte/blob/5658fcf4222413f79b8c73be4ff4546f0cef218c/testing/CAMPAIGN-2026-11.md) records the validation before this migration.
 
 | PRs or orphan branches | Applied choice | Verification |
 |---|---|---|
