@@ -74,6 +74,10 @@ for workload in authenticated-profile-read ordered-feed-page; do
 done
 ```
 
+For a local pilot, repeat the preparation with `--phase pilot`, a fresh output directory and physical UUID, and the gateway address reachable from the generator. On the Compose network that address is `http://frontend`. Keep the original fixture, number of owners, rate and duration so the schedule stays comparable. Preparation only writes files.
+
+The Linux CI check uses two arrivals per second for two seconds and counts GETs at a loopback HTTP listener. Each route must receive exactly four requests, one for each ordinal from zero through three. The `native-read-window` artifact records their paths and IDs, the generator image, and the digests of the raw samples and reconciled attempts.
+
 Provide three primary SQL connections in an operator-owned JSON file. Its top-level keys are `user`, `tweet` and `interaction`. For PostgreSQL an example is `{"user":{"PGSERVICE":"tb_user"},"tweet":{"PGSERVICE":"tb_tweet"},"interaction":{"PGSERVICE":"tb_interaction"}}`. Each service entry must resolve to its own initialized database or schema. Use the vendor's credential store or environment for authentication.
 
 | Engine | Native connection settings for each role |

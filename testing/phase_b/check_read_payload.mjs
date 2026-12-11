@@ -125,5 +125,11 @@ for (let ordinal = 0; ordinal < expected.length * trial.pages; ordinal++) {
     assert.equal(outcomes.at(-1), verdict);
   }
 }
-assert.equal(outcomes.length, calls);
+const scheduledCalls = calls;
+for (const ordinal of [trial.offered, trial.offered + 1]) {
+  execution.scenario.iterationInTest = ordinal;
+  module.namespace.default();
+}
+assert.equal(calls, scheduledCalls, 'an iteration after the offered schedule sent an HTTP request');
+assert.equal(outcomes.length, scheduledCalls, 'an iteration after the offered schedule emitted an outcome');
 console.log(JSON.stringify({ cases: calls }));

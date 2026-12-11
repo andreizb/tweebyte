@@ -42,12 +42,23 @@ jobs:
             for workload in authenticated-profile-read ordered-feed-page; do
               python3 testing/phase_b/read_trial.py prepare --workload "$workload" \
                 --fixture "$RUNNER_TEMP/fixture-$engine" --plan "$RUNNER_TEMP/plan-$engine.json" \
-                --gateway https://gateway.example.test --physical-id "$(python3 -c 'import uuid; print(uuid.uuid4())')" \
+                --gateway http://127.0.0.1:18085 --physical-id "$(python3 -c 'import uuid; print(uuid.uuid4())')" \
                 --phase functional --site ci --block-id native --pair-id "$workload" --condition-id "$engine" --order 1 \
-                --key-count 2 --rate-per-second 4 --seconds 2 --preallocated-vus 2 --max-vus 4 \
+                --key-count 2 --rate-per-second 2 --seconds 2 --preallocated-vus 2 --max-vus 4 \
                 --timeout-seconds 10 --drain-seconds 10 --out "$RUNNER_TEMP/$engine-$workload"
             done
           done
+      - name: Count four GETs on each route with the pinned generator
+        run: |
+          python3 testing/phase_b/check_read_window.py \
+            --profile "$RUNNER_TEMP/postgresql-authenticated-profile-read" \
+            --feed "$RUNNER_TEMP/postgresql-ordered-feed-page" --out "$RUNNER_TEMP/verified-read-window"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-read-window
+          path: ${{ runner.temp }}/verified-read-window/receipt.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Replay the published streaming results
         run: |
           replay=testing/performance/k6/workloads/ai-stream-summarize/replay
@@ -82,6 +93,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
+          cache-dependency-path: ${{ matrix.module }}/pom.xml
 
       - name: Build, unit test and lint
         working-directory: ${{ matrix.module }}

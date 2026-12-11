@@ -170,26 +170,21 @@ def finish(args, folder, exit_code, output):
         raise ValueError("read trial failed verification; the physical receipt and attempt ledger were retained")
 
 
-def run(args):
-    trial, keys = bundle(args.bundle)
-    tokens = read(args.tokens)
-    if not all(isinstance(tokens.get(k["owner"]), str) and tokens[k["owner"]].strip() for k in keys):
-        raise ValueError("missing token for a selected owner")
-    folder = args.output_root.resolve() / trial["identity"]["physical_trial_id"]
-    admit(args, folder)
-    command = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "--workdir", "/bundle"]
-    for source, target in ((args.bundle, "/bundle"), (args.tokens, "/run/secrets/tokens.json"),
+def generate_requests(prepared, tokens, trial, folder, network=None, ca_file=None):
+    command = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "--workdir", "/bundle",
+               "-e", "K6_NO_USAGE_REPORT=true"]
+    for source, target in ((prepared, "/bundle"), (tokens, "/run/secrets/tokens.json"),
                            (folder / "expected.json", "/run/trial/expected.json")):
         command += ["--mount", f"type=bind,src={source.resolve(strict=True)},dst={target},readonly"]
     raw_folder = folder / "generator"
     raw_folder.mkdir()
     command += ["--mount", f"type=bind,src={raw_folder},dst=/results", "-e", "TWEEBYTE_OWNER_TOKENS=/run/secrets/tokens.json",
                 "-e", "TWEEBYTE_EXPECTED=/run/trial/expected.json"]
-    if args.ca_file:
-        command += ["--mount", f"type=bind,src={args.ca_file.resolve(strict=True)},dst=/run/secrets/ca.pem,readonly",
+    if ca_file:
+        command += ["--mount", f"type=bind,src={ca_file.resolve(strict=True)},dst=/run/secrets/ca.pem,readonly",
                     "-e", "SSL_CERT_FILE=/run/secrets/ca.pem"]
-    if args.network:
-        command += ["--network", args.network]
+    if network:
+        command += ["--network", network]
     command += [trial["k6_image"], "run", "--no-summary", "--out", "json=/results/raw.json", SCRIPT.name]
     with (folder / "generator.log").open("x") as log:
         try:
@@ -198,6 +193,17 @@ def run(args):
             print(err, file=log)
             code = 127
     write_json(folder / "generator-exit.json", code)
+    return code
+
+
+def run(args):
+    trial, keys = bundle(args.bundle)
+    tokens = read(args.tokens)
+    if not all(isinstance(tokens.get(k["owner"]), str) and tokens[k["owner"]].strip() for k in keys):
+        raise ValueError("missing token for a selected owner")
+    folder = args.output_root.resolve() / trial["identity"]["physical_trial_id"]
+    admit(args, folder)
+    code = generate_requests(args.bundle, args.tokens, trial, folder, args.network, args.ca_file)
     finish(args, folder, code, folder / "verification")
 
 

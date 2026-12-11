@@ -30,6 +30,8 @@ export const options = {
 
 export default function () {
   const ordinal = exec.scenario.iterationInTest;
+  // k6 can start another iteration at the end of the arrival window.
+  if (ordinal >= trial.offered) return;
   const index = ordinal % expected.length;
   const reference = expected[index];
   const page = Math.floor(ordinal / expected.length) % reference.pages.length;

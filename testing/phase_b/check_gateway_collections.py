@@ -177,7 +177,7 @@ class Gateway:
         vault_token = secrets.token_hex(20)
         vault_env = {**os.environ, "VAULT_DEV_ROOT_TOKEN_ID": vault_token, "VAULT_TOKEN": vault_token}
         self.vault_token = vault_token
-        vault = launch(stack, self.network, "vault", VAULT, ["--memory", "256m", "-e", "VAULT_DEV_ROOT_TOKEN_ID",
+        vault = launch(stack, self.network, "vault", VAULT, ["--memory", "640m", "-e", "GOMEMLIMIT=384MiB", "-e", "VAULT_DEV_ROOT_TOKEN_ID",
                        "-e", "VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200", "-p", "127.0.0.1::8200"], env=vault_env)
         vault_url = "http://" + host_port(vault, 8200)
         ready(lambda: http(vault_url + "/v1/sys/health"), vault, "Vault")
