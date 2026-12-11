@@ -89,8 +89,8 @@ public class ActuatorSecurityConfig {
 	private static boolean requiresBrowserToken(HttpServletRequest request) {
 		String site = request.getHeader("Sec-Fetch-Site");
 		// Both gateways strip cookies and forward the verified bearer header to the service.
-		if (request.getHeader(HttpHeaders.COOKIE) != null || request.getRequestedSessionId() != null
-				|| request.getUserPrincipal() != null || "cross-site".equals(site)) {
+		if (request.getHeader(HttpHeaders.COOKIE) != null || request.isRequestedSessionIdFromURL()
+				|| request.getSession(false) != null || request.getUserPrincipal() != null || "cross-site".equals(site)) {
 			return true;
 		}
 		String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
