@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import ro.tweebyte.tweetservice.service.ai.StreamDispatchMode;
+
 /**
  * Micrometer gauges for the custom executor. Rejection counter lives in
  * {@link ro.tweebyte.tweetservice.config.ThreadConfiguration.CountingRejectionHandler} so
@@ -34,6 +36,9 @@ public class PoolOccupancyMetrics {
 
 	@Value("${app.concurrency.stream.reject-policy:caller-runs}")
 	private String streamRejectPolicy;
+
+	@Value("${app.concurrency.stream.dispatch-mode:pinned}")
+	private String streamDispatchMode = StreamDispatchMode.PINNED.propertyValue();
 
 	@PostConstruct
 	public void register() {
@@ -60,6 +65,10 @@ public class PoolOccupancyMetrics {
 			Gauge.builder("tweebyte.pool.reject.policy.info", this, ignored -> 1.0)
 				.tag("policy", this.streamRejectPolicy)
 				.description("Static info metric exposing the configured custom executor reject policy")
+				.register(this.registry);
+			Gauge.builder("tweebyte.pool.dispatch.mode.info", this, ignored -> 1.0)
+				.tag("mode", StreamDispatchMode.fromProperty(this.streamDispatchMode).propertyValue())
+				.description("Static info metric exposing the configured SSE stream dispatch mode (pinned or handoff)")
 				.register(this.registry);
 			Gauge.builder("tweebyte.pool.tasks.completed", pool, ThreadPoolExecutor::getCompletedTaskCount)
 				.description("Completed task count of the custom executor")
