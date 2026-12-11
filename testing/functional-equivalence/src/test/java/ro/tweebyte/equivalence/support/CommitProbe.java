@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
 
@@ -39,9 +40,9 @@ public final class CommitProbe {
 				var statement = db.prepareStatement("SELECT biography FROM users WHERE user_name=?")) {
 			statement.setString(1, username);
 			try (var row = statement.executeQuery()) {
-				assertThat(row.next()).as("committed user profile").isTrue();
+				requireRow(row, "committed user profile");
 				assertThat(row.getString(1)).as("stored biography").isEqualTo(stored);
-				assertThat(row.next()).as("one row for the profile").isFalse();
+				requireEnd(row, "one row for the profile");
 			}
 		}
 	}
@@ -52,10 +53,10 @@ public final class CommitProbe {
 				var statement = db.prepareStatement("SELECT size_bytes, data FROM media_assets WHERE id=?")) {
 			bindId(statement, engine, id);
 			try (var row = statement.executeQuery()) {
-				assertThat(row.next()).as("committed upload behind the returned media id").isTrue();
+				requireRow(row, "committed upload behind the returned media id");
 				assertThat(row.getLong(1)).isEqualTo(bytes.length);
 				assertThat(row.getBytes(2)).containsExactly(bytes);
-				assertThat(row.next()).isFalse();
+				requireEnd(row, "one committed upload for the returned media id");
 			}
 		}
 	}
@@ -70,12 +71,24 @@ public final class CommitProbe {
 		try (var db = connection(engine, "tweet", 54322); var statement = db.prepareStatement(sql)) {
 			bindId(statement, engine, id);
 			try (var row = statement.executeQuery()) {
-				assertThat(row.next()).as("committed tweet and winning hashtag").isTrue();
+				requireRow(row, "committed tweet and winning hashtag");
 				assertThat(row.getLong(1)).isEqualTo(revision);
 				assertThat(row.getString(2)).isEqualTo(content);
 				assertThat(row.getString(3)).isEqualTo(tag);
-				assertThat(row.next()).as("no stale hashtag from the losing transaction").isFalse();
+				requireEnd(row, "no stale hashtag from the losing transaction");
 			}
+		}
+	}
+
+	private static void requireRow(ResultSet rows, String expectation) throws SQLException {
+		if (!rows.next()) {
+			throw new AssertionError("Missing row: " + expectation);
+		}
+	}
+
+	private static void requireEnd(ResultSet rows, String expectation) throws SQLException {
+		if (rows.next()) {
+			throw new AssertionError("Unexpected additional row: " + expectation);
 		}
 	}
 

@@ -13,11 +13,13 @@ import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -124,7 +126,7 @@ public class TweetSteps {
 	}
 
 	@When("user {string} submits two concurrent edits to the same revision of tweet {string}")
-	public void simultaneousEdits(String handle, String key) throws Exception {
+	public void simultaneousEdits(String handle, String key) throws InterruptedException, ExecutionException, SQLException {
 		ScenarioContext ctx = ScenarioContext.current();
 		userFetchesTweet(handle, key);
 		assertThat(ctx.lastStatus).isEqualTo(200);

@@ -20,4 +20,13 @@
 		<Bug pattern="EI_EXPOSE_REP2"/>
 	</Match>
 
+	<!-- The test fixture runner executes generated, SHA-256-checked SQL files. Before
+	     applying any script, checkedStore verifies a fixture UUID and owner marker
+	     on every service connection. No request or scenario text enters the scripts. -->
+	<Match>
+		<Class name="ro.tweebyte.equivalence.support.FixtureReset$Store"/>
+		<Method name="apply"/>
+		<Bug pattern="SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/>
+	</Match>
+
 </FindBugsFilter>
