@@ -1,0 +1,10 @@
+tweebyte_ai_mock_tokens_per_response{application="tweet-service"} 150.0
+tweebyte_ai_backend_info{application="tweet-service",backend="mock"} 1.0
+tweebyte_reactive_inflight_streams{application="tweet-service"} 64.0
+tweebyte_reactive_streams_completed_total{application="tweet-service"} 7000.0
+tweebyte_reactive_streams_cancelled_total{application="tweet-service"} 3.0
+tweebyte_reactive_streams_errored_total{application="tweet-service"} 0.0
+tweebyte_ai_e2e_seconds_count{application="tweet-service",outcome="success"} 7000.0
+tweebyte_ai_e2e_seconds_sum{application="tweet-service",outcome="success"} 14000.0
+tweebyte_ai_e2e_seconds_count{application="tweet-service",outcome="error"} 0.0
+tweebyte_ai_e2e_seconds_count{application="tweet-service",outcome="cancel"} 3.0
