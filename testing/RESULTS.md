@@ -8,8 +8,8 @@ The current FE sign-off rests on three repo-local checks:
 
 | Evidence | Current state |
 |---|---|
-| Unit tests | 2424 `@Test` methods: 1210 async / 1214 reactive. Unit-only line + branch coverage clears 0.90 on all 8 modules, and every service pair is within 5 % count parity. |
-| Cucumber | 400 scenarios under `testing/functional-equivalence/src/test/resources/features/`; the same `.feature` files run on both stacks and passed on async and reactive on 2026-07-05. |
+| Unit tests | 2446 `@Test` methods: 1231 async / 1215 reactive. Unit-only line + branch coverage clears 0.90 on all 8 modules, and every service pair is within 5 % count parity. |
+| Cucumber | 400/400 scenarios passed on each stack (§1.2). |
 | Cucumber coverage | `coverage-gate.sh cucumber` clears 0.90 line + branch on all 8 modules using the FE black-box boundary denominator. |
 | Runtime path isolation | FE uses the `functional-equivalence` compose profile; `prod` and `benchmark` paths do not load the JaCoCo overlay. |
 
@@ -21,17 +21,17 @@ Counts are exact `@Test`-annotated method counts in the service modules. Each ro
 |---|---|---:|---:|---:|---:|---|---|
 | async | gateway-service | **60** | 0.0 % | 0.9806 | 0.9535 | PASS | PASS |
 | async | user-service | **300** | 1.3 % | 0.9456 | 0.9579 | PASS | PASS |
-| async | tweet-service | **400** | 0.0 % | 0.9839 | 0.9403 | PASS | PASS |
+| async | tweet-service | **421** | 4.75 % | 0.9889 | 0.9628 | PASS | PASS |
 | async | interaction-service | **450** | 0.0 % | 0.9892 | 0.9626 | PASS | PASS |
-| async | **subtotal** | **1210** | — | | | | |
+| async | **subtotal** | **1231** | — | | | | |
 | reactive | gateway-service | **60** | 0.0 % | 0.9608 | 0.9355 | PASS | PASS |
 | reactive | user-service | **304** | 1.3 % | 0.9401 | 0.9068 | PASS | PASS |
-| reactive | tweet-service | **400** | 0.0 % | 0.9817 | 0.9414 | PASS | PASS |
+| reactive | tweet-service | **401** | 4.75 % | 0.9817 | 0.9369 | PASS | PASS |
 | reactive | interaction-service | **450** | 0.0 % | 0.9763 | 0.9246 | PASS | PASS |
-| reactive | **subtotal** | **1214** | — | | | | |
-| **Total** | | **2424** | — | | | | |
+| reactive | **subtotal** | **1215** | — | | | | |
+| **Total** | | **2446** | — | | | | |
 
-All 8 modules clear the unit-only line + branch ≥ 0.90 coverage gate. The per-service `@Test` count parity gate now clears on every service.
+Maven executed 425 async and 404 reactive tweet-service unit cases. The source counts in the table are the separate parity measure.
 
 **FE acceptance criteria:**
 1. **Per-service unit-only line + branch ≥ 0.90** on every module (`./testing/functional-equivalence/coverage-gate.sh unit`).
@@ -39,13 +39,7 @@ All 8 modules clear the unit-only line + branch ≥ 0.90 coverage gate. The per-
 3. **Cucumber FE proof:** the same `.feature` files in `testing/functional-equivalence/src/test/resources/features/` execute on both stacks (`mvn -f testing/functional-equivalence/pom.xml verify -Pasync` and `... -Preactive`) and pass identically.
 4. **Cucumber coverage gate:** `./testing/functional-equivalence/coverage-gate.sh cucumber` passes at ≥ 0.90 line + branch per service module on both stacks.
 
-**FE status:** behavior, unit coverage, Cucumber coverage, and test-count parity are green as of 2026-07-05: both Cucumber stack runs passed 400/400 scenarios, all 8 modules clear both coverage gates, and every service pair is within the 5 % `@Test` count parity threshold.
-
-**Maintenance rule (do this every PR that touches test files):**
-1. Re-run the count: `for s in backend/async/{gateway,user,tweet,interaction}-service backend/reactive/{gateway,user,tweet,interaction}-service; do printf '%-40s %5d\n' "$s" "$(grep -rEoh '@Test\b' "$s/src/test" 2>/dev/null | wc -l)"; done`
-2. Re-run the gate: `for s in backend/async/{gateway,user,tweet,interaction}-service backend/reactive/{gateway,user,tweet,interaction}-service; do (cd "$s" && mvn -B -DskipITs verify >/dev/null); done && ./testing/functional-equivalence/coverage-gate.sh unit`
-3. Update the table above + the per-stack subtotals + the total.
-4. If async/reactive deviate by more than 5 % on any single service, OR any module drops below 0.90 line or 0.90 branch, the change must restore both before merge — that's the acceptance shape above.
+**Maintenance:** choose checks using [`README.md`](README.md#choose-verification-for-the-change). When `@Test` methods are added or removed, recount the affected service pair and update its rows, stack subtotals, and total. Count only source tests, for example `rg -o '@Test\b' backend/async/user-service/src/test | wc -l`. When code or tests change, verify the affected modules' line and branch coverage; full FE sign-off still requires all eight modules and both stacks. Restore any affected service pair exceeding 5% count divergence or module falling below 0.90 coverage before merge.
 
 ### 1.2 Behavior-Driven tests — Cucumber
 
@@ -71,18 +65,18 @@ find testing/functional-equivalence/src/test/resources/features -name '*.feature
 **FE design properties enforced by the suite:**
 - Async/reactive parity across URL/config injection, Spring/R2DBC setup semantics, security validation, exception handling, Cacheable SpEL, JSR310 serialisation, Reactor non-blocking discipline, update/delete/like authorisation symmetry, GlobalExceptionHandler presence on both stacks, scheduled-cleanup symmetry, async create-tweet residency shape (`thenComposeAsync + allOf` so the mention/hashtag handlers join the response future).
 - Coverage exclusions (DTO/entity) are configured per pom.xml; service modules carry `≥ 0.90` line + branch via unit tests alone.
-- Cucumber-mode coverage uses the FE black-box boundary denominator and is enforced at ≥ 0.90 line + branch. Fresh measurements on 2026-07-05: async gateway 0.9706/0.9194, async user 1.0000/1.0000, async tweet 1.0000/1.0000, async interaction 1.0000/1.0000; reactive gateway 0.9913/0.9091, reactive user 1.0000/1.0000, reactive tweet 1.0000/1.0000, reactive interaction 1.0000/1.0000.
+- Cucumber-mode coverage uses the FE black-box boundary denominator and is enforced at ≥ 0.90 line + branch. Measured line/branch coverage: async gateway 0.9706/0.9194, async user 1.0000/1.0000, async tweet 1.0000/1.0000, async interaction 1.0000/1.0000; reactive gateway 0.9913/0.9091, reactive user 1.0000/1.0000, reactive tweet 1.0000/1.0000, reactive interaction 1.0000/1.0000.
 
-The FE suite lives under `testing/functional-equivalence/`. 400 scenarios pass on both stacks. The suite covers auth flows, tweet CRUD, follow/like/retweet/reply chains, the Redis-backed caching surface, the CPU-bound media surface, gateway routing/JWT, cross-service end-to-end chains, AND the AI streaming surface (W0/W1/W2). Cucumber connects to gateway-service over HTTP via the `functional-equivalence` compose profile, so the same `.feature` files exercise both stacks and equivalence is observable per scenario, not just through test-count parity.
+The FE suite lives under `testing/functional-equivalence/`. The suite covers auth flows, tweet CRUD, follow/like/retweet/reply chains, the Redis-backed caching surface, the CPU-bound media surface, gateway routing/JWT, cross-service end-to-end chains, AND the AI streaming surface (W0/W1/W2). Cucumber connects to gateway-service over HTTPS via the `functional-equivalence` compose profile, so the same `.feature` files exercise both stacks and equivalence is observable per scenario, not just through test-count parity.
 
 Forward maintenance:
 1. New scenarios go under `testing/functional-equivalence/src/test/resources/features/<service>/`. Step phrasing follows the existing `Auth/User/Tweet/Interaction Steps.java` catalogue — extend if an idiom isn't represented yet.
-2. Any FE divergence (a scenario passes on one stack but not the other) must be fixed in production code; intentional behavioural differences must be documented in the commit message with severity, repro, and rationale.
+2. Investigate any FE divergence across service code, shared test steps, fixtures, and topology; fix the demonstrated root cause while preserving the shared API contract. Intentional behavioral differences require a documented contract decision with severity, repro, and rationale; do not hide a service defect with stack-specific test expectations.
 3. Re-run the cucumber-mode coverage gate (`./testing/functional-equivalence/coverage-gate.sh cucumber <stack>`) when the suite expands; keep line + branch ≥ 0.90 on every service module.
 
 ### 1.3 AI streaming tests
 
-Both stacks ship 10 unit tests per stack covering the AI surface:
+The mock model and its calibration have 10 unit tests per stack:
 - `MockStreamingChatModelTest` (4 tests): token-count, indexed-token order, call-concatenation, accessor parity.
 - `MockCalibrationTest` (6 tests): blank/null path → defaults, missing file → defaults, incomplete JSON → defaults, parse-error → defaults, valid JSON → fitted params.
 
@@ -484,226 +478,279 @@ Headline at conc=1000: reactive RPS is **1.72x** async (3,801.10 / 2,204.51), an
 
 ## 4. AI streaming results
 
-The AI measurements use `native-local` with host PostgreSQL, Redis, Vault, application JVMs, k6, and a host-local `mlx_lm.server` for live-backend probes. The primary grid uses the calibrated mock backend `qwen-3.5-4b-mlxlm-v2`, Spring `benchmark`, `-Xmx4g`, and an async `streamExecutor` with T=400, Q=4000, and `AbortPolicy`.
+Experiments ran natively on one Apple M3 Max, 64 GiB, macOS 27.2.1 (26B131), in interactive
+Terminal.app. The measured toolchain was Temurin 21.0.13.1, Maven 3.10.2, k6 2.4.0,
+Python 3.15.2, PostgreSQL 18.7, Redis 8.12.1–8.12.2 and Vault 2.2.2. For host controls see
+[the performance guide](performance/README.md#load-tool-execution-modes). The main mock
+protocol uses open-loop arrivals, a 20 s ramp, 60 s warmup, a 180 s main phase and up to
+60 s of graceful stop. The [streaming benchmark runbook](performance/k6/workloads/ai-stream-summarize/campaign/README.md) defines the runnable grid. The reference MVC
+configuration has 400 platform workers and a queue of 4,000. Handoff uses the explicit
+handoff dispatch mode; worker occupancy while emitting is not zero.
 
-k6 ramps to a constant open-loop arrival rate with a 60-second warmup and a 180-second measured interval. `AI_PREALLOC_VUS=15000`, `AI_MAX_VUS=30000`, host `kern.ipc.somaxconn=4096`, Tomcat `accept-count=4096`, and Tomcat `max-connections=16384`. Effective backend, token, and executor configuration is asserted through Prometheus before each cell on both stacks.
+### 4.1 Reference-model selection and frozen calibration
 
-### 4.1 Primary result
+Qwen3.5-4B-MLX-4bit was selected in the original same-runtime candidate comparison: at
+100 samples per model it had lower mean TTFT (149.2 vs 192.0 ms), ITL (12.36 vs 17.73 ms)
+and RSS (2.6 vs 6.6 GB) than Gemma 4 E4B OptiQ-4bit. The December mock kept the checked-in
+calibration rather than fitting anew: ordinary log-normal TTFT (mu 4.9568, sigma 0.0751)
+and Gamma ITL (shape 248.66, scale 0.0497 ms, no burst component). Gamma was the fixed
+ITL model, not the best ITL fit by AIC/BIC. The checked-in shifted log-normal fit scored
+better on both criteria for TTFT and ITL. No load-level family-sensitivity experiment was
+performed. Mock pacing, response lifetime and occupied executor worker time are different
+quantities.
 
-The 18 target rates are:
+### 4.2 Evidence and inclusion
 
-`10 25 50 75 100 125 150 175 190 200 210 225 250 300 350 400 500 650`
+The results distinguish eligible benchmark measurements, transport diagnostics, and
+live-model integration checks. Success latency uses validated responses only;
+rejections, failed connections, interrupted streams and unlaunched arrivals are
+reported separately. An unmeasured cell is not treated as a zero. The workload definitions, preflight and execution commands are in the
+[streaming benchmark runbook](performance/k6/workloads/ai-stream-summarize/campaign/README.md).
+To regenerate tables and plots without starting the benchmark, use the
+[streaming benchmark result replay](performance/k6/workloads/ai-stream-summarize/replay/README.md).
 
-The grid covers W0 non-AI streaming, W1 chat, and W2 chat with a tool call on both stacks: 108 primary cells. All 108 cells passed the transport-quality gate; dropped arrivals were 0.00%, and transport errors were below 0.001% overall. Knee cells have five repetitions for bootstrap CI and Mann–Whitney U comparison.
+### 4.3 Primary results: W0, W1 and W2
 
-| Workload | Clean knee rps | Async p99 ms | Reactive p99 ms | Ratio | Interpretation |
-|---|---:|---:|---:|---:|---|
-| W1 chat | 200 | 8,958 | 1,975 | **4.5x** | predicted knee, `400 / 2.0 s` |
-| W1 chat | 210 | 18,113 | 1,974 | **9.2x** | just beyond the knee |
-| W0 non-AI stream | 225 | 15,112 | 1,775 | **8.5x** | no LLM involved |
-| W2 chat + tool | 150 | 18,386 | 1,982 | **9.3x** | tool call extends residency |
+Each table entry is **p99 in seconds / main-phase non-success % / runs**. p99 is the mean
+of per-run success-only p99s, not an all-start p99 or a pooled quantile. The error denominator
+is started main-window requests; starts missed by the generator and server-side admission
+rejects are separate observations. A dagger (†) marks a retained transport diagnostic,
+whose p99 describes only its successful subset, not a comparable result at the nominal rate.
+An empty dash means no ordinary cell in this series, not zero. W1 pinned late-block and
+interleaved results are summarized separately in §4.4. The runbook gives the full planned matrix; the tables give the measured sample sizes.
 
-Reactive p99 remains near 1.7–2.0 seconds across the grid while CPU and heap rise with offered work. Beyond the async residency boundary, p99 and application errors rise sharply; the zero-error knee rows above isolate the latency transition from rejection behavior.
+#### W0
 
-### 4.2 Full 18-point grid
+| Offered req/s | MVC pinned | MVC handoff | WebFlux |
+| --- | --- | --- | --- |
+| 10 | 2.174 / 0.00% / 1 | 2.114 / 0.00% / 1 | 2.110 / 0.00% / 1 |
+| 25 | 1.947 / 0.00% / 1 | 2.040 / 0.00% / 1 | 2.013 / 0.00% / 1 |
+| 50 | 2.113 / 0.00% / 1 | 1.998 / 0.00% / 1 | 1.944 / 0.00% / 1 |
+| 75 | 2.059 / 0.00% / 1 | 2.016 / 0.00% / 1 | 1.981 / 0.00% / 1 |
+| 100 | 1.980 / 0.00% / 1 | 1.893 / 0.00% / 1 | 1.758 / 0.00% / 1 |
+| 125 | 2.009 / 0.00% / 1 | 1.861 / 0.00% / 1 | 1.838 / 0.00% / 1 |
+| 150 | 1.987 / 0.00% / 1 | 1.972 / 0.00% / 1 | 1.874 / 0.00% / 1 |
+| 175 | 1.915 / 0.00% / 1 | 1.821 / 0.00% / 1 | 1.785 / 0.00% / 1 |
+| 190 | 1.978 / 0.00% / 1 | 1.852 / 0.00% / 1 | 1.783 / 0.00% / 1 |
+| 200 | 1.972 / 0.00% / 1 | 1.828 / 0.00% / 1 | 1.788 / 0.00% / 1 |
+| 205 | 1.964 / 0.00% / 5 | 1.884 / 0.00% / 5 | 1.789 / 0.00% / 5 |
+| 210 | 2.171 / 0.00% / 5 | 1.866 / 0.00% / 5 | 1.788 / 0.00% / 5 |
+| 215 | 5.374 / 0.00% / 5 | 1.904 / 0.00% / 5 | 1.786 / 0.00% / 5 |
+| 220 | 10.244 / 0.00% / 5 | 1.912 / 0.00% / 5 | 1.799 / 0.00% / 5 |
+| 225 | 15.501 / 0.00% / 5 | 1.868 / 0.00% / 5 | 1.788 / 0.00% / 5 |
+| 230 | 19.565 / 0.00% / 5 | 1.942 / 0.00% / 5 | 1.789 / 0.00% / 5 |
+| 250 | 21.704 / 4.87% / 1 | 1.924 / 0.00% / 1 | 1.777 / 0.00% / 1 |
+| 260 | 21.036 / 9.30% / 5 | 2.066 / 0.00% / 5 | 1.778 / 0.00% / 5 |
+| 275 | 22.164 / 17.30% / 5 | 2.252 / 0.00% / 5 | 1.771 / 0.00% / 5 |
+| 285 | 21.634 / 18.52% / 5 | 2.315 / 0.00% / 5 | 1.774 / 0.00% / 5 |
+| 300 | 21.440 / 21.48% / 1 | 2.343 / 0.00% / 1 | 1.754 / 0.00% / 1 |
+| 350 | 21.502 / 30.16% / 1 | 2.564 / 0.00% / 1 | 1.740 / 0.00% / 1 |
+| 400 | 21.565 / 39.62% / 1 | 2.893 / 0.00% / 1 | 1.731 / 0.00% / 1 |
+| 500 | 21.389 / 51.11% / 1 | 5.937 / 0.00% / 1 | 1.720 / 0.00% / 1 |
+| 650 | 21.463 / 61.73% / 1 | 42.539† / 15.01% / 1 | 1.705 / 0.00% / 1 |
 
-| Workload | Target rps | Stack | n | Delivered rps | p50 ms | p95 ms | p99 ms | Errors | Dropped | CPU avg % | Heap used avg MB |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| W0 non-AI stream | 10 | async | 1 | 10.0 | 1,937 | 2,177 | 2,203 | 0.00% | 0.00% | 1.7 | 136.7 |
-| W0 non-AI stream | 10 | reactive | 1 | 10.0 | 2,041 | 2,070 | 2,096 | 0.00% | 0.00% | 0.8 | 107.7 |
-| W0 non-AI stream | 25 | async | 1 | 25.0 | 2,086 | 2,133 | 2,154 | 0.00% | 0.00% | 1.6 | 147.2 |
-| W0 non-AI stream | 25 | reactive | 1 | 25.0 | 1,957 | 1,979 | 1,991 | 0.00% | 0.00% | 1.3 | 103.3 |
-| W0 non-AI stream | 50 | async | 1 | 50.0 | 2,039 | 2,082 | 2,101 | 0.00% | 0.00% | 2.8 | 161.8 |
-| W0 non-AI stream | 50 | reactive | 1 | 50.0 | 1,880 | 1,900 | 1,917 | 0.00% | 0.00% | 2.3 | 110.7 |
-| W0 non-AI stream | 75 | async | 1 | 75.0 | 1,981 | 2,020 | 2,040 | 0.00% | 0.00% | 5.0 | 202.8 |
-| W0 non-AI stream | 75 | reactive | 1 | 75.0 | 1,886 | 1,919 | 1,933 | 0.00% | 0.00% | 3.0 | 117.9 |
-| W0 non-AI stream | 100 | async | 1 | 100.0 | 1,944 | 1,983 | 2,003 | 0.00% | 0.00% | 6.2 | 251.9 |
-| W0 non-AI stream | 100 | reactive | 1 | 100.0 | 1,810 | 1,833 | 1,848 | 0.00% | 0.00% | 3.7 | 118.4 |
-| W0 non-AI stream | 125 | async | 1 | 125.0 | 1,930 | 1,968 | 1,988 | 0.00% | 0.00% | 7.2 | 295.9 |
-| W0 non-AI stream | 125 | reactive | 1 | 125.0 | 1,796 | 1,822 | 1,856 | 0.00% | 0.00% | 4.2 | 119.8 |
-| W0 non-AI stream | 150 | async | 1 | 150.0 | 1,920 | 1,955 | 1,973 | 0.00% | 0.00% | 9.2 | 336.2 |
-| W0 non-AI stream | 150 | reactive | 1 | 150.0 | 1,792 | 1,816 | 1,833 | 0.00% | 0.00% | 5.0 | 122.2 |
-| W0 non-AI stream | 175 | async | 1 | 175.0 | 1,889 | 1,932 | 1,955 | 0.00% | 0.00% | 9.6 | 373.6 |
-| W0 non-AI stream | 175 | reactive | 1 | 175.0 | 1,751 | 1,769 | 1,783 | 0.00% | 0.00% | 5.4 | 121.8 |
-| W0 non-AI stream | 190 | async | 1 | 190.0 | 1,908 | 1,950 | 1,971 | 0.00% | 0.00% | 11.1 | 397.1 |
-| W0 non-AI stream | 190 | reactive | 1 | 190.0 | 1,748 | 1,763 | 1,774 | 0.00% | 0.00% | 4.7 | 121.7 |
-| W0 non-AI stream | 200 | async | 1 | 200.0 | 1,898 | 1,937 | 1,957 | 0.00% | 0.00% | 11.7 | 418.6 |
-| W0 non-AI stream | 200 | reactive | 1 | 200.0 | 1,750 | 1,764 | 1,775 | 0.00% | 0.00% | 5.1 | 122.9 |
-| W0 non-AI stream | 210 | async | 5 | 210.0 | 1,910 | 1,977 | 2,008 | 0.00% | 0.00% | 12.5 | 434.4 |
-| W0 non-AI stream | 210 | reactive | 5 | 210.0 | 1,751 | 1,766 | 1,778 | 0.00% | 0.00% | 5.2 | 121.7 |
-| W0 non-AI stream | 225 | async | 5 | 225.0 | 7,675 | 14,472 | 15,112 | 0.00% | 0.00% | 13.1 | 770.7 |
-| W0 non-AI stream | 225 | reactive | 5 | 225.0 | 1,750 | 1,764 | 1,775 | 0.00% | 0.00% | 5.5 | 124.7 |
-| W0 non-AI stream | 250 | async | 1 | 250.0 | 16,942 | 21,093 | 21,137 | 6.80% | 0.00% | 13.4 | 992.1 |
-| W0 non-AI stream | 250 | reactive | 1 | 250.0 | 1,740 | 1,754 | 1,765 | 0.00% | 0.00% | 5.7 | 126.2 |
-| W0 non-AI stream | 300 | async | 1 | 300.0 | 20,774 | 20,985 | 21,119 | 21.90% | 0.00% | 14.0 | 1,159.9 |
-| W0 non-AI stream | 300 | reactive | 1 | 300.0 | 1,728 | 1,740 | 1,750 | 0.00% | 0.00% | 6.4 | 134.8 |
-| W0 non-AI stream | 350 | async | 1 | 350.0 | 20,416 | 20,790 | 20,996 | 32.00% | 0.00% | 13.6 | 1,224.7 |
-| W0 non-AI stream | 350 | reactive | 1 | 350.0 | 1,716 | 1,727 | 1,738 | 0.00% | 0.00% | 7.3 | 141.9 |
-| W0 non-AI stream | 400 | async | 1 | 400.0 | 20,482 | 20,763 | 20,996 | 40.60% | 0.00% | 13.5 | 1,233.7 |
-| W0 non-AI stream | 400 | reactive | 1 | 400.0 | 1,709 | 1,720 | 1,729 | 0.00% | 0.00% | 7.9 | 153.7 |
-| W0 non-AI stream | 500 | async | 1 | 500.0 | 20,275 | 20,589 | 20,875 | 52.00% | 0.00% | 13.2 | 1,380.3 |
-| W0 non-AI stream | 500 | reactive | 1 | 500.0 | 1,704 | 1,715 | 1,723 | 0.00% | 0.00% | 10.2 | 167.8 |
-| W0 non-AI stream | 650 | async | 1 | 650.0 | 20,074 | 20,542 | 20,880 | 62.70% | 0.00% | 13.2 | 1,578.1 |
-| W0 non-AI stream | 650 | reactive | 1 | 650.0 | 1,691 | 1,700 | 1,708 | 0.00% | 0.00% | 13.4 | 182.3 |
-| W1 chat | 10 | async | 1 | 10.0 | 2,287 | 2,329 | 2,358 | 0.00% | 0.00% | 2.6 | 152.9 |
-| W1 chat | 10 | reactive | 1 | 10.0 | 2,283 | 2,323 | 2,360 | 0.00% | 0.00% | 1.0 | 86.1 |
-| W1 chat | 25 | async | 1 | 25.0 | 2,156 | 2,188 | 2,205 | 0.00% | 0.00% | 6.9 | 161.5 |
-| W1 chat | 25 | reactive | 1 | 25.0 | 2,137 | 2,166 | 2,188 | 0.00% | 0.00% | 1.7 | 86.9 |
-| W1 chat | 50 | async | 1 | 50.0 | 2,042 | 2,080 | 2,101 | 0.00% | 0.00% | 10.9 | 177.2 |
-| W1 chat | 50 | reactive | 1 | 50.0 | 2,023 | 2,055 | 2,074 | 0.00% | 0.00% | 3.4 | 93.5 |
-| W1 chat | 75 | async | 1 | 75.0 | 1,977 | 2,005 | 2,025 | 0.00% | 0.00% | 13.0 | 214.9 |
-| W1 chat | 75 | reactive | 1 | 75.0 | 1,969 | 1,998 | 2,013 | 0.00% | 0.00% | 3.8 | 100.9 |
-| W1 chat | 100 | async | 1 | 100.0 | 1,967 | 1,994 | 2,009 | 0.00% | 0.00% | 20.0 | 261.6 |
-| W1 chat | 100 | reactive | 1 | 100.0 | 1,956 | 1,984 | 1,998 | 0.00% | 0.00% | 4.6 | 113.3 |
-| W1 chat | 125 | async | 1 | 125.0 | 1,964 | 1,990 | 2,004 | 0.00% | 0.00% | 29.0 | 309.4 |
-| W1 chat | 125 | reactive | 1 | 125.0 | 1,949 | 1,975 | 1,987 | 0.00% | 0.00% | 5.7 | 120.0 |
-| W1 chat | 150 | async | 1 | 150.0 | 1,970 | 1,997 | 2,009 | 0.00% | 0.00% | 41.7 | 347.4 |
-| W1 chat | 150 | reactive | 1 | 150.0 | 1,943 | 1,969 | 1,981 | 0.00% | 0.00% | 6.9 | 130.3 |
-| W1 chat | 175 | async | 1 | 175.0 | 2,007 | 2,036 | 2,049 | 0.00% | 0.00% | 53.1 | 383.3 |
-| W1 chat | 175 | reactive | 1 | 175.0 | 1,940 | 1,966 | 1,977 | 0.00% | 0.00% | 8.1 | 139.8 |
-| W1 chat | 190 | async | 5 | 190.0 | 2,052 | 2,091 | 2,108 | 0.00% | 0.00% | 55.4 | 406.1 |
-| W1 chat | 190 | reactive | 5 | 190.0 | 1,938 | 1,964 | 1,975 | 0.00% | 0.00% | 8.9 | 145.1 |
-| W1 chat | 200 | async | 5 | 200.0 | 5,500 | 8,695 | 8,958 | 0.00% | 0.00% | 57.8 | 514.8 |
-| W1 chat | 200 | reactive | 5 | 200.0 | 1,937 | 1,963 | 1,975 | 0.00% | 0.00% | 9.3 | 147.4 |
-| W1 chat | 210 | async | 5 | 210.0 | 10,114 | 17,452 | 18,113 | 0.00% | 0.00% | 59.5 | 737.7 |
-| W1 chat | 210 | reactive | 5 | 210.0 | 1,937 | 1,962 | 1,974 | 0.00% | 0.00% | 10.0 | 152.6 |
-| W1 chat | 225 | async | 1 | 225.0 | 16,489 | 23,010 | 23,043 | 4.70% | 0.00% | 60.7 | 1,020.7 |
-| W1 chat | 225 | reactive | 1 | 225.0 | 1,936 | 1,962 | 1,973 | 0.00% | 0.00% | 10.8 | 150.7 |
-| W1 chat | 250 | async | 1 | 250.0 | 22,901 | 23,027 | 23,058 | 14.30% | 0.00% | 63.2 | 1,066.2 |
-| W1 chat | 250 | reactive | 1 | 250.0 | 1,936 | 1,961 | 1,972 | 0.00% | 0.00% | 12.7 | 162.7 |
-| W1 chat | 300 | async | 1 | 300.0 | 22,926 | 23,001 | 23,026 | 28.60% | 0.00% | 64.3 | 1,019.9 |
-| W1 chat | 300 | reactive | 1 | 300.0 | 1,935 | 1,960 | 1,971 | 0.00% | 0.00% | 15.9 | 201.4 |
-| W1 chat | 350 | async | 1 | 350.0 | 23,097 | 23,189 | 23,216 | 39.00% | 0.00% | 62.8 | 1,147.2 |
-| W1 chat | 350 | reactive | 1 | 350.0 | 1,933 | 1,959 | 1,970 | 0.00% | 0.00% | 19.2 | 238.1 |
-| W1 chat | 400 | async | 1 | 400.0 | 23,009 | 23,074 | 23,096 | 46.60% | 0.00% | 64.9 | 1,244.7 |
-| W1 chat | 400 | reactive | 1 | 400.0 | 1,932 | 1,957 | 1,968 | 0.00% | 0.00% | 22.1 | 229.6 |
-| W1 chat | 500 | async | 1 | 500.0 | 23,115 | 23,207 | 23,243 | 57.30% | 0.00% | 65.1 | 1,322.6 |
-| W1 chat | 500 | reactive | 1 | 500.0 | 1,929 | 1,954 | 1,966 | 0.00% | 0.00% | 31.1 | 243.0 |
-| W1 chat | 650 | async | 1 | 650.0 | 23,239 | 23,380 | 23,416 | 67.40% | 0.00% | 64.5 | 1,443.0 |
-| W1 chat | 650 | reactive | 1 | 650.0 | 1,936 | 1,962 | 1,973 | 0.00% | 0.00% | 39.6 | 265.3 |
-| W2 chat + tool | 10 | async | 1 | 10.0 | 2,292 | 2,332 | 2,365 | 0.00% | 0.00% | 4.0 | 145.5 |
-| W2 chat + tool | 10 | reactive | 1 | 10.0 | 2,280 | 2,322 | 2,355 | 0.00% | 0.00% | 1.2 | 108.0 |
-| W2 chat + tool | 25 | async | 1 | 25.0 | 2,183 | 2,215 | 2,235 | 0.00% | 0.00% | 10.6 | 152.4 |
-| W2 chat + tool | 25 | reactive | 1 | 25.0 | 2,128 | 2,159 | 2,180 | 0.00% | 0.00% | 1.6 | 107.2 |
-| W2 chat + tool | 50 | async | 1 | 50.0 | 2,086 | 2,114 | 2,131 | 0.00% | 0.00% | 19.8 | 315.5 |
-| W2 chat + tool | 50 | reactive | 1 | 50.0 | 2,020 | 2,053 | 2,077 | 0.00% | 0.00% | 3.2 | 113.4 |
-| W2 chat + tool | 75 | async | 1 | 75.0 | 1,992 | 2,020 | 2,039 | 0.00% | 0.00% | 24.9 | 362.4 |
-| W2 chat + tool | 75 | reactive | 1 | 75.0 | 1,969 | 1,997 | 2,014 | 0.00% | 0.00% | 4.3 | 117.5 |
-| W2 chat + tool | 100 | async | 1 | 100.0 | 2,000 | 2,028 | 2,042 | 0.00% | 0.00% | 41.8 | 397.8 |
-| W2 chat + tool | 100 | reactive | 1 | 100.0 | 1,957 | 1,983 | 1,997 | 0.00% | 0.00% | 4.7 | 124.2 |
-| W2 chat + tool | 125 | async | 5 | 125.0 | 2,129 | 2,179 | 2,200 | 0.00% | 0.00% | 57.3 | 410.3 |
-| W2 chat + tool | 125 | reactive | 5 | 125.0 | 1,949 | 1,975 | 1,988 | 0.00% | 0.00% | 5.9 | 129.4 |
-| W2 chat + tool | 150 | async | 5 | 150.0 | 10,697 | 17,927 | 18,386 | 0.00% | 0.00% | 62.5 | 553.5 |
-| W2 chat + tool | 150 | reactive | 5 | 150.0 | 1,943 | 1,969 | 1,982 | 0.00% | 0.00% | 7.1 | 136.5 |
-| W2 chat + tool | 175 | async | 1 | 175.0 | 24,884 | 32,063 | 32,158 | 8.50% | 0.00% | 65.4 | 889.8 |
-| W2 chat + tool | 175 | reactive | 1 | 175.0 | 1,940 | 1,966 | 1,977 | 0.00% | 0.00% | 8.2 | 146.0 |
-| W2 chat + tool | 190 | async | 1 | 190.0 | 31,249 | 32,026 | 32,130 | 15.60% | 0.00% | 67.7 | 856.5 |
-| W2 chat + tool | 190 | reactive | 1 | 190.0 | 1,938 | 1,964 | 1,975 | 0.00% | 0.00% | 9.0 | 148.0 |
-| W2 chat + tool | 200 | async | 1 | 200.0 | 31,713 | 32,115 | 32,219 | 20.00% | 0.00% | 69.0 | 1,103.2 |
-| W2 chat + tool | 200 | reactive | 1 | 200.0 | 1,938 | 1,964 | 1,975 | 0.00% | 0.00% | 9.6 | 146.1 |
-| W2 chat + tool | 210 | async | 1 | 210.0 | 31,746 | 32,086 | 32,189 | 23.70% | 0.00% | 69.3 | 1,137.8 |
-| W2 chat + tool | 210 | reactive | 1 | 210.0 | 1,937 | 1,963 | 1,975 | 0.00% | 0.00% | 10.2 | 153.4 |
-| W2 chat + tool | 225 | async | 1 | 225.0 | 31,725 | 31,994 | 32,077 | 28.60% | 0.00% | 69.6 | 1,179.3 |
-| W2 chat + tool | 225 | reactive | 1 | 225.0 | 1,936 | 1,962 | 1,973 | 0.00% | 0.00% | 11.0 | 153.6 |
-| W2 chat + tool | 250 | async | 1 | 250.0 | 31,799 | 32,037 | 32,117 | 35.70% | 0.00% | 69.8 | 1,297.2 |
-| W2 chat + tool | 250 | reactive | 1 | 250.0 | 1,936 | 1,961 | 1,973 | 0.00% | 0.00% | 12.6 | 164.3 |
-| W2 chat + tool | 300 | async | 1 | 300.0 | 31,840 | 32,055 | 32,132 | 46.50% | 0.00% | 70.2 | 1,565.8 |
-| W2 chat + tool | 300 | reactive | 1 | 300.0 | 1,935 | 1,960 | 1,971 | 0.00% | 0.00% | 16.2 | 264.2 |
-| W2 chat + tool | 350 | async | 1 | 350.0 | 31,952 | 32,192 | 32,287 | 54.20% | 0.00% | 71.4 | 1,695.7 |
-| W2 chat + tool | 350 | reactive | 1 | 350.0 | 1,934 | 1,959 | 1,971 | 0.00% | 0.00% | 19.4 | 263.1 |
-| W2 chat + tool | 400 | async | 1 | 400.0 | 32,014 | 32,306 | 32,429 | 60.00% | 0.00% | 70.8 | 1,629.9 |
-| W2 chat + tool | 400 | reactive | 1 | 400.0 | 1,932 | 1,957 | 1,968 | 0.00% | 0.00% | 22.1 | 282.5 |
-| W2 chat + tool | 500 | async | 1 | 500.0 | 32,251 | 32,583 | 32,723 | 68.20% | 0.00% | 70.5 | 1,646.7 |
-| W2 chat + tool | 500 | reactive | 1 | 500.0 | 1,930 | 1,955 | 1,966 | 0.00% | 0.00% | 27.2 | 248.8 |
-| W2 chat + tool | 650 | async | 1 | 650.0 | 32,591 | 32,879 | 33,024 | 75.70% | 0.00% | 70.1 | 1,739.4 |
-| W2 chat + tool | 650 | reactive | 1 | 650.0 | 1,937 | 1,964 | 1,975 | 0.00% | 0.00% | 40.4 | 286.8 |
+#### W1
 
-#### 4.2.1 Recorded p99 confidence intervals
+| Offered req/s | MVC pinned | MVC handoff | WebFlux |
+| --- | --- | --- | --- |
+| 10 | 2.327 / 0.00% / 1 | 2.302 / 0.00% / 1 | 2.325 / 0.00% / 1 |
+| 25 | 2.213 / 0.00% / 1 | 2.206 / 0.00% / 1 | 2.180 / 0.00% / 1 |
+| 50 | 2.143 / 0.00% / 1 | 2.099 / 0.00% / 1 | 2.092 / 0.00% / 1 |
+| 75 | 2.023 / 0.00% / 1 | 2.024 / 0.00% / 1 | 2.015 / 0.00% / 1 |
+| 100 | 2.008 / 0.00% / 1 | 2.012 / 0.00% / 1 | 1.998 / 0.00% / 1 |
+| 125 | 2.001 / 0.00% / 1 | 2.018 / 0.00% / 1 | 1.988 / 0.00% / 1 |
+| 150 | 2.007 / 0.00% / 1 | 2.056 / 0.00% / 1 | 1.981 / 0.00% / 1 |
+| 175 | 2.046 / 0.00% / 1 | 2.142 / 0.00% / 1 | 1.976 / 0.00% / 1 |
+| 190 | 2.133 / 0.00% / 5 | 2.203 / 0.00% / 5 | 1.976 / 0.00% / 5 |
+| 195 | – | 2.325 / 0.00% / 5 | 1.974 / 0.00% / 5 |
+| 200 | 9.464 / 0.00% / 5 | 2.271 / 0.00% / 5 | 1.975 / 0.00% / 5 |
+| 205 | – | 2.502 / 0.00% / 5 | 1.974 / 0.00% / 5 |
+| 210 | 18.779 / 0.01% / 5 | 2.569 / 0.00% / 5 | 1.974 / 0.00% / 5 |
+| 215 | – | 2.672 / 0.00% / 5 | 1.973 / 0.00% / 5 |
+| 220 | 22.940 / 2.92% / 5 | 2.770 / 0.00% / 5 | 1.972 / 0.00% / 5 |
+| 225 | 23.294 / 5.74% / 1 | 3.201 / 0.00% / 1 | 1.974 / 0.00% / 1 |
+| 250 | 23.370 / 15.44% / 1 | 4.887 / 0.00% / 1 | 1.972 / 0.00% / 1 |
+| 300 | 23.353 / 29.53% / 1 | 7.186 / 0.00% / 1 | 1.971 / 0.00% / 1 |
+| 350 | 23.505 / 39.68% / 1 | 8.905 / 0.00% / 1 | 1.969 / 0.00% / 1 |
+| 400 | 23.466 / 47.21% / 1 | 9.911 / 0.00% / 1 | 1.966 / 0.00% / 1 |
+| 500 | 23.527 / 57.83% / 1 | 56.738† / 32.43% / 1 | 1.964 / 0.00% / 1 |
+| 650 | 23.664 / 67.77% / 1 | 58.258† / 68.78% / 1 | 1.987 / 0.00% / 1 |
 
-The full grid above contains p99 point estimates only. These are all cells with a separately recorded p99 confidence interval.
+#### W2
 
-| Workload | Target rps | Stack | n | p99 ms | p99 CI95 low | p99 CI95 high |
-| --- | ---: | --- | ---: | ---: | ---: | ---: |
-| W0 non-AI stream | 210 | async | 5 | 2,008 | 1,984 | 2,033 |
-| W0 non-AI stream | 210 | reactive | 5 | 1,778 | 1,777 | 1,778 |
-| W0 non-AI stream | 225 | async | 5 | 15,112 | 14,944 | 15,281 |
-| W0 non-AI stream | 225 | reactive | 5 | 1,775 | 1,773 | 1,777 |
-| W1 chat | 190 | async | 5 | 2,108 | 2,072 | 2,129 |
-| W1 chat | 200 | async | 5 | 8,958 | 8,887 | 9,049 |
-| W1 chat | 200 | reactive | 5 | 1,975 | 1,974 | 1,975 |
-| W1 chat | 210 | async | 5 | 18,113 | 18,021 | 18,190 |
-| W1 chat | 210 | reactive | 5 | 1,974 | 1,973 | 1,974 |
-| W2 chat + tool | 125 | async | 5 | 2,200 | 2,139 | 2,242 |
-| W2 chat + tool | 125 | reactive | 5 | 1,988 | 1,987 | 1,988 |
-| W2 chat + tool | 150 | async | 5 | 18,386 | 17,920 | 18,766 |
-| W2 chat + tool | 150 | reactive | 5 | 1,982 | 1,981 | 1,982 |
+| Offered req/s | MVC pinned | MVC handoff | WebFlux |
+| --- | --- | --- | --- |
+| 10 | 2.344 / 0.00% / 1 | 2.343 / 0.00% / 1 | 2.328 / 0.00% / 1 |
+| 25 | 2.272 / 0.00% / 1 | 2.255 / 0.00% / 1 | 2.187 / 0.00% / 1 |
+| 50 | 2.144 / 0.00% / 1 | 2.153 / 0.00% / 1 | 2.076 / 0.00% / 1 |
+| 75 | 2.037 / 0.00% / 1 | 2.062 / 0.00% / 1 | 2.015 / 0.00% / 1 |
+| 100 | 2.043 / 0.00% / 1 | 2.128 / 0.00% / 1 | 1.997 / 0.00% / 1 |
+| 120 | 2.142 / 0.00% / 5 | 2.355 / 0.00% / 5 | 1.989 / 0.00% / 5 |
+| 125 | 2.258 / 0.00% / 5 | 2.510 / 0.00% / 5 | 1.987 / 0.00% / 5 |
+| 130 | 2.438 / 0.00% / 5 | 2.679 / 0.00% / 5 | 1.986 / 0.00% / 5 |
+| 135 | 2.813 / 0.00% / 5 | 2.878 / 0.00% / 5 | 1.985 / 0.00% / 5 |
+| 140 | 6.047 / 0.00% / 5 | 3.178 / 0.00% / 5 | 1.984 / 0.00% / 5 |
+| 145 | 12.097 / 0.00% / 5 | 3.606 / 0.00% / 5 | 1.982 / 0.00% / 5 |
+| 150 | 18.460 / 0.00% / 5 | 3.929 / 0.00% / 5 | 1.981 / 0.00% / 5 |
+| 155 | 24.592 / 0.00% / 5 | 4.376 / 0.00% / 5 | 1.980 / 0.00% / 5 |
+| 175 | 32.084 / 8.38% / 1 | 7.259 / 0.00% / 1 | 1.978 / 0.00% / 1 |
+| 190 | 32.206 / 15.84% / 1 | 9.468 / 0.00% / 1 | 1.975 / 0.00% / 1 |
+| 200 | 32.394 / 20.02% / 1 | 10.445 / 0.00% / 1 | 1.974 / 0.00% / 1 |
+| 210 | 32.290 / 23.82% / 1 | 10.790 / 0.00% / 1 | 1.974 / 0.00% / 1 |
+| 225 | 32.195 / 28.60% / 1 | 11.941 / 0.02% / 1 | 1.973 / 0.00% / 1 |
+| 250 | 32.175 / 35.87% / 1 | 15.994 / 0.00% / 1 | 1.971 / 0.00% / 1 |
+| 300 | 32.601 / 46.72% / 1 | 18.529 / 0.00% / 1 | 1.971 / 0.00% / 1 |
+| 350 | 32.424 / 54.25% / 1 | 49.598 / 10.06% / 1 | 1.970 / 0.00% / 1 |
+| 400 | 32.820 / 60.41% / 1 | 47.150† / 16.26% / 1 | 1.972 / 0.00% / 1 |
+| 500 | 32.907 / 68.29% / 1 | 53.391† / 22.75% / 1 | 1.966 / 0.00% / 1 |
+| 650 | 33.011 / 75.66% / 1 | 59.793† / 71.54% / 1 | 1.987 / 0.00% / 1 |
 
-### 4.3 Output-token sensitivity
+### 4.4 Threshold, mechanism and W1 time blocks
 
-The W1 output-token probe varies generated response length. Shorter responses remain below the executor-residency boundary at higher rates, while longer responses cross it earlier.
+At the sampled points the original MVC/WebFlux p99 ratio rises from 3.01 at 215 req/s
+to 5.70 at 220 for W0, and from 3.05 at 140 to 6.10 at 145 for W2; these four
+points had no observed main-phase client failures. For W1, 200 gives 4.79 and 210 gives
+9.51, but pinned MVC had 26 reset/EOF observations at 210 despite zero observed admission
+rejects. At W1/220, four of five eligible pinned MVC runs showed admission rejections
+(5,646 on the server counters in the main window). These comparisons do not give an
+exact continuous crossing. The classical
+`T/E[S]` is a nominal worker-pool capacity, not a p99 threshold.
 
-| Output tokens | Target rps | Stack | n | p99 ms | Delivered rps | Errors | Dropped |
-|---:|---:|---|---:|---:|---:|---:|---:|
-| 64 | 100 | async | 1 | 972 | 100.0 | 0.00% | 0.00% |
-| 64 | 100 | reactive | 1 | 979 | 100.0 | 0.00% | 0.00% |
-| 64 | 200 | async | 1 | 948 | 200.0 | 0.00% | 0.00% |
-| 64 | 200 | reactive | 1 | 944 | 200.0 | 0.00% | 0.00% |
-| 64 | 400 | async | 1 | 978 | 400.0 | 0.00% | 0.00% |
-| 64 | 400 | reactive | 1 | 934 | 400.0 | 0.00% | 0.00% |
-| 150 | 100 | async | 1 | 2,005 | 100.0 | 0.00% | 0.00% |
-| 150 | 100 | reactive | 1 | 1,997 | 100.0 | 0.00% | 0.00% |
-| 150 | 200 | async | 1 | 7,179 | 200.0 | 0.00% | 0.00% |
-| 150 | 200 | reactive | 1 | 1,974 | 200.0 | 0.00% | 0.00% |
-| 150 | 400 | async | 1 | 23,216 | 400.0 | 46.70% | 0.00% |
-| 150 | 400 | reactive | 1 | 1,969 | 400.0 | 0.00% | 0.00% |
-| 400 | 100 | async | 1 | 52,882 | 100.0 | 0.00% | 0.00% |
-| 400 | 100 | reactive | 1 | 4,999 | 100.0 | 0.00% | 0.00% |
-| 400 | 200 | async | 1 | 56,980 | 200.0 | 50.00% | 0.00% |
-| 400 | 200 | reactive | 1 | 4,976 | 200.0 | 0.00% | 0.00% |
-| 400 | 400 | async | 1 | 58,035 | 400.0 | 75.10% | 0.00% |
-| 400 | 400 | reactive | 1 | 5,952 | 400.0 | 0.00% | 1.00% |
+W2 pinned at 125 req/s, same validated client cohort: 112,503 successes; mean 2.142826 s,
+pooled p99 2.261 s, max 2.566 s and zero above 30 or 45 s. Direct worker residency was
+about 2.138 s per server completion (approximately 187 req/s nominal capacity at T=400).
+The historical 2.67 s value is not the measured client mean. In the within-MVC comparison,
+residency per server completion decreased from about 2,084 to 32 ms at W1/210
+and from about 2,900 to 32 ms at W2/150. WebFlux has no identical residency metric.
 
-### 4.4 Buffered-response control
+The 15 original late-block observations at 195/205/215 were confirmed as W1 from plan flags
+and workload-tagged counters. They completed about 137 requests/s with the queue full; the
+cause of the timing shift is unresolved. The 12 interleaved controls are separate. Do not
+join the two blocks into one curve or substitute one for the other. The source includes
+fixed-order sampling, unpaired legacy test output and limited repetitions; do not treat a
+legacy p-value or a single-run bootstrap interval as confirmatory evidence.
 
-Buffered REST uses the same W1 residency as SSE. The matching async transition shows that request residency, rather than SSE framing, is the driver.
+### 4.5 Worker-pool sweep and additional probes
 
-| Transport | Target rps | Stack | n | p99 ms | Delivered rps | Errors | Dropped |
-|---|---:|---|---:|---:|---:|---:|---:|
-| SSE primary | 100 | async | 1 | 2,009 | 100.0 | 0.00% | 0.00% |
-| SSE primary | 100 | reactive | 1 | 1,998 | 100.0 | 0.00% | 0.00% |
-| SSE primary | 200 | async | 5 | 8,958 | 200.0 | 0.00% | 0.00% |
-| SSE primary | 200 | reactive | 5 | 1,975 | 200.0 | 0.00% | 0.00% |
-| SSE primary | 400 | async | 1 | 23,096 | 400.0 | 46.60% | 0.00% |
-| SSE primary | 400 | reactive | 1 | 1,968 | 400.0 | 0.00% | 0.00% |
-| buffered | 100 | async | 3 | 2,015 | 100.0 | 0.00% | 0.00% |
-| buffered | 100 | reactive | 3 | 2,008 | 100.0 | 0.00% | 0.00% |
-| buffered | 200 | async | 3 | 3,300 | 200.0 | 0.00% | 0.00% |
-| buffered | 200 | reactive | 3 | 1,976 | 200.0 | 0.00% | 0.00% |
-| buffered | 400 | async | 3 | 22,308 | 400.0 | 45.00% | 0.00% |
-| buffered | 400 | reactive | 3 | 1,969 | 400.0 | 0.00% | 0.00% |
+Pool sweeps use pinned MVC with T=200/400/800 and queue 4,000; this keeps the absolute
+queue fixed, not the queue-to-worker ratio. Cells at W0, T=800, 415 and 435 req/s had one
+transport-limited repeat each; ordinary results at those rates use only their validated
+repetitions.
 
-### 4.5 Live Qwen prompt length
+#### Pool sweep
 
-The live-backend probe is a low-rate integration and prompt-sensitivity measurement. Short and medium prompts complete cleanly; the long prompt substantially increases TTFT and produces timeout errors on both stacks.
+| Workload | Pool | Tokens | Arm | Offered req/s | Runs | Starts | Validated | Mean run p99 (s) | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| W0 | 200 | 150 | async-pinned | 100 | 3 | 54002 | 54002 | 1.997 | measured |
+| W0 | 200 | 150 | async-pinned | 105 | 3 | 56701 | 56701 | 5.197 | measured |
+| W0 | 200 | 150 | async-pinned | 110 | 3 | 59402 | 59402 | 13.820 | measured |
+| W0 | 200 | 150 | async-pinned | 115 | 3 | 62102 | 62102 | 23.148 | measured |
+| W0 | 200 | 150 | async-pinned | 120 | 3 | 64800 | 64800 | 31.737 | measured |
+| W0 | 400 | 150 | async-pinned | 195 | 3 | 105300 | 105300 | 1.967 | measured |
+| W0 | 400 | 150 | async-pinned | 205 | 3 | 110703 | 110703 | 1.966 | measured |
+| W0 | 400 | 150 | async-pinned | 215 | 3 | 116101 | 116101 | 5.369 | measured |
+| W0 | 400 | 150 | async-pinned | 230 | 3 | 124202 | 124202 | 19.743 | measured |
+| W0 | 400 | 150 | async-pinned | 240 | 3 | 129602 | 126082 | 21.642 | measured |
+| W0 | 800 | 150 | async-pinned | 390 | 3 | 210602 | 210602 | 10.540 | measured |
+| W0 | 800 | 150 | async-pinned | 415 | 2 | 149402 | 149402 | 10.110 | 2 of 3 valid; 1 transport-limited |
+| W0 | 800 | 150 | async-pinned | 435 | 2 | 156601 | 155166 | 11.859 | 2 of 3 valid; 1 transport-limited |
+| W0 | 800 | 150 | async-pinned | 455 | 3 | 245702 | 236162 | 11.676 | measured |
+| W0 | 800 | 150 | async-pinned | 480 | 3 | 259202 | 242740 | 11.412 | measured |
+| W1 | 200 | 150 | async-pinned | 90 | 3 | 48601 | 48601 | 2.006 | measured |
+| W1 | 200 | 150 | async-pinned | 95 | 3 | 51302 | 51302 | 2.003 | measured |
+| W1 | 200 | 150 | async-pinned | 100 | 3 | 54003 | 54003 | 2.004 | measured |
+| W1 | 200 | 150 | async-pinned | 105 | 3 | 56701 | 56701 | 7.102 | measured |
+| W1 | 200 | 150 | async-pinned | 110 | 3 | 59403 | 59403 | 15.866 | measured |
+| W1 | 400 | 150 | async-pinned | 180 | 3 | 97202 | 87429 | 31.826 | measured |
+| W1 | 400 | 150 | async-pinned | 190 | 3 | 102603 | 102603 | 2.134 | measured |
+| W1 | 400 | 150 | async-pinned | 200 | 3 | 108003 | 108003 | 9.405 | measured |
+| W1 | 400 | 150 | async-pinned | 210 | 3 | 113402 | 113382 | 18.263 | measured |
+| W1 | 400 | 150 | async-pinned | 220 | 3 | 118802 | 87062 | 32.025 | measured |
+| W1 | 800 | 150 | async-pinned | 150 | 3 | 81001 | 81001 | 4.050 | measured |
+| W1 | 800 | 150 | async-pinned | 160 | 3 | 86401 | 86401 | 15.346 | measured |
+| W1 | 800 | 150 | async-pinned | 170 | 3 | 91802 | 91802 | 26.545 | measured |
+| W1 | 800 | 150 | async-pinned | 180 | 3 | 97203 | 93992 | 32.193 | measured |
+| W1 | 800 | 150 | async-pinned | 190 | 3 | 102602 | 94046 | 32.461 | measured |
+| W1 | 800 | 150 | async-pinned | 200 | 3 | 108003 | 94037 | 32.508 | measured |
+| W1 | 800 | 150 | async-pinned | 250 | 3 | 135000 | 93809 | 32.837 | measured |
+| W2 | 200 | 150 | async-pinned | 60 | 3 | 32402 | 32402 | 2.095 | measured |
+| W2 | 200 | 150 | async-pinned | 65 | 3 | 35102 | 35102 | 2.075 | measured |
+| W2 | 200 | 150 | async-pinned | 70 | 3 | 37802 | 37802 | 2.048 | measured |
+| W2 | 200 | 150 | async-pinned | 75 | 3 | 40503 | 40503 | 2.032 | measured |
+| W2 | 200 | 150 | async-pinned | 80 | 3 | 43202 | 43202 | 2.028 | measured |
+| W2 | 400 | 150 | async-pinned | 125 | 3 | 67502 | 67502 | 2.263 | measured |
+| W2 | 400 | 150 | async-pinned | 130 | 3 | 70201 | 70201 | 2.434 | measured |
+| W2 | 400 | 150 | async-pinned | 140 | 3 | 75600 | 75600 | 6.036 | measured |
+| W2 | 400 | 150 | async-pinned | 145 | 3 | 78301 | 78301 | 12.158 | measured |
+| W2 | 400 | 150 | async-pinned | 150 | 3 | 81003 | 81003 | 18.114 | measured |
+| W2 | 800 | 150 | async-pinned | 250 | 3 | 134999 | 71935 | 45.010 | measured |
+| W2 | 800 | 150 | async-pinned | 260 | 3 | 140402 | 71870 | 45.046 | measured |
+| W2 | 800 | 150 | async-pinned | 275 | 3 | 148503 | 71914 | 45.032 | measured |
+| W2 | 800 | 150 | async-pinned | 290 | 3 | 156605 | 71662 | 45.296 | measured |
+| W2 | 800 | 150 | async-pinned | 305 | 3 | 164703 | 71657 | 45.236 | measured |
 
-| Prompt | Stack | n | Prompt chars | Approx input tokens | TTFT p99 ms | E2E p50 ms | E2E p99 ms | Errors |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| short | async | 2 | 70 | 18 | 186 | 435 | 453 | 0.00% |
-| short | reactive | 2 | 70 | 18 | 191 | 440 | 463 | 0.00% |
-| medium | async | 2 | 310 | 78 | 877 | 1,268 | 1,793 | 0.00% |
-| medium | reactive | 2 | 310 | 78 | 884 | 1,268 | 1,781 | 0.00% |
-| long | async | 1 | 986 | 247 | 29,565 | 30,074 | 41,810 | 79.30% |
-| long | reactive | 2 | 986 | 247 | 29,115 | 34,748 | 40,677 | 45.00% |
+#### Output-length probe
 
----
+| Workload | Pool | Tokens | Arm | Offered req/s | Runs | Starts | Validated | Mean run p99 (s) | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| W1 | 400 | 64 | async-pinned | 100 | 1 | 18000 | 18000 | 0.986 | measured |
+| W1 | 400 | 64 | async-pinned | 200 | 1 | 36000 | 36000 | 0.948 | measured |
+| W1 | 400 | 64 | async-pinned | 400 | 1 | 72001 | 72001 | 0.974 | measured |
+| W1 | 400 | 64 | reactive | 100 | 1 | 18001 | 18001 | 0.985 | measured |
+| W1 | 400 | 64 | reactive | 200 | 1 | 36001 | 36001 | 0.945 | measured |
+| W1 | 400 | 64 | reactive | 400 | 1 | 72001 | 72001 | 0.934 | measured |
+| W1 | 400 | 150 | async-pinned | 100 | 1 | 18000 | 18000 | 2.008 | measured |
+| W1 | 400 | 150 | async-pinned | 200 | 1 | 36001 | 36001 | 9.300 | measured |
+| W1 | 400 | 150 | async-pinned | 400 | 1 | 72000 | 38006 | 23.466 | measured |
+| W1 | 400 | 150 | reactive | 100 | 1 | 18001 | 18001 | 1.998 | measured |
+| W1 | 400 | 150 | reactive | 200 | 1 | 36001 | 36001 | 1.975 | measured |
+| W1 | 400 | 150 | reactive | 400 | 1 | 72001 | 72001 | 1.966 | measured |
+| W1 | 400 | 400 | async-pinned | 100 | 1 | 18000 | 18000 | 53.011 | measured |
+| W1 | 400 | 400 | async-pinned | 200 | 1 | 36001 | 18000 | 57.413 | measured |
+| W1 | 400 | 400 | async-pinned | 400 | 1 | 72000 | 17600 | 58.814 | measured |
+| W1 | 400 | 400 | reactive | 100 | 1 | 18001 | 18001 | 4.999 | measured |
+| W1 | 400 | 400 | reactive | 200 | 1 | 36001 | 36001 | 4.974 | measured |
+| W1 | 400 | 400 | reactive | 400 | 0 | – | – | – | No eligible run; transport-limited |
+
+The initial 400-token WebFlux attempt at 400 req/s recorded 70,936 main-phase
+starts and 34,885 transport errors. Starts and p99 in the table are for eligible
+runs only, so the dashes are not zero requests or zero latency.
+
+#### Buffered probe
+
+| Workload | Pool | Tokens | Arm | Offered req/s | Runs | Starts | Validated | Mean run p99 (s) | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| W1 | 400 | 150 | async-pinned | 100 | 3 | 54002 | 54002 | 2.046 | measured |
+| W1 | 400 | 150 | async-pinned | 200 | 3 | 108004 | 95408 | 28.755 | measured |
+| W1 | 400 | 150 | async-pinned | 400 | 3 | 216003 | 95438 | 28.906 | measured |
+| W1 | 400 | 150 | reactive | 100 | 3 | 54002 | 54002 | 2.010 | measured |
+| W1 | 400 | 150 | reactive | 200 | 3 | 108001 | 108001 | 1.977 | measured |
+| W1 | 400 | 150 | reactive | 400 | 3 | 216002 | 216002 | 1.969 | measured |
+
+
+### 4.6 Transport diagnostics and real-model integration
+
+Transport-limited cells can provide diagnostic times among validated successes, but not a
+claim that offered load was sustained. See §4.3 for the six retained primary diagnostics.
+For example, at 650 req/s handoff W0 returned 98,236 validated responses of 115,583 starts
+(p99 42.54 s among successes); handoff W2 returned 32,834 of 115,357 (59.793 s).
+Report HTTP failures separately from connect/timeouts and from reset/EOF. Never treat a
+transport failure as a server rejection.
+
+The 11 legacy-framing live probes and the six handoff integration probes used local
+Qwen3.5-4B-MLX-4bit, digest `aa8bf060a9e5f9c1`, MLX-LM 0.32.2, MLX 0.32.5 and
+Transformers 5.26.0. The handoff runs observed 724 starts: 720 well-framed but
+completion-indeterminate, four incomplete HTTP 200 responses and zero transport errors.
+The earlier live criterion is weaker than a verified provider finish signal. Do not claim a
+matched three-arm live p99 or verified stream success from those probes.
 
 ## 5. Maintenance rules
 
-When the test or performance surface changes:
+Use the verification scope in [`README.md`](README.md#choose-verification-for-the-change):
 
-1. Recount `@Test` methods per service and update §1.1. Keep each async/reactive service pair within 5%.
-2. Run the unit coverage gate and keep line and branch coverage at or above 0.90 for every module.
-3. Recount Cucumber scenarios from source feature files only, run both stacks, and update §1.2.
+1. When `@Test` methods are added or removed, recount the affected service pairs and update §1.1 and totals. Keep each pair within 5%.
+2. For code/test changes, verify affected module coverage at or above 0.90 for both line and branch. Run all modules for shared-runtime changes or full FE sign-off.
+3. When Cucumber scenarios change, recount source feature files and update §1.2. Run affected behavior on both stacks; shared harness, profiles, gateway/auth, or cross-service contract changes and full sign-off require the full suite and Cucumber coverage on both stacks.
 4. If a benchmark is rerun, replace the affected table with the complete new grid and record its effective methodology in §2 or §4.
 5. Never pool rows produced with different topologies, load-tool transports, calibrations, backends, token counts, or prompt variants.
 6. Keep failed-request latency separate from successful latency, report dropped arrivals, and use per-run tail latency for confidence and significance analysis.
