@@ -5,6 +5,8 @@
 
 package ro.tweebyte.interactionservice.config;
 
+import java.util.regex.Pattern;
+
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -24,8 +26,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Locks the actuator management plane behind HTTP Basic in prod / functional-equivalence
@@ -45,6 +47,23 @@ import org.springframework.security.web.util.matcher.AndRequestMatcher;
 @EnableWebSecurity
 @Profile("!benchmark")
 public class ActuatorSecurityConfig {
+
+	private static final String ID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+
+	private static final String PAIR = "/" + ID + "/" + ID;
+
+	private static final String LIKE = "/likes/" + ID + "/(?:tweets|replies)/" + ID;
+
+	private static final Pattern CREATE = Pattern.compile("/follows/" + ID + "/(?:" + ID + "|profile-interactions)"
+			+ "|" + LIKE + "|/(?:replies|retweets)/" + ID
+			+ "|/likes/counts|/(?:replies|retweets)/tweet/counts|/replies/tweet/top|/tweets/interactions");
+
+	private static final Pattern UPDATE = Pattern.compile("/follows" + PAIR + "/(?:PENDING|ACCEPTED|REJECTED)"
+			+ "|/(?:replies|retweets)" + PAIR);
+
+	private static final Pattern REMOVE = Pattern.compile("/(?:follows|replies|retweets)" + PAIR + "|" + LIKE);
+
+	private static final Pattern BEARER = Pattern.compile("(?i:Bearer) [a-zA-Z0-9._~+/-]+=*");
 
 	@Bean
 	@Order(1)
@@ -75,10 +94,10 @@ public class ActuatorSecurityConfig {
 	@Order(2)
 	public SecurityFilterChain appSecurityFilterChain(HttpSecurity http) {
 		try {
-			var browserWrites = new AndRequestMatcher(CsrfFilter.DEFAULT_CSRF_MATCHER,
-					ActuatorSecurityConfig::requiresBrowserToken);
+			RequestMatcher serviceWrite = new AndRequestMatcher(ActuatorSecurityConfig::knownWrite,
+					ActuatorSecurityConfig::statelessCaller);
 			return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-				.csrf(csrf -> csrf.requireCsrfProtectionMatcher(browserWrites))
+				.csrf(csrf -> csrf.ignoringRequestMatchers(serviceWrite))
 				.build();
 		}
 		catch (Exception ex) {
@@ -86,19 +105,35 @@ public class ActuatorSecurityConfig {
 		}
 	}
 
-	private static boolean requiresBrowserToken(HttpServletRequest request) {
-		String site = request.getHeader("Sec-Fetch-Site");
-		// Both gateways strip cookies and forward the verified bearer header to the service.
+	// New routes and methods keep Spring's default protection until explicitly reviewed.
+	private static boolean knownWrite(HttpServletRequest request) {
+		String path = request.getRequestURI().substring(request.getContextPath().length());
+		return switch (request.getMethod()) {
+			case "POST" -> CREATE.matcher(path).matches();
+			case "PUT" -> UPDATE.matcher(path).matches();
+			case "DELETE" -> REMOVE.matcher(path).matches();
+			default -> false;
+		};
+	}
+
+	// The gateway validates bearer credentials. This matcher never authenticates the caller.
+	private static boolean statelessCaller(HttpServletRequest request) {
 		if (request.getHeader(HttpHeaders.COOKIE) != null || request.isRequestedSessionIdFromURL()
-				|| request.getSession(false) != null || request.getUserPrincipal() != null || "cross-site".equals(site)) {
-			return true;
+				|| request.getSession(false) != null || request.getUserPrincipal() != null) {
+			return false;
 		}
-		String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-		if (authorization != null) {
-			return !authorization.regionMatches(true, 0, "Bearer ", 0, 7) || authorization.substring(7).isBlank();
+		var sites = request.getHeaders("Sec-Fetch-Site");
+		String site = sites.hasMoreElements() ? sites.nextElement() : null;
+		if (sites.hasMoreElements() || "cross-site".equalsIgnoreCase(site)) {
+			return false;
 		}
-		return site != null || request.getHeader(HttpHeaders.ORIGIN) != null
-				|| request.getHeader(HttpHeaders.REFERER) != null;
+		var credentials = request.getHeaders(HttpHeaders.AUTHORIZATION);
+		if (credentials.hasMoreElements()) {
+			String value = credentials.nextElement();
+			return !credentials.hasMoreElements() && BEARER.matcher(value).matches();
+		}
+		return site == null && request.getHeader(HttpHeaders.ORIGIN) == null
+				&& request.getHeader(HttpHeaders.REFERER) == null;
 	}
 
 }
