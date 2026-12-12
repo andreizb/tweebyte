@@ -47,10 +47,13 @@ def verify_integration(plan, images, freeze):
                 if len(parts) not in (2, 3) or not all(parts):
                     raise ValueError(f"invalid frozen dependency coordinate {coordinate}")
                 group, artifact = (re.escape(name) for name in parts[:2])
-                version = re.escape(parts[2]) if len(parts) == 3 else r"[0-9].*"
-                pattern = re.compile(rf"(?:{group}\.)?{artifact}-{version}\.jar")
-                matches = [digest for path, digest in register["libraries"].items() if pattern.fullmatch(PurePosixPath(path).name)]
-                if len(matches) != 1:
+                # Count every version before selecting the pinned one. An older copy can shadow it.
+                version = re.escape(parts[2]) if len(parts) == 3 else None
+                versions = rf"{version}|[0-9].*" if version else r"[0-9].*"
+                pattern = re.compile(rf"(?:{group}\.)?{artifact}-(?P<version>{versions})\.jar")
+                matches = [(match["version"], digest) for path, digest in register["libraries"].items()
+                           if (match := pattern.fullmatch(PurePosixPath(path).name))]
+                if len(matches) != 1 or (version and matches[0][0] != parts[2]):
                     raise ValueError(f"{role} must package exactly one JAR for {coordinate}")
-                actual[coordinate] = matches[0]
+                actual[coordinate] = matches[0][1]
             same_bytes(expected, actual, expected)
