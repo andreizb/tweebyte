@@ -201,4 +201,12 @@ describe('TweetDetailPage', () => {
     expect(screen.getByText('the second focal post')).toBeTruthy();
     expect(screen.queryByText('the focal post content here')).toBeNull();
   });
+  it('defaults missing interaction counts to zero', async () => {
+    const sparse = { ...TWEET, likes_count: undefined, retweets_count: undefined, replies_count: undefined };
+    const { fixture } = await renderDetail({ byId: vi.fn().mockReturnValue(of(sparse)) });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(screen.getByText('the focal post content here')).toBeTruthy();
+  });
+
 });

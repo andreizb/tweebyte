@@ -15,7 +15,7 @@ The system design lives in [`ARCHITECTURE.md`](ARCHITECTURE.md). Recorded verifi
 
 ## Quick start
 
-Prerequisites for the full stack are JDK 21, Maven 3.9+, and Docker Desktop. k6 and JMeter are needed only for their respective benchmark workloads.
+Prerequisites for the full stack are JDK 25, Maven 3.9+, and Docker Desktop. k6 and JMeter are needed only for their respective benchmark workloads.
 
 ```bash
 # Start either complete stack with the normal runtime configuration.
@@ -33,6 +33,8 @@ cd backend/async/tweet-service && mvn test
 ```
 
 Run `./run.sh --help` for the current command tree. Deployment profiles and local topologies are documented in [`deployment/README.md`](deployment/README.md).
+
+Start the authenticated application with `python3 deployment/collections/ui.py up`. Collections includes a nine-target PostgreSQL fixture and portable Hibernate and Spring Data targets for PostgreSQL, MySQL, MariaDB, Oracle Database and SQL Server. The database guide covers the one-command local targets and the independent application and database replica controls. [Collections deployment](deployment/collections/README.md) · [Database and replica workloads](deployment/collections/databases.md).
 
 ## Documentation responsibilities
 

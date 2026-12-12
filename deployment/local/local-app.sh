@@ -231,6 +231,10 @@ build_env() {
     "SPRING_SSL_BUNDLE_JKS_TWEEBYTE_TRUSTSTORE_LOCATION=file:${tls_dir}/truststore.p12"
   )
 
+  if [[ "$stack" == "async" && -n "${ASYNC_ADDITIONAL_PROFILES:-}" ]]; then
+    LOCAL_ENV+=("SPRING_PROFILES_INCLUDE=${ASYNC_ADDITIONAL_PROFILES}")
+  fi
+
   case "$service" in
     gateway-service)
       LOCAL_ENV+=(

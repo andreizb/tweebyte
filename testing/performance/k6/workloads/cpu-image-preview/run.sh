@@ -9,7 +9,7 @@
 #                          before claiming a winner.
 #   ./run.sh confidence  - 14 cells x 5 runs x (60s warmup + 180s steady) ~= 4.7 hr/stack
 #                          Tight CI95 for disputed/close results; rarely run.
-set -u
+set -uo pipefail
 
 PROFILE="${1:-}"
 case "$PROFILE" in
@@ -48,6 +48,20 @@ export JAVA_HOME=/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/
 # Shared cleanup contract — see testing/performance/lib/cleanup.sh.
 source "$REPO/testing/performance/lib/cleanup.sh"
 source "$REPO/testing/performance/lib/topology.sh"
+# Select an additional stack explicitly; never relabel local JVMs as jOOQ.
+if [[ "${2:-}" == "--stack" && $# -eq 3 ]]; then
+  ORDER="$3"
+elif (( $# > 1 )); then
+  echo "Usage: $0 <canonical|confidence> [--stack <async|reactive|jooq>]" >&2
+  exit 1
+fi
+for selected_stack in $ORDER; do
+  case "$selected_stack" in
+    async|reactive) ;;
+    jooq) [[ "$TOPOLOGY" == "all-docker" ]] || { echo "jooq requires TOPOLOGY=all-docker" >&2; exit 1; } ;;
+    *) echo "Unsupported stack: $selected_stack" >&2; exit 1 ;;
+  esac
+done
 cleanup_sweep_init
 
 LOG_DIR="/tmp/${WORKLOAD//-/_}_${PROFILE}"
@@ -60,11 +74,11 @@ echo "[$(date)] config: topology=$(topology_label) concurrencies=\"$CONCS\" runs
 # Effective infra-topology tag for result metadata (native vs Docker-published).
 if topology_uses_native_infra; then INFRA_TOPOLOGY="native-local"; else INFRA_TOPOLOGY="docker"; fi
 
-# Seed the ONE Lena source original (DATA only — the schema is Flyway-owned, created by
+# Seed the one synthetic source original (DATA only — the schema is Flyway-owned, created by
 # user-service at boot). Reaches Postgres via host psql on the published user-DB port,
 # identical whether infra is Docker-published or native-local.
 seed_payload() {
-  echo "[$(date)] seeding cpu-image-preview source original (Lena 256x256; schema owned by user-service Flyway)..."
+  echo "[$(date)] seeding cpu-image-preview source original (synthetic 256x256 RGB; schema owned by user-service Flyway)..."
   python3 testing/performance/k6/workloads/cpu-image-preview/prepare.py seed 2>&1 | tail -10
 }
 
@@ -77,7 +91,7 @@ seed_payload() {
 # not exist until user-service migrates it — it seeds inside run_stack, after boot.
 topology_infra_up 2>&1 | tail -3
 
-if ! topology_uses_native_infra; then seed_payload; fi
+if ! topology_uses_native_infra && [[ "$ORDER" != "jooq" ]]; then seed_payload || exit 1; fi
 
 run_stack() {
   local stack="$1"
@@ -98,12 +112,16 @@ run_stack() {
     return 1
   fi
 
-  if topology_uses_native_infra; then
+  if topology_uses_native_infra || [[ "$stack" == "jooq" ]]; then
+    # Fresh jOOQ databases, like native databases, need Flyway to run before seeding.
     # native DBs started empty; user-service's Flyway just created the media_assets schema
     # at boot (the health-wait above already confirmed user-service is up). Seed this stack
     # now. Re-seeding per stack is fine: the seed is deterministic, so both stacks measure
     # the identical source original.
-    seed_payload
+    if ! seed_payload; then
+      topology_stop_stack "$stack" user-service
+      return 1
+    fi
   fi
 
   # The payload id file only exists post-seed, which for native happens inside run_stack.
@@ -122,7 +140,7 @@ run_stack() {
   python3 testing/performance/k6/workloads/cpu-image-preview/prepare.py warm --base-url "$BENCH_URL" 2>&1 | tail -3
 
   echo "[$(date)] ----- $stack: launching k6 ${PROFILE} -----"
-  BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
+  BENCHMARK_STACK="$stack" BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
     --base-url "$BENCH_URL" \
     --api-path "/media/$SRC_ID/preview" \
     --concurrencies "$CONCS" \
@@ -139,23 +157,24 @@ run_stack() {
   return $status
 }
 
-ASYNC=0; REACTIVE=0
+ASYNC=0; REACTIVE=0; JOOQ=0
 for stack in $ORDER; do
   run_stack "$stack"
   rc=$?
   case "$stack" in
     async)    ASYNC=$rc ;;
     reactive) REACTIVE=$rc ;;
+    jooq) JOOQ=$rc ;;
   esac
 done
 
-echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE) ====="
+echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE jooq=$JOOQ) ====="
 ls -dt "$REPO/testing-results/performance/k6/results_${WORKLOAD//-/_}_2026"* 2>/dev/null | head -2
 
 # Teardown. native-local infra is ephemeral, so bringing it down wipes the DBs + redis +
 # vault wholesale — nothing to clean. The Docker topologies leave shared infra up (their
 # 'local down'/'runtime down' only stops the app services), so this seeder owns its world —
-# the seeded Lena original plus the one derived preview row the run's content-addressed
+# the seeded synthetic JPEG plus the one derived preview row the run's content-addressed
 # insert created (every later identical POST is a pure-CPU cache hit) — and deletes both
 # here. DELETE (not TRUNCATE) honors the profile_picture_id FK and preserves the
 # default-avatar sentinel.
@@ -168,3 +187,4 @@ else
 fi
 
 cleanup_sweep_finish
+(( JOOQ == 0 )) || exit "$JOOQ"

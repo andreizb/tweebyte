@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+    <entity class="ro.tweebyte.interactionservice.entity.ReplyEntity">
+        <attributes>
+            <basic name="mediaIds">
+                <column name="media_ids" column-definition="nvarchar(max)"/>
+                <convert converter="ro.tweebyte.interactionservice.entity.MediaIdsJson"/>
+            </basic>
+        </attributes>
+    </entity>
+    <entity class="ro.tweebyte.interactionservice.entity.RetweetEntity">
+        <attributes>
+            <basic name="mediaIds">
+                <column name="media_ids" column-definition="nvarchar(max)"/>
+                <convert converter="ro.tweebyte.interactionservice.entity.MediaIdsJson"/>
+            </basic>
+        </attributes>
+    </entity>
+</entity-mappings>

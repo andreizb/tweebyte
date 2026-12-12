@@ -5,12 +5,19 @@
 
 package ro.tweebyte.interactionservice.service;
 
+import java.io.IOException;
+import java.util.Properties;
+import java.util.concurrent.RejectedExecutionException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.support.PropertiesLoaderUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Scheduler;
 
 import ro.tweebyte.interactionservice.repository.FollowRepository;
@@ -19,6 +26,10 @@ import ro.tweebyte.interactionservice.repository.ReplyRepository;
 import ro.tweebyte.interactionservice.repository.RetweetRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.timeout;
 
 /**
  * Tests that CleanupService.startCleanupTasks() and shutdownScheduler() correctly wire
@@ -47,15 +58,54 @@ class CleanupServiceSetupTests {
 	private CleanupService cleanupService;
 
 	@BeforeEach
-	void setUp() {
+	void setUp() throws IOException {
 		this.cleanupService = new CleanupService(this.tweetService, this.followRepository, this.likeRepository,
 				this.replyRepository, this.retweetRepository);
-		// Wire the @Value fields that would normally come from application.properties
-		ReflectionTestUtils.setField(this.cleanupService, "schedulerPoolSize", 2);
-		ReflectionTestUtils.setField(this.cleanupService, "schedulerQueueCapacity", 4);
-		// Wire self-reference (@Resource is not injected by Mockito); point it at this
-		// same instance so subscriptions from the Flux.interval flatMaps compile fine
+		Properties settings = PropertiesLoaderUtils.loadProperties(new FileSystemResource("src/main/resources/application.properties"));
+		ReflectionTestUtils.setField(this.cleanupService, "schedulerPoolSize",
+				Integer.parseInt(settings.getProperty("app.cleanup.scheduler.pool-size")));
+		ReflectionTestUtils.setField(this.cleanupService, "schedulerQueueCapacity",
+				Integer.parseInt(settings.getProperty("app.cleanup.scheduler.queue-capacity")));
+		ReflectionTestUtils.setField(this.cleanupService, "schedulerInitialDelayHours",
+				Long.parseLong(settings.getProperty("app.cleanup.scheduler.initial-delay-hours")));
+		ReflectionTestUtils.setField(this.cleanupService, "rejectedFollowRequestsPeriodHours",
+				Long.parseLong(settings.getProperty("app.cleanup.rejected-follow-requests.period-hours")));
+		ReflectionTestUtils.setField(this.cleanupService, "orphanLikesPeriodHours",
+				Long.parseLong(settings.getProperty("app.cleanup.orphan-likes.period-hours")));
+		ReflectionTestUtils.setField(this.cleanupService, "orphanRepliesPeriodHours",
+				Long.parseLong(settings.getProperty("app.cleanup.orphan-replies.period-hours")));
+		ReflectionTestUtils.setField(this.cleanupService, "orphanRetweetsPeriodHours",
+				Long.parseLong(settings.getProperty("app.cleanup.orphan-retweets.period-hours")));
 		ReflectionTestUtils.setField(this.cleanupService, "self", this.cleanupService);
+	}
+
+	@Test
+	void shippedSchedulerStartsAllFourJobs() {
+		ReflectionTestUtils.setField(this.cleanupService, "schedulerInitialDelayHours", 0L);
+		given(this.followRepository.findByStatus("REJECTED")).willReturn(Flux.empty());
+		given(this.likeRepository.findAll()).willReturn(Flux.empty());
+		given(this.replyRepository.findAll()).willReturn(Flux.empty());
+		given(this.retweetRepository.findAll()).willReturn(Flux.empty());
+		this.cleanupService.startCleanupTasks();
+		try {
+			then(this.followRepository).should(timeout(5000)).findByStatus("REJECTED");
+			then(this.likeRepository).should(timeout(5000)).findAll();
+			then(this.replyRepository).should(timeout(5000)).findAll();
+			then(this.retweetRepository).should(timeout(5000)).findAll();
+		}
+		finally {
+			this.cleanupService.shutdownScheduler();
+		}
+	}
+
+	@Test
+	void unavailableTimerSlotAbortsStartupAndReleasesTheScheduler() {
+		ReflectionTestUtils.setField(this.cleanupService, "schedulerPoolSize", 1);
+		ReflectionTestUtils.setField(this.cleanupService, "schedulerQueueCapacity", 1);
+		assertThatThrownBy(this.cleanupService::startCleanupTasks).isInstanceOf(RejectedExecutionException.class);
+		Scheduler scheduler = (Scheduler) ReflectionTestUtils.getField(this.cleanupService, "scheduler");
+		assertThat(scheduler).isNotNull();
+		assertThat(scheduler.isDisposed()).isTrue();
 	}
 
 	@Test

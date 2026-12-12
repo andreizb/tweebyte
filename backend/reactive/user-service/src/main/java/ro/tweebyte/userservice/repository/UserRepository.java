@@ -31,8 +31,12 @@ public interface UserRepository extends ReactiveCrudRepository<UserEntity, UUID>
 
 	Mono<Boolean> existsByUserNameAndIdNot(String userName, UUID id);
 
-	// ILIKE (case-insensitive) — matches async's UserRepository.
-	@Query("SELECT * FROM users WHERE user_name ILIKE :query ORDER BY id LIMIT :limit OFFSET :offset")
+	// Match the blocking service's case-insensitive search and stable page order.
+	@Query("""
+			SELECT p.* FROM (SELECT u.*, ROW_NUMBER() OVER (ORDER BY id) AS page_row
+			FROM users u WHERE LOWER(user_name) LIKE LOWER(:query)) p
+			WHERE p.page_row > :offset AND p.page_row <= CAST(:offset AS DECIMAL(20,0)) + :limit ORDER BY p.page_row
+			""")
 	Flux<UserEntity> searchUsers(String query, int limit, int offset);
 
 	// Local media references: the avatars users currently point at. The

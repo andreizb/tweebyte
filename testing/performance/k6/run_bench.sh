@@ -7,15 +7,8 @@ source "${SCRIPT_DIR}/../lib/cleanup.sh"
 WORKLOADS_ROOT="${SCRIPT_DIR}/workloads"
 RESULTS_ROOT="${RESULTS_ROOT:-${REPO_ROOT}/testing-results/performance/k6}"
 
+MODE="${MODE:-local}"
 K6_BIN="${K6_BIN:-/opt/homebrew/bin/k6}"
-if [[ ! -x "$K6_BIN" ]]; then
-  if command -v k6 >/dev/null 2>&1; then
-    K6_BIN="$(command -v k6)"
-  else
-    echo "ERROR: k6 not found. brew install k6"
-    exit 1
-  fi
-fi
 
 WORKLOAD="${WORKLOAD:-cacheread-following}"
 BASE_URL="${BASE_URL:-}"
@@ -42,7 +35,6 @@ BENCHMARK_INFRA_TOPOLOGY="${BENCHMARK_INFRA_TOPOLOGY:-$([[ "$BENCHMARK_TOPOLOGY"
 #   the SUT via the host-published localhost port. On Docker Desktop / macOS,
 #   container IPs are not directly reachable from the host bridge, so host-side
 #   probes MUST keep using localhost:port.
-MODE="${MODE:-local}"
 COMPOSE_NETWORK="${COMPOSE_NETWORK:-tweebyte_default}"
 TARGET_CONTAINER="${TARGET_CONTAINER:-tweebyte-interaction-service-1}"
 K6_DOCKER_IMAGE="${K6_DOCKER_IMAGE:-grafana/k6:1.7.1}"
@@ -858,6 +850,7 @@ build_k6_env_args() {
       ;;
     http-fanout-get-tweet)
       K6_ENV_ARGS+=(
+        -e "K6_VERIFY_SMOKE=${K6_VERIFY_SMOKE:-0}"
         -e "PATH_PREFIX=$PATH_PREFIX"
         -e "KEYS_FILE=$KEYS_FILE"
         -e "TOTAL_KEYS=$TOTAL_KEYS"
@@ -1213,14 +1206,20 @@ scan_for_connection_errors() {
 main() {
   local MAIN_SECS RUN_TXT RES_CSV PROM_CSV VAL_TXT K6_PID SAMP_PID PROM_PID c i
   local -a K6_ENV_ARGS=()
+  local failed_cell=0
 
   parse_args "$@"
   validate_generic_args
+  if [[ "$MODE" == "local" && ! -x "$K6_BIN" ]]; then
+    if ! K6_BIN="$(command -v k6)"; then
+      echo "ERROR: local k6 binary not found; install k6 or select --mode docker." >&2
+      return 1
+    fi
+  fi
   configure_workload
   if [[ -z "$ACTUATOR_URL" ]]; then
     ACTUATOR_URL="${BASE_URL}/actuator/prometheus"
   fi
-  resolve_docker_addressing
 
   require_positive_int "WARMUP seconds" "$(secs_from_duration "$WARMUP_SECS_RAW")"
   MAIN_SECS="$(secs_from_duration "$DURATION")"
@@ -1238,13 +1237,33 @@ main() {
   mkdir -p "$RESULTS_ROOT"
   OUT_DIR="$(mktemp -d "${RESULTS_ROOT}/results_${WORKLOAD_SLUG}_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
   cleanup_result_init "$OUT_DIR" k6 "$RUNS" "${CONCURRENCY_LIST[*]}"
+  resolve_docker_addressing
   {
+    echo "git_sha=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+    if git -C "$REPO_ROOT" diff --quiet HEAD -- 2>/dev/null; then
+      echo "tracked_source_dirty=false"
+    else
+      echo "tracked_source_dirty=true"
+    fi
+    echo "benchmark_stack=${BENCHMARK_STACK:-unknown}"
     echo "benchmark_topology=${BENCHMARK_TOPOLOGY}"
     echo "benchmark_infra_topology=${BENCHMARK_INFRA_TOPOLOGY}"
     echo "workload=${WORKLOAD}"
     echo "mode=${MODE}"
     echo "base_url=${BASE_URL}"
     echo "actuator_url=${ACTUATOR_URL}"
+    echo "concurrencies=${CONCURRENCY_LIST[*]}"
+    echo "runs=${RUNS}"
+    echo "warmup=${WARMUP_SECS_RAW}"
+    echo "duration=${DURATION}"
+    echo "verify_smoke=${K6_VERIFY_SMOKE:-0}"
+    echo "workload_script=${SCRIPT_JS#"$REPO_ROOT/"}"
+    if [[ "$WORKLOAD" == "http-fanout-get-tweet" ]]; then
+      echo "seed_source=testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py"
+      echo "seed_keys=${TOTAL_KEYS}"
+      echo "hot_keys=${HOT_COUNT}"
+      echo "hot_ratio=${HOT_RATIO}"
+    fi
     echo "created_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     echo "k6_version=$("$K6_BIN" version 2>/dev/null | head -1 | tr -d ',')"
     echo "ai_run_id=${AI_RUN_ID:-}"
@@ -1275,6 +1294,7 @@ main() {
           echo "skipped_at=$(date +%Y-%m-%dT%H:%M:%S%z)"
         } > "$VAL_TXT"
         echo "  cell_status=READINESS_FAIL — skipping run."
+        failed_cell=1
         continue
       fi
 
@@ -1344,8 +1364,9 @@ main() {
 
       # post-run scan for transport-error signatures inside the run text.
       scan_for_connection_errors "$RUN_TXT" "$VAL_TXT"
-      echo "k6_exit_code=${k6_rc}" >> "$VAL_TXT"
+      printf 'k6_exit=%s\nk6_exit_code=%s\n' "$k6_rc" "$k6_rc" >> "$VAL_TXT"
       if (( k6_rc != 0 )); then
+        failed_cell=1
         echo "  WARN: k6 exited ${k6_rc} for ${RUN_TXT}; this run is not a valid measurement."
       fi
       # A scoped dependency that died during the run makes its failures infrastructure, not load.
@@ -1369,6 +1390,10 @@ main() {
   done
 
   print_final_recap
+  if [[ "${K6_VERIFY_SMOKE:-0}" == 1 ]] && (( failed_cell )); then
+    echo "k6 smoke verification failed. Logs in: $OUT_DIR" >&2
+    return 1
+  fi
   cleanup_result_complete
   echo "Done. Logs in: $OUT_DIR"
 }

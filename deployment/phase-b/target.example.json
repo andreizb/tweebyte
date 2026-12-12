@@ -1,0 +1,47 @@
+{
+  "budget_per_role": {
+    "millicpu": 2000,
+    "memory_mib": 2048,
+    "heap_mib": 640,
+    "workers": 8,
+    "connections": 8
+  },
+  "stores": {
+    "user": {
+      "primary": {
+        "host": "db-primary.example.test",
+        "database": "user_service_db",
+        "schema": "user_app"
+      },
+      "standby": {
+        "host": "db-standby.example.test",
+        "database": "user_service_db",
+        "schema": "user_app"
+      }
+    },
+    "tweet": {
+      "primary": {
+        "host": "db-primary.example.test",
+        "database": "tweet_service_db",
+        "schema": "tweet_app"
+      },
+      "standby": {
+        "host": "db-standby.example.test",
+        "database": "tweet_service_db",
+        "schema": "tweet_app"
+      }
+    },
+    "interaction": {
+      "primary": {
+        "host": "db-primary.example.test",
+        "database": "interaction_service_db",
+        "schema": "interaction_app"
+      },
+      "standby": {
+        "host": "db-standby.example.test",
+        "database": "interaction_service_db",
+        "schema": "interaction_app"
+      }
+    }
+  }
+}

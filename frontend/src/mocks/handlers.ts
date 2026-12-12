@@ -59,6 +59,10 @@ function mockJwt(userId: string, username: string, variant?: string | null): str
 
 const ANY = '*';
 const MEDIA_BYTES = new TextEncoder().encode('Tweebyte mock media bytes\n');
+const DEMO_MEDIA: Record<string, string> = {
+  '72000000-0000-4000-8000-000000000001': 'difference-engine.webp',
+  '72000000-0000-4000-8000-000000000002': 'jacquard-cards.webp'
+};
 
 const repliesByTweet = new Map<string, ReplyDto[]>(
   TWEETS.map((tweet, index) => [
@@ -233,11 +237,19 @@ export const handlers = [
 
   http.get(`${ANY}/user-service/media/:id/exists`, () => HttpResponse.json({ exists: true })),
 
-  http.get(`${ANY}/user-service/media/:id`, async () => {
+  http.get(`${ANY}/user-service/media/:id`, async ({ params }) => {
     // Honour a forced failure so the bearer blob fetch (MediaService.fetchBlobUrl) sees a
     // non-ok response and the Avatar / MediaThumb tiles take their error arm.
     const forced = await maybeFail('media');
-    return forced ?? bytesResponse();
+    if (forced) {
+      return forced;
+    }
+    const filename = DEMO_MEDIA[String(params['id'])];
+    if (!filename) {
+      return bytesResponse();
+    }
+    const asset = await fetch(new URL(`assets/demo/${filename}`, document.baseURI));
+    return bytesResponse(new Uint8Array(await asset.arrayBuffer()), 'image/webp');
   }),
 
   http.delete(`${ANY}/user-service/media/cache`, () => noContent()),
@@ -726,12 +738,12 @@ function notFound() {
   return HttpResponse.json({ error: 'Not found' }, { status: 404 });
 }
 
-function bytesResponse() {
-  return new HttpResponse(MEDIA_BYTES, {
+function bytesResponse(bytes = MEDIA_BYTES, contentType = 'application/octet-stream') {
+  return new HttpResponse(bytes, {
     status: 206,
     headers: {
-      'Content-Type': 'application/octet-stream',
-      'Content-Range': `bytes 0-${MEDIA_BYTES.byteLength - 1}/${MEDIA_BYTES.byteLength}`
+      'Content-Type': contentType,
+      'Content-Range': `bytes 0-${bytes.byteLength - 1}/${bytes.byteLength}`
     }
   });
 }

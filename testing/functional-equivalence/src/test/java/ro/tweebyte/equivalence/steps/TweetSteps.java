@@ -9,16 +9,25 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.When;
 
+import ro.tweebyte.equivalence.support.CommitProbe;
 import ro.tweebyte.equivalence.support.RestApi;
 import ro.tweebyte.equivalence.support.ScenarioContext;
 
@@ -114,6 +123,41 @@ public class TweetSteps {
 		assertThat(tid).as("no tweet tracked for key '" + tweetKey + "'").isNotNull();
 		String body = "{\"content\":\"" + escape(newContent) + "\"}";
 		RestApi.putJson("/tweet-service/tweets/" + uid + "/" + tid, jwt, body);
+	}
+
+	@When("user {string} submits two concurrent edits to the same revision of tweet {string}")
+	public void simultaneousEdits(String handle, String key) throws InterruptedException, ExecutionException, SQLException {
+		ScenarioContext ctx = ScenarioContext.current();
+		userFetchesTweet(handle, key);
+		assertThat(ctx.lastStatus).isEqualTo(200);
+		assertThat(ctx.lastJson.path("revision").isIntegralNumber()).isTrue();
+		long initial = ctx.lastJson.get("revision").longValue();
+		String token = ctx.jwtByHandle.get(handle);
+		UUID tweet = ctx.lastTweetIdByContent.get(key);
+		String path = "/tweet-service/tweets/" + ctx.userIdByHandle.get(handle) + "/" + tweet;
+		List<String> edits = List.of("Conditional edit #first", "Conditional edit #second");
+		CyclicBarrier start = new CyclicBarrier(2);
+		List<Callable<Integer>> requests = edits.stream().<Callable<Integer>>map(content -> () -> {
+			start.await(10, TimeUnit.SECONDS);
+			try {
+				RestApi.putJson(path, token, "{\"revision\":" + initial + ",\"content\":\"" + escape(content) + "\"}");
+				return ScenarioContext.current().lastStatus;
+			}
+			finally {
+				ScenarioContext.reset();
+			}
+		}).toList();
+		try (var workers = Executors.newFixedThreadPool(2)) {
+			var results = workers.invokeAll(requests);
+			List<Integer> statuses = List.of(results.get(0).get(), results.get(1).get());
+			assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+			String winner = edits.get(statuses.indexOf(200));
+			userFetchesTweet(handle, key);
+			assertThat(ctx.lastStatus).isEqualTo(200);
+			assertThat(ctx.lastJson.path("content").asText()).isEqualTo(winner);
+			assertThat(ctx.lastJson.path("revision").asLong(-1)).isEqualTo(initial + 1);
+			CommitProbe.assertRevision(tweet, initial + 1, winner, winner.substring(winner.indexOf('#') + 1));
+		}
 	}
 
 	@When("user {string} deletes tweet {string}")
@@ -577,7 +621,7 @@ public class TweetSteps {
 			conn.disconnect();
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(method + " SSE " + path + " failed: " + ex.getMessage(), ex);
+			throw new UncheckedIOException(method + " SSE " + path + " failed: " + ex.getMessage(), ex);
 		}
 	}
 

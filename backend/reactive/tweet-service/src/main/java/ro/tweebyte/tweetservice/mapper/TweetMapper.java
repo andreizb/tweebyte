@@ -30,6 +30,7 @@ public abstract class TweetMapper {
 
 	@Mapping(target = "mentions", ignore = true)
 	@Mapping(target = "hashtags", ignore = true)
+	@Mapping(source = "version", target = "revision")
 	public abstract TweetDto mapEntityToDto(TweetEntity tweetEntity);
 
 	public TweetDto mapEntityToDto(TweetEntity tweetEntity, UserDto userDto) {

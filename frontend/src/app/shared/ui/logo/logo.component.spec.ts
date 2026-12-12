@@ -22,18 +22,18 @@ describe('LogoComponent', () => {
     expect(screen.queryByText('byte')).toBeNull();
   });
 
-  it('glyphPx() returns 34 for size "lg"', async () => {
+  it('glyphPx() returns 42 for size "lg"', async () => {
     const { fixture } = await render(LogoComponent, { componentInputs: { size: 'lg' } });
-    expect(fixture.componentInstance.glyphPx()).toBe(34);
+    expect(fixture.componentInstance.glyphPx()).toBe(42);
   });
 
-  it('glyphPx() returns 24 for size "sm"', async () => {
+  it('glyphPx() returns 26 for size "sm"', async () => {
     const { fixture } = await render(LogoComponent, { componentInputs: { size: 'sm' } });
-    expect(fixture.componentInstance.glyphPx()).toBe(24);
+    expect(fixture.componentInstance.glyphPx()).toBe(26);
   });
 
-  it('glyphPx() returns 28 for the default size', async () => {
+  it('glyphPx() returns 34 for the default size', async () => {
     const { fixture } = await render(LogoComponent);
-    expect(fixture.componentInstance.glyphPx()).toBe(28);
+    expect(fixture.componentInstance.glyphPx()).toBe(34);
   });
 });

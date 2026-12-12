@@ -12,7 +12,7 @@ import java.util.UUID;
  * One consolidated interaction row per tweet for {@code ReplyRepository.findInteractionsForTweets}:
  * the like/reply/retweet counts plus the tweet's top reply, resolved in a single query so the
  * page's cold-cache load costs one r2dbc connection acquire instead of four. The top-reply columns
- * are null when the tweet has no reply (the LATERAL produced no row).
+ * are null when the tweet has no reply.
  *
  * @param tweetId the tweet these interactions belong to
  * @param likeCount number of likes on the tweet

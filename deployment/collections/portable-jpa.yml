@@ -1,0 +1,11 @@
+# Add to portable.yml for the platform/virtual-thread JDBC baseline.
+services:
+  api:
+    image: tweebyte-collections-jpa:${COLLECTION_TAG:-local}
+    build:
+      dockerfile: backend/collections-jpa/Dockerfile
+    environment:
+      COLLECTION_THREADS: ${COLLECTION_THREADS:?}
+      COLLECTION_PLATFORM_THREADS: ${COLLECTION_PLATFORM_THREADS:?}
+      COLLECTION_UUID_TYPE: ${COLLECTION_UUID_TYPE:?}
+      COLLECTION_JDBC_ISOLATION: ${COLLECTION_JDBC_ISOLATION:-TRANSACTION_READ_COMMITTED}

@@ -10,17 +10,10 @@ password body.
 
 Three modes (positional, default ``seed``), mirroring blockio-file-download's lifecycle:
 
-  seed   Inserts the canonical 256×256 Lena test image (payload/lena-256x256.jpg)
-         into user_service_db.media_assets as an ORIGINAL — source_media_id NULL,
-         access_hash NULL — at a deterministic uuid5 id. DATA only (INSERT ...
-         ON CONFLICT (id) DO NOTHING); user-service Flyway creates the schema when
-         the application boots, so native-local seeding runs after boot. Idempotent:
-         both the id (uuid5) and the
-         CRC32 checksum are fixed, so a re-seed is a no-op. Lena is THE standard
-         edge-detection/blur test image — real content at the 256×256 dimensions the
-         pipeline's blur/sobel cost is measured at, not synthetic junk. Writes the
-         id to ./payload/source_media_id.txt so run.sh reads it back without
-         recomputing.
+  seed   Inserts the checked-in synthetic-256.jpg into user_service_db.media_assets
+         as an ORIGINAL with no source or access hash. The deterministic UUID,
+         bytes and CRC32 allow idempotent reseeding. The launcher reads the
+         source ID from the generated payload directory.
 
   warm   POSTs /media/{srcId}/preview once (JSON password body) against the running
          user-service (9091) BEFORE k6 starts. This single call caches the source
@@ -76,9 +69,8 @@ BENCHMARK_PASSWORD = "preview-gate-benchmark"
 # design — clean must never delete it.
 _SENTINEL_ID = "00000000-0000-0000-0000-000000000000"
 
-# Canonical 256×256 Lena test image — real content at the dimensions the blur/sobel
-# cost is measured at. Committed alongside this script.
-_SOURCE_IMAGE = _HERE / "payload" / "lena-256x256.jpg"
+# Frozen synthetic RGB input shared by all engines and both application stacks.
+_SOURCE_IMAGE = _HERE / "synthetic-256.jpg"
 _CONTENT_TYPE = "image/jpeg"
 # Fixed, valid ISO-8601 LocalDateTime. The exact instant is irrelevant (previews
 # derive from the bytes; the column only needs a well-formed NOT NULL created_at).
@@ -217,7 +209,7 @@ def prepare(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Prepare image-upload k6 payload.")
     parser.add_argument("mode", nargs="?", default="seed", choices=["seed", "warm", "clean"],
-                        help="seed: insert the Lena source original into media_assets (default). "
+                        help="seed: insert the synthetic JPEG source original into media_assets (default). "
                              "warm: POST /media/{srcId}/preview once to cache source + preview. "
                              "clean: delete media_assets rows (sentinel preserved), flush cache.")
     parser.add_argument("--base-url", default="http://localhost:9091",

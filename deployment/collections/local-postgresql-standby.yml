@@ -1,0 +1,28 @@
+# Add to local-postgresql.yml after preparing the primary with an isolated replication login.
+services:
+  db:
+    command: ["postgres","-c","wal_level=replica","-c","max_wal_senders=4"]
+  standby:
+    image: postgres:16.4@sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412
+    depends_on:
+      db: {condition: service_healthy}
+    entrypoint: [sh, /opt/pg-standby.sh]
+    environment:
+      PGDATA: /var/lib/postgresql/replica/data
+      COLLECTION_REPL_PASSWORD: ${COLLECTION_REPL_PASSWORD:?}
+    volumes:
+      - standby:/var/lib/postgresql/replica
+      - ./deployment/collections/pg-standby.sh:/opt/pg-standby.sh:ro
+    ports:
+      - "127.0.0.1:${COLLECTION_STANDBY_PORT:?}:5432"
+    healthcheck:
+      test: ["CMD-SHELL","psql -XAt -U postgres -d collections -c 'select pg_is_in_recovery()' | grep -qx t"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+  api:
+    depends_on:
+      standby: {condition: service_healthy}
+volumes:
+  standby:

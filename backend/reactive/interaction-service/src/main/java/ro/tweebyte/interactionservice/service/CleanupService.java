@@ -5,14 +5,17 @@
 
 package ro.tweebyte.interactionservice.service;
 
-import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +33,9 @@ import ro.tweebyte.interactionservice.repository.ReplyRepository;
 import ro.tweebyte.interactionservice.repository.RetweetRepository;
 
 @Service
+@DependsOnDatabaseInitialization
 @RequiredArgsConstructor
+@Slf4j
 @ConditionalOnProperty(prefix = "app.cleanup", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class CleanupService {
 
@@ -83,25 +88,25 @@ public class CleanupService {
 	public void startCleanupTasks() {
 		this.scheduler = Schedulers.newBoundedElastic(this.schedulerPoolSize, this.schedulerQueueCapacity,
 				"CleanupService");
-		Flux.interval(Duration.ofHours(this.schedulerInitialDelayHours),
-				Duration.ofHours(this.rejectedFollowRequestsPeriodHours), this.scheduler)
-			.flatMap(tick -> this.self.cleanupRejectedFollowRequests())
-			.subscribe();
+		boolean scheduled = false;
+		try {
+			schedule("rejected follows", this.rejectedFollowRequestsPeriodHours, this.self::cleanupRejectedFollowRequests);
+			schedule("orphan likes", this.orphanLikesPeriodHours, this.self::cleanupOrphanLikes);
+			schedule("orphan replies", this.orphanRepliesPeriodHours, this.self::cleanupOrphanReplies);
+			schedule("orphan retweets", this.orphanRetweetsPeriodHours, this.self::cleanupOrphanRetweets);
+			scheduled = true;
+		}
+		finally {
+			if (!scheduled) {
+				this.scheduler.dispose();
+			}
+		}
+	}
 
-		Flux.interval(Duration.ofHours(this.schedulerInitialDelayHours), Duration.ofHours(this.orphanLikesPeriodHours),
-				this.scheduler)
-			.flatMap(tick -> this.self.cleanupOrphanLikes())
-			.subscribe();
-
-		Flux.interval(Duration.ofHours(this.schedulerInitialDelayHours), Duration.ofHours(this.orphanRepliesPeriodHours),
-				this.scheduler)
-			.flatMap(tick -> this.self.cleanupOrphanReplies())
-			.subscribe();
-
-		Flux.interval(Duration.ofHours(this.schedulerInitialDelayHours), Duration.ofHours(this.orphanRetweetsPeriodHours),
-				this.scheduler)
-			.flatMap(tick -> this.self.cleanupOrphanRetweets())
-			.subscribe();
+	private void schedule(String name, long periodHours, Supplier<Mono<Void>> sweep) {
+		this.scheduler.schedulePeriodically(
+				() -> Mono.defer(sweep).subscribe(ignored -> { }, failure -> log.error("Cleanup failed for {}", name, failure)),
+				this.schedulerInitialDelayHours, periodHours, TimeUnit.HOURS);
 	}
 
 	@Transactional

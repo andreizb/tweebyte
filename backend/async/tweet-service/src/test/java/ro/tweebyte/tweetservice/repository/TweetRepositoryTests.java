@@ -14,8 +14,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -110,7 +110,7 @@ class TweetRepositoryTests {
 		UUID tweetId = this.entityManager.persist(tweetEntity).getId();
 		this.entityManager.flush();
 
-		List<TweetEntity> foundTweets = this.tweetRepository.findByHashtag(hashtag, 10, 0);
+		List<TweetEntity> foundTweets = this.tweetRepository.findByHashtag(hashtag, PageRequest.of(0, 10));
 
 		assertThat(foundTweets).hasSize(1);
 		assertThat(foundTweets.get(0).getId()).isEqualTo(tweetId);

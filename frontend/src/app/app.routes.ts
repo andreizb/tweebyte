@@ -22,6 +22,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'home' },
+      { path: 'shelves', loadComponent: () => import('./features/shelves/shelves.page').then((m) => m.ShelvesPage) },
       {
         path: 'home',
         loadComponent: () => import('./features/feed/feed.page').then((m) => m.FeedPage)
@@ -41,6 +42,7 @@ export const routes: Routes = [
       },
       {
         path: 'explore',
+        data: { page: 'explore' },
         loadComponent: () =>
           import('./features/m0/m0-placeholder.page').then((m) => m.M0PlaceholderPage)
       },
@@ -50,13 +52,13 @@ export const routes: Routes = [
       },
       {
         path: 'ai',
+        data: { page: 'ai' },
         loadComponent: () =>
           import('./features/m0/m0-placeholder.page').then((m) => m.M0PlaceholderPage)
       },
       {
         path: 'settings',
-        loadComponent: () =>
-          import('./features/m0/m0-placeholder.page').then((m) => m.M0PlaceholderPage)
+        loadComponent: () => import('./features/settings/settings.page').then((m) => m.SettingsPage)
       }
     ]
   },

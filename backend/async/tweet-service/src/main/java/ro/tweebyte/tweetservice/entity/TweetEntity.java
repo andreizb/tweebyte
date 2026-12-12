@@ -17,6 +17,8 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.NamedAttributeNode;
+import jakarta.persistence.NamedEntityGraph;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -25,10 +27,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
+@NamedEntityGraph(name = "tweet-with-relations", attributeNodes = { @NamedAttributeNode("mentions"), @NamedAttributeNode("hashtags") })
 @Table(name = "tweets", indexes = { @Index(name = "idx_user_id", columnList = "user_id") })
 @NoArgsConstructor
 @AllArgsConstructor
@@ -53,7 +54,6 @@ public class TweetEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
-	@JdbcTypeCode(SqlTypes.ARRAY)
 	@Column(name = "media_ids")
 	private UUID[] mediaIds;
 

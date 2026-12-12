@@ -5,6 +5,9 @@
 
 package ro.tweebyte.equivalence.steps;
 
+import java.io.UncheckedIOException;
+import java.net.SocketTimeoutException;
+import java.sql.SQLException;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -12,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.When;
 
+import ro.tweebyte.equivalence.support.CommitProbe;
 import ro.tweebyte.equivalence.support.RestApi;
 import ro.tweebyte.equivalence.support.ScenarioContext;
 
@@ -76,8 +80,8 @@ public class InteractionSteps {
 		try {
 			RestApi.postJson(path, jwt, "{}");
 		}
-		catch (RuntimeException ex) {
-			if (!String.valueOf(ex.getMessage()).contains("Read timed out")) {
+		catch (UncheckedIOException ex) {
+			if (!(ex.getCause() instanceof SocketTimeoutException)) {
 				throw ex;
 			}
 			RestApi.postJson(path, jwt, "{}");
@@ -853,7 +857,14 @@ public class InteractionSteps {
 				.isEqualTo(200);
 		assertThat(ctx.lastJson).as("no JSON in media upload response: " + ctx.lastBody).isNotNull();
 		assertThat(ctx.lastJson.has("id")).as("no id in media upload response: " + ctx.lastBody).isTrue();
-		return UUID.fromString(ctx.lastJson.get("id").asText());
+		UUID id = UUID.fromString(ctx.lastJson.get("id").asText());
+		try {
+			CommitProbe.assertMedia(id, tinyJpeg);
+		}
+		catch (SQLException ex) {
+			throw new IllegalStateException("Unable to verify the committed media upload", ex);
+		}
+		return id;
 	}
 
 }

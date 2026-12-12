@@ -206,7 +206,7 @@ public class AuthSteps {
 			return UUID.fromString(n.get("user_id").asText());
 		}
 		catch (IOException | RuntimeException ex) {
-			throw new RuntimeException("could not extract user_id from JWT", ex);
+			throw new IllegalStateException("could not extract user_id from JWT", ex);
 		}
 	}
 

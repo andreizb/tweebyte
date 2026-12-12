@@ -19,6 +19,7 @@ import { Trend, Counter } from 'k6/metrics';
 import exec from 'k6/execution';
 import { sleep } from 'k6';
 
+const gatewayHeaders = __ENV.TWEEBYTE_GATEWAY_TOKEN ? { Authorization: 'Bearer ' + __ENV.TWEEBYTE_GATEWAY_TOKEN } : {};
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:9091';
 const API_PATH = __ENV.API_PATH || '/media/74a7f7fc-0581-50c0-ae79-ad8d24fb2579/preview';
 const PASSWORD = __ENV.PASSWORD || 'preview-gate-benchmark';
@@ -28,7 +29,7 @@ const DURATION = __ENV.DURATION || '3m';
 
 const PAYLOAD = JSON.stringify({ password: PASSWORD });
 const PARAMS = {
-  headers: { 'Content-Type': 'application/json', Connection: 'keep-alive' },
+  headers: { ...gatewayHeaders, 'Content-Type': 'application/json', Connection: 'keep-alive' },
   tags: { name: API_PATH },
 };
 

@@ -2,151 +2,229 @@
 @tailwind components;
 @tailwind utilities;
 
-/*
- * Tweebyte design tokens — shadcn/Spartan-ui HSL system.
- * Dark is the DEFAULT (X-grade). `.light` opts into the light theme.
- * All component colors resolve through these vars so theming is one switch.
- */
 @layer base {
-  :root,
-  .dark {
-    --background: 0 0% 0%; /* true black — X aesthetic */
-    --foreground: 210 20% 98%;
-
-    --card: 0 0% 0%;
-    --card-foreground: 210 20% 98%;
-
-    --popover: 220 13% 6%;
-    --popover-foreground: 210 20% 98%;
-
-    --primary: 210 20% 98%;
-    --primary-foreground: 220 13% 6%;
-
-    --secondary: 215 14% 14%;
-    --secondary-foreground: 210 20% 98%;
-
-    --muted: 215 14% 12%;
-    --muted-foreground: 217 11% 60%;
-
-    --accent: 215 14% 16%;
-    --accent-foreground: 210 20% 98%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 20% 98%;
-
-    --border: 215 14% 16%;
-    --input: 215 14% 18%;
-    --ring: 203 89% 53%;
-
-    /* Brand: the Tweebyte/X blue. Lightness tuned to 40% so white text on a brand
-       button clears WCAG AA (4.55:1) even at small sizes. */
-    --brand: 203 89% 40%;
+  :root {
+    color-scheme: light;
+    --background: 80 13% 94%;
+    --foreground: 159 32% 12%;
+    --card: 60 17% 99%;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: 158 34% 17%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 105 13% 92%;
+    --secondary-foreground: var(--foreground);
+    --muted: 104 12% 91%;
+    --muted-foreground: 150 10% 35%;
+    --accent: 137 21% 91%;
+    --accent-foreground: 151 43% 21%;
+    --destructive: 5 66% 38%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 105 12% 85%;
+    --input: 132 9% 62%;
+    --ring: 154 48% 35%;
+    --brand: 154 52% 24%;
     --brand-foreground: 0 0% 100%;
-
-    --like: 332 79% 58%;
-    --retweet: 142 71% 45%;
-    --reply: 203 89% 53%;
-
-    /* Neutral warning accent (toasts, near-limit counters). */
-    --warn: 25 95% 53%; /* amber */
-
-    --radius: 1rem;
+    --like: 341 69% 37%;
+    --retweet: 160 60% 27%;
+    --reply: 155 45% 28%;
+    --warn: 33 83% 30%;
+    --radius: 0.875rem;
+    --panel-radius: 1.25rem;
+    --motion-quick: 150ms;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --mobile-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
 
-  .light {
-    --background: 0 0% 100%;
-    --foreground: 222 18% 11%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222 18% 11%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 18% 11%;
-
-    --primary: 222 18% 11%;
-    --primary-foreground: 210 20% 98%;
-
-    --secondary: 210 16% 96%;
-    --secondary-foreground: 222 18% 11%;
-
-    --muted: 210 16% 95%;
-    --muted-foreground: 215 14% 40%;
-
-    --accent: 210 16% 93%;
-    --accent-foreground: 222 18% 11%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 20% 98%;
-
-    --border: 214 18% 88%;
-    --input: 214 18% 86%;
-    --ring: 203 89% 45%;
-
-    --brand: 203 89% 40%;
-    --brand-foreground: 0 0% 100%;
-
-    --like: 332 79% 52%;
-    --retweet: 142 71% 38%;
-    --reply: 203 89% 48%;
-
-    --warn: 25 95% 48%;
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      color-scheme: dark;
+      --background: 154 17% 10%;
+    }
   }
-}
 
-@layer base {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --background: 154 17% 10%;
+    --foreground: 120 18% 95%;
+    --card: 151 15% 13%;
+    --primary: 134 19% 91%;
+    --primary-foreground: 156 32% 12%;
+    --secondary: 148 15% 17%;
+    --muted: 149 14% 20%;
+    --muted-foreground: 138 10% 68%;
+    --accent: 151 20% 20%;
+    --accent-foreground: 142 47% 79%;
+    --destructive: 5 81% 75%;
+    --destructive-foreground: 5 66% 12%;
+    --border: 146 12% 23%;
+    --input: 141 11% 48%;
+    --ring: 149 48% 67%;
+    --brand: 145 50% 70%;
+    --brand-foreground: 153 38% 12%;
+    --like: 340 78% 76%;
+    --retweet: 153 49% 66%;
+    --reply: 149 48% 70%;
+    --warn: 37 88% 73%;
+  }
+
   * {
     @apply border-border;
   }
 
-  html,
-  body {
-    height: 100%;
+  html {
+    min-height: 100%;
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
-    font-feature-settings:
-      'rlig' 1,
-      'calt' 1;
-    text-rendering: optimizeLegibility;
+    @apply bg-background font-sans text-foreground antialiased;
+    min-height: 100dvh;
   }
 
-  /* X-grade thin scrollbars. */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--border)) transparent;
-  }
-  *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  *::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--border));
-    border-radius: 9999px;
-  }
-  *::-webkit-scrollbar-track {
-    background: transparent;
+  :where(a, button, input, textarea, summary):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
   }
 
   ::selection {
-    background: hsl(var(--brand) / 0.3);
+    background: hsl(var(--brand) / 0.23);
   }
 }
 
 @layer components {
-  /* Skeleton shimmer used across loading states. */
+  .app-layout {
+    display: grid;
+    width: min(100% - 3rem, 80rem);
+    grid-template-columns: 13.5rem minmax(0, 1fr) 19.5rem;
+    align-items: start;
+    gap: clamp(1.25rem, 2.4vw, 2.25rem);
+    margin-inline: auto;
+  }
+
+  .app-main {
+    min-width: 0;
+    padding-block: 2rem 3rem;
+  }
+
+  .side-rail {
+    position: sticky;
+    top: 0;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 2rem;
+    scrollbar-width: thin;
+  }
+
+  .page-heading {
+    display: flex;
+    min-height: 3.25rem;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block-end: 1rem;
+  }
+
+  .page-heading h1 {
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    font-weight: 720;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+  }
+
+  .surface {
+    @apply border border-border bg-card;
+    min-width: 0;
+    border-radius: var(--panel-radius);
+  }
+
+  .section-heading {
+    @apply text-lg font-bold tracking-tight;
+  }
+
+  .icon-control {
+    @apply inline-grid shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transition: color var(--motion-quick), background-color var(--motion-quick);
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-base placeholder:text-muted-foreground;
+    min-height: 2.875rem;
+  }
+
+  .empty-state {
+    @apply grid justify-items-center gap-2 px-5 py-12 text-center;
+  }
+
+  .empty-state p {
+    @apply max-w-sm text-sm leading-relaxed text-muted-foreground;
+    overflow-wrap: anywhere;
+  }
+
   .skeleton {
     @apply relative overflow-hidden rounded-md bg-muted;
   }
+
   .skeleton::after {
-    @apply absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/5 to-transparent;
+    @apply absolute inset-0 -translate-x-full;
+    background: linear-gradient(90deg, transparent, hsl(var(--card) / 0.35), transparent);
     content: '';
     animation: shimmer 1.6s infinite;
   }
 
-  /* Focus ring matching shadcn. */
   .focus-ring {
     @apply outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
+  }
+}
+
+.app-layout:has(.connection-page) .rail-discovery {
+  display: none;
+}
+
+@media (max-width: 71.99rem) {
+  .app-layout {
+    width: min(100% - 3rem, 52rem);
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+
+  .app-layout:has(.connection-page) .app-main {
+    padding-block-end: 0;
+  }
+
+  .app-layout:has(.connection-page) .app-aside {
+    display: block;
+    grid-column: -2 / -1;
+    padding-block-end: 2rem;
+  }
+
+  .app-aside .rail-discovery {
+    display: none;
+  }
+}
+
+@media (max-width: 49.99rem) {
+  .app-layout {
+    width: min(100% - 2rem, 40rem);
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .app-main {
+    padding-block: 0.75rem calc(var(--mobile-nav-height) + 1.25rem);
+  }
+
+  html {
+    scroll-padding-bottom: var(--mobile-nav-height);
+  }
+
+  .app-layout:has(.connection-page) .app-main {
+    padding-block-end: 0;
+  }
+
+  .app-layout:has(.connection-page) .app-aside {
+    padding-block-end: calc(var(--mobile-nav-height) + 1.25rem);
   }
 }
 

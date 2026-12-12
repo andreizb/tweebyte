@@ -1,0 +1,8 @@
+services:
+  router:
+    image: nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    network_mode: host
+    user: "${ROUTER_UID:?}:${ROUTER_GID:?}"
+    volumes:
+      - ${CASE_DIR:?}:/case
+    entrypoint: [nginx, -p, /case/, -c, /case/nginx.conf, -g, "daemon off;"]

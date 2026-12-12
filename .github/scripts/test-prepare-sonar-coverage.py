@@ -51,6 +51,48 @@ class TestSonarCoverage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source path not found"):
             coverage.java_coverage(modules, result)
 
+    def test_sonar_inventory_includes_new_reactive_provider_modules(self):
+        modules = {module.as_posix() for module in coverage.java_modules()}
+        expected = {
+            "backend/reactive/sql-provider-spi",
+            "backend/reactive/sql-provider-spring",
+            "backend/reactive/quarkus-persistence",
+            "backend/reactive/micronaut-persistence",
+            "backend/reactive/hibernate-persistence",
+        }
+        self.assertTrue(expected.issubset(modules))
+
+    def test_shared_compiler_input_keeps_one_line_and_branch_denominator(self):
+        relative = Path("ro/tweebyte/example/Example.java")
+        source = Path("backend/reactive/user-service/src/codec/java") / relative
+        source.parent.mkdir(parents=True)
+        source.touch()
+        modules = [Path("backend/reactive", role + "-service") for role in ("user", "interaction")]
+        for module in modules:
+            inputs = module / "target/maven-status/maven-compiler-plugin/compile/default-compile/inputFiles.lst"
+            inputs.parent.mkdir(parents=True)
+            inputs.write_text(str(Path.cwd() / "backend/.." / source) + "\n")
+            report = module / "target/site/jacoco/jacoco.xml"
+            report.parent.mkdir(parents=True)
+            report.write_text(JACOCO if module == modules[0] else JACOCO.replace('mb="1" cb="1"', 'mb="0" cb="2"'))
+        result = Path("java.xml")
+        coverage.java_coverage(modules, result)
+        file, = ET.parse(result).getroot().findall("file")
+        self.assertEqual(file.attrib["path"], str(source))
+        self.assertEqual(len(file), 2)
+        self.assertEqual((file[0].get("branchesToCover"), file[0].get("coveredBranches")), ("2", "2"))
+        with self.subTest("incompatible compiler reports"):
+            report.write_text(JACOCO.replace('mb="1"', 'mb="2"'))
+            with self.assertRaisesRegex(ValueError, "Inconsistent branch count"):
+                coverage.java_coverage(modules, result)
+        with self.subTest("ambiguous checked-in sources"):
+            other = modules[1] / "src/other/java" / relative
+            other.parent.mkdir(parents=True)
+            other.touch()
+            inputs.write_text(str(source.resolve()) + "\n" + str(other.resolve()) + "\n")
+            with self.assertRaisesRegex(ValueError, "Ambiguous JaCoCo source"):
+                coverage.java_coverage(modules, result)
+
     def test_rewrites_frontend_path_relative_to_scan_root(self):
         src = Path("frontend/src/app/example.ts")
         src.parent.mkdir(parents=True)

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+  <bean id="poolSettings" abstract="true" class="com.zaxxer.hikari.HikariDataSource" destroy-method="close">
+    <property name="username" value="${spring.datasource.username}"/>
+    <property name="password" value="${spring.datasource.password}"/>
+    <property name="transactionIsolation" value="${spring.datasource.hikari.transaction-isolation}"/>
+    <property name="minimumIdle" value="0"/>
+    <property name="connectionTimeout" value="${spring.datasource.hikari.connection-timeout:30000}"/>
+  </bean>
+  <bean id="writerPool" parent="poolSettings">
+    <property name="poolName" value="tweebyte-writer"/>
+    <property name="jdbcUrl" value="${tweebyte.routing.primary-url}"/>
+    <property name="maximumPoolSize" value="${tweebyte.routing.writer-connections}"/>
+    <property name="connectionInitSql">
+      <value>DO $$ BEGIN
+        IF pg_is_in_recovery() OR current_setting('synchronous_commit') != 'remote_apply'
+           OR current_setting('synchronous_standby_names') != 'tweebyte_standby' THEN
+          RAISE EXCEPTION 'Tweebyte requires remote_apply to the dedicated synchronous standby';
+        END IF;
+      END $$</value>
+    </property>
+  </bean>
+  <bean id="readerPool" parent="poolSettings">
+    <property name="poolName" value="tweebyte-reader"/>
+    <property name="jdbcUrl" value="${tweebyte.routing.reader-url}"/>
+    <property name="maximumPoolSize" value="${tweebyte.routing.reader-connections}"/>
+    <property name="readOnly" value="true"/>
+    <property name="connectionInitSql">
+      <value>DO $$ BEGIN
+        IF pg_is_in_recovery() != ${tweebyte.routing.reader-in-recovery}
+           OR (pg_is_in_recovery() AND current_setting('cluster_name') != 'tweebyte_standby') THEN
+          RAISE EXCEPTION 'Tweebyte reader is connected to the wrong server';
+        END IF;
+      END $$</value>
+    </property>
+  </bean>
+  <bean id="dataSource" primary="true" class="org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy">
+    <property name="targetDataSource" ref="writerPool"/>
+    <property name="readOnlyDataSource" ref="readerPool"/>
+    <property name="defaultAutoCommit" value="true"/>
+    <property name="defaultTransactionIsolationName" value="${spring.datasource.hikari.transaction-isolation}"/>
+  </bean>
+</beans>

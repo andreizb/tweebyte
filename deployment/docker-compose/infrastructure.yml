@@ -30,7 +30,7 @@ services:
     volumes:
       - user-service-db-data:/var/lib/postgresql/data
       # Schema is owned by Flyway and applied by each service at boot (V1__baseline.sql).
-      - ./deployment/docker-compose/tls:/tls:ro  # W3: server cert/key (see anchor)
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/tls:ro  # W3: server cert/key (see anchor)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d user_service_db"]
       interval: 5s
@@ -48,7 +48,7 @@ services:
     volumes:
       - tweet-service-db-data:/var/lib/postgresql/data
       # Schema is owned by Flyway and applied by each service at boot (V1__baseline.sql).
-      - ./deployment/docker-compose/tls:/tls:ro  # W3: server cert/key (see anchor)
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/tls:ro  # W3: server cert/key (see anchor)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d tweet_service_db"]
       interval: 5s
@@ -66,7 +66,7 @@ services:
     volumes:
       - interaction-service-db-data:/var/lib/postgresql/data
       # Schema is owned by Flyway and applied by each service at boot (V1__baseline.sql).
-      - ./deployment/docker-compose/tls:/tls:ro  # W3: server cert/key (see anchor)
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/tls:ro  # W3: server cert/key (see anchor)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d interaction_service_db"]
       interval: 5s
@@ -79,7 +79,7 @@ services:
       - "63790:6379"
       - "63791:6380"
     volumes:
-      - ./deployment/docker-compose/tls:/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/tls:ro
     # W3 TLS: dual-port. 6379 stays plaintext (the benchmark connects here with
     # redis.ssl.enabled=false), 6380 serves TLS for prod / functional-equivalence
     # (redis.ssl.enabled=true + the tweebyte bundle). The mounted key is root 0600,
@@ -89,7 +89,7 @@ services:
     command:
       - "sh"
       - "-c"
-      - "cp /tls/redis.crt /tls/redis.key /data/ && chown redis:redis /data/redis.crt /data/redis.key && chmod 600 /data/redis.key && exec docker-entrypoint.sh redis-server --port 6379 --tls-port 6380 --tls-cert-file /data/redis.crt --tls-key-file /data/redis.key --tls-ca-cert-file /tls/ca.crt --tls-auth-clients no"
+      - "cp /tls/redis.crt /tls/redis.key /tls/ca.crt /data/ && chown redis:redis /data/redis.crt /data/redis.key /data/ca.crt && chmod 600 /data/redis.key && exec docker-entrypoint.sh redis-server --port 6379 --tls-port 6380 --tls-cert-file /data/redis.crt --tls-key-file /data/redis.key --tls-ca-cert-file /data/ca.crt --tls-auth-clients no"
     healthcheck:
       test: ["CMD", "redis-cli", "-h", "localhost", "ping"]
       interval: 2s

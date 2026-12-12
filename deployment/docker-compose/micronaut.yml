@@ -1,0 +1,33 @@
+# Micronaut Data R2DBC service images with the shared reactive gateway and
+# infrastructure topology from reactive.yml.
+services:
+  user-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-user-service-micronaut:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: user
+        PROVIDER: micronaut
+    environment:
+      SPRING_PROFILES_INCLUDE: micronaut
+  tweet-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-tweet-service-micronaut:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: tweet
+        PROVIDER: micronaut
+    environment:
+      SPRING_PROFILES_INCLUDE: micronaut
+  interaction-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-interaction-service-micronaut:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: interaction
+        PROVIDER: micronaut
+    environment:
+      SPRING_PROFILES_INCLUDE: micronaut

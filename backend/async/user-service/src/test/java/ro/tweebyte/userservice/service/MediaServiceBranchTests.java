@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 
 import javax.imageio.ImageIO;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
@@ -54,6 +55,8 @@ class MediaServiceBranchTests {
 
 	private final ExecutorService cpuExecutor = Executors.newSingleThreadExecutor();
 
+	private final ExecutorService ioExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
 	private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
 	private MediaAssetRepository repository;
@@ -66,7 +69,13 @@ class MediaServiceBranchTests {
 	void setUp() {
 		this.repository = Mockito.mock(MediaAssetRepository.class);
 		this.cache = new MediaCache();
-		this.mediaService = new MediaService(this.cpuExecutor, this.repository, this.cache, this.passwordEncoder);
+		this.mediaService = new MediaService(this.cpuExecutor, this.ioExecutor, this.repository, this.cache, this.passwordEncoder);
+	}
+
+	@AfterEach
+	void closeExecutors() {
+		this.ioExecutor.close();
+		this.cpuExecutor.close();
 	}
 
 	private UUID seedAsset(byte[] data, String contentType) {

@@ -1,0 +1,11 @@
+FROM eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:c7eef3dfeb81468533ea48c67bddaa8c7ca916454259e4d0d734d12bcff8e125 AS build
+WORKDIR /src
+COPY backend/reactive/tweet-service/.mvn .mvn
+COPY backend/reactive/tweet-service/mvnw backend/collections-cache/pom.xml ./
+COPY backend/collections-cache/src src
+RUN --mount=type=cache,target=/root/.m2,sharing=locked ./mvnw -B -ntp package
+FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:2ec98aa522c472deadfd2b7c5b39bca680e33ef522a53a72f10789bdf89a6bb5
+WORKDIR /app
+COPY --from=build /src/target/collections-cache-1.0.0.jar app.jar
+USER 65532:65532
+ENTRYPOINT ["java","-jar","app.jar"]

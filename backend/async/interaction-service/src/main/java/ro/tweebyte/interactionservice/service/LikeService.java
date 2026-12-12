@@ -23,8 +23,8 @@ import ro.tweebyte.interactionservice.entity.LikeEntity;
 import ro.tweebyte.interactionservice.mapper.LikeMapper;
 import ro.tweebyte.interactionservice.model.LikeDto;
 import ro.tweebyte.interactionservice.model.TweetCount;
-import ro.tweebyte.interactionservice.repository.LikeRepository;
-import ro.tweebyte.interactionservice.repository.ReplyRepository;
+import ro.tweebyte.interactionservice.repository.LikeStore;
+import ro.tweebyte.interactionservice.repository.ReplyStore;
 
 @Service
 @RequiredArgsConstructor
@@ -34,9 +34,9 @@ public class LikeService {
 
 	private final TweetService tweetService;
 
-	private final LikeRepository likeRepository;
+	private final LikeStore likeRepository;
 
-	private final ReplyRepository replyRepository;
+	private final ReplyStore replyRepository;
 
 	private final LikeMapper likeMapper;
 
@@ -104,7 +104,8 @@ public class LikeService {
 		// getTweetSummary surfaces TweetClient's TweetNotFoundException as 404 for a
 		// missing tweet, so the result is never null here.
 		return this.tweetService.getTweetSummary(tweetId)
-			.thenApply(tweet -> saveOrGetExisting(userId, tweetId, LikeEntity.LikeableType.TWEET))
+			.thenApplyAsync(tweet -> saveOrGetExisting(userId, tweetId, LikeEntity.LikeableType.TWEET),
+					this.executorService)
 			.thenApply(this.likeMapper::mapEntityToDto);
 	}
 

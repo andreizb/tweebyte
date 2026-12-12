@@ -20,10 +20,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.http.HttpStatus;
 
 import ro.tweebyte.tweetservice.entity.HashtagEntity;
 import ro.tweebyte.tweetservice.entity.MentionEntity;
 import ro.tweebyte.tweetservice.entity.TweetEntity;
+import ro.tweebyte.tweetservice.exception.TweetException;
 import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.mapper.MentionMapper;
@@ -178,6 +180,30 @@ class TweetUpdateServiceTests {
 			.doesNotThrowAnyException();
 
 		assertThat(this.tweet.getMentions()).as("ghost mention should be silently skipped").isEmpty();
+	}
+
+	@Test
+	void staleRevisionRejectsEditBeforeChangingRelations() {
+		this.tweet.setVersion(4L);
+		TweetUpdateRequest edit = request("different #new");
+		edit.setRevision(3L);
+		given(this.tweetRepository.findLockedByIdAndUserId(this.tweetId, this.userId)).willReturn(Optional.of(this.tweet));
+
+		assertThatThrownBy(() -> this.tweetUpdateService.updateTweetWithRelations(edit, Map.of()))
+			.isInstanceOfSatisfying(TweetException.class, ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+		assertThat(this.tweet.getContent()).contains("#old_1");
+		assertThat(this.tweet.getHashtags()).hasSize(2);
+	}
+
+	@Test
+	void conditionalNoOpStillClaimsRevision() {
+		this.tweet.setVersion(4L);
+		TweetUpdateRequest edit = request(this.tweet.getContent());
+		edit.setRevision(4L);
+		given(this.tweetRepository.findLockedByIdAndUserId(this.tweetId, this.userId)).willReturn(Optional.of(this.tweet));
+
+		this.tweetUpdateService.updateTweetWithRelations(edit, Map.of());
+		verify(this.tweetRepository).claimRevision(this.tweet, 4L);
 	}
 
 	@Test

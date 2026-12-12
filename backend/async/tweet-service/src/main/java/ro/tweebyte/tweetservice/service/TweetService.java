@@ -55,9 +55,10 @@ import ro.tweebyte.tweetservice.model.TweetRequest;
 import ro.tweebyte.tweetservice.model.TweetSummaryDto;
 import ro.tweebyte.tweetservice.model.TweetUpdateRequest;
 import ro.tweebyte.tweetservice.model.UserDto;
-import ro.tweebyte.tweetservice.repository.HashtagRepository;
-import ro.tweebyte.tweetservice.repository.MentionRepository;
-import ro.tweebyte.tweetservice.repository.TweetRepository;
+import ro.tweebyte.tweetservice.repository.HashtagStore;
+import ro.tweebyte.tweetservice.repository.MentionStore;
+import ro.tweebyte.tweetservice.repository.TweetSearch;
+import ro.tweebyte.tweetservice.repository.TweetStore;
 import ro.tweebyte.tweetservice.util.TweetTokenParser;
 
 @Slf4j
@@ -83,7 +84,9 @@ public class TweetService {
 	@Value("${app.resilience.retry.enabled:true}")
 	private boolean tokenizationRetryEnabled;
 
-	private final TweetRepository tweetRepository;
+	private final TweetStore tweetRepository;
+
+	private final TweetSearch tweetSearch;
 
 	private final TweetMapper tweetMapper;
 
@@ -95,15 +98,15 @@ public class TweetService {
 
 	private final InteractionClient interactionClient;
 
-	private final HashtagRepository hashtagRepository;
+	private final HashtagStore hashtagRepository;
 
-	private final MentionRepository mentionRepository;
+	private final MentionStore mentionRepository;
 
 	private final RedisTemplate<String, String> redisTemplate;
 
 	private final ObjectMapper objectMapper;
 
-	private final TweetUpdateService tweetUpdateService;
+	private final OwnedTweetWrites tweetUpdateService;
 
 	@Qualifier("ioExecutor")
 	private final ExecutorService executorService;
@@ -416,12 +419,12 @@ public class TweetService {
 
 	public CompletableFuture<List<TweetDto>> searchTweets(String searchTerm, int page, int size) {
 		return CompletableFuture
-			.supplyAsync(() -> this.tweetRepository.findBySimilarity(searchTerm, size, page * size), this.executorService)
+			.supplyAsync(() -> this.tweetSearch.findBySimilarity(searchTerm, size, (long) page * size), this.executorService)
 			.thenCompose(this::computeTweetsFromPage);
 	}
 
 	public CompletableFuture<List<TweetDto>> searchTweetsByHashtag(String searchTerm, int page, int size) {
-		return CompletableFuture.supplyAsync(() -> this.tweetRepository.findByHashtag(searchTerm, size, page * size), this.executorService)
+		return CompletableFuture.supplyAsync(() -> this.tweetRepository.findByHashtag(searchTerm, PageRequest.of(page, size)), this.executorService)
 			.thenCompose(this::computeTweetsFromPage);
 	}
 

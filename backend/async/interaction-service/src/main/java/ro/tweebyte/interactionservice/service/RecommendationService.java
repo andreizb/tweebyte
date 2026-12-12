@@ -32,7 +32,7 @@ import ro.tweebyte.interactionservice.entity.FollowEntity;
 import ro.tweebyte.interactionservice.model.TweetDto;
 import ro.tweebyte.interactionservice.model.TweetSummaryDto;
 import ro.tweebyte.interactionservice.model.UserDto;
-import ro.tweebyte.interactionservice.repository.FollowRepository;
+import ro.tweebyte.interactionservice.repository.FollowStore;
 
 @Service
 @RequiredArgsConstructor
@@ -44,7 +44,7 @@ public class RecommendationService {
 
 	private final TweetService tweetService;
 
-	private final FollowRepository followRepository;
+	private final FollowStore followRepository;
 
 	private final LikeService likeService;
 

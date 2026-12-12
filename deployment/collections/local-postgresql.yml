@@ -1,0 +1,23 @@
+# Disposable local database for the public Collections fixture.
+services:
+  db:
+    image: postgres:16.4@sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412
+    environment:
+      POSTGRES_DB: collections
+      POSTGRES_PASSWORD: ${COLLECTION_ADMIN_PASSWORD:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ${COLLECTION_INIT_DIR:?}:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${COLLECTION_DB_PORT:?}:5432"
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d collections"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+  api:
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  database:

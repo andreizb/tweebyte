@@ -18,18 +18,18 @@ usage() {
   cat <<'EOF'
 Usage:
   Canonical root syntax:
-    ./run.sh runtime up <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh runtime down <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh runtime destroy <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh runtime ps <infra|async|reactive> [extra docker compose args...]
-    ./run.sh runtime logs <infra|async|reactive> [extra docker compose args...]
+    ./run.sh runtime up <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh runtime down <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh runtime destroy <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh runtime ps <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
+    ./run.sh runtime logs <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
 
   Compatibility aliases still supported:
-    ./run.sh up <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh down <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh destroy <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-    ./run.sh ps <infra|async|reactive> [extra docker compose args...]
-    ./run.sh logs <infra|async|reactive> [extra docker compose args...]
+    ./run.sh up <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh down <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh destroy <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+    ./run.sh ps <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
+    ./run.sh logs <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
 
 Profiles:
   prod      — normal runtime (no instrumentation, no toxiproxy targeting).
@@ -71,7 +71,7 @@ EOF
 require_target() {
   local target="$1"
   case "$target" in
-    infra|async|reactive) ;;
+    infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny) ;;
     *)
       echo "Unsupported target: $target" >&2
       usage
@@ -116,8 +116,14 @@ compose_files_for_mode() {
     async)
       COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/async.yml")
       ;;
-    reactive)
+    reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny)
       COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/reactive.yml")
+      case "$target" in
+        jooq) COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/jooq.yml") ;;
+        quarkus|micronaut|hibernate-stage|hibernate-mutiny)
+          COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/${target}.yml")
+          ;;
+      esac
       ;;
   esac
 
@@ -162,10 +168,16 @@ compose_files_for_inspect() {
         -f "${COMPOSE_DIR}/async.yml"
       )
       ;;
-    reactive)
+    reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny)
       COMPOSE_ARGS+=(
         -f "${COMPOSE_DIR}/reactive.yml"
       )
+      case "$target" in
+        jooq) COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/jooq.yml") ;;
+        quarkus|micronaut|hibernate-stage|hibernate-mutiny)
+          COMPOSE_ARGS+=(-f "${COMPOSE_DIR}/${target}.yml")
+          ;;
+      esac
       ;;
   esac
 }
@@ -180,6 +192,14 @@ build_env_prefix() {
       "FE_STACK=${target}"
       "STACK_PROFILE=functional-equivalence"
     )
+  fi
+  if [[ -z "${TWEEBYTE_SERVICE_USER:-}" && "$(id -u)" != 0 ]]; then
+    case "$target" in
+      quarkus|micronaut|hibernate-stage|hibernate-mutiny)
+        # The generated PKCS12 files are owner-readable on the host bind mount.
+        ENV_PREFIX+=("TWEEBYTE_SERVICE_USER=$(id -u):$(id -g)")
+        ;;
+    esac
   fi
   [[ "$profile" == "benchmark" ]] || return 0
 
@@ -247,6 +267,9 @@ print_routing_receipt() {
   local target="$1"
   local profile="$2"
   [[ "$profile" == "benchmark" && "$target" != "infra" ]] || return 0
+  if [[ "$target" == "async" ]]; then
+    echo "[routing] async additional Spring profiles: ${ASYNC_ADDITIONAL_PROFILES:-none}"
+  fi
   if toxiproxy_enabled; then
     echo "[routing] benchmark THROUGH toxiproxy @ $(toxiproxy_latency_ms)ms/dir (${target} stack); load gen stays direct:"
     echo "[routing]   user-service        DB=toxiproxy:${TOXIPROXY_PG_USER_PORT}  peers via toxiproxy:${TOXIPROXY_SVC_TWEET_PORT}/${TOXIPROXY_SVC_INTERACTION_PORT}"
@@ -361,7 +384,7 @@ main() {
           # `infra` uses external images (postgres, redis, toxiproxy), so
           # --build there is a no-op anyway.
           local -a up_extra=()
-          if [[ "$target" == "async" || "$target" == "reactive" ]]; then
+          if [[ "$target" != "infra" ]]; then
             up_extra+=(--build)
           fi
           run_compose up -d --remove-orphans ${up_extra[@]+"${up_extra[@]}"} "$@"

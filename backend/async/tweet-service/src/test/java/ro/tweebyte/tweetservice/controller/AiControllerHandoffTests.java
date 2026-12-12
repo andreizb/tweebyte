@@ -1196,7 +1196,7 @@ class AiControllerHandoffTests {
 		UUID convId = UUID.randomUUID();
 		UserDto alice = new UserDto();
 		alice.setUserName("alice");
-		List<String> tokens = List.of("tok0 ", "tok1 ", "tok2 ", "tok3 ");
+		List<String> tokens = List.of(" tok0 ", "tok1 ", "tok2 ", "tok3 ");
 		ExecutorService exec = namedPool(2, STREAM_WORKER_PREFIX);
 		try {
 			UserClient userClient = mock(UserClient.class);
@@ -1227,10 +1227,9 @@ class AiControllerHandoffTests {
 
 			String w2Pinned = performAsyncPost(pinnedMvc, base + "/summarize-with-tool", "{\"prompt\":\"hi\"}");
 			String w2Handoff = performAsyncPost(handoffMvc, base + "/summarize-with-tool", "{\"prompt\":\"hi\"}");
-			assertThat(w2Handoff).isEqualTo(w2Pinned)
-				.contains("data:tok0 ")
-				.contains("data:[tool:alice]")
-				.contains("data:tok3 ");
+			assertThat(w2Handoff).isEqualTo(w2Pinned);
+			assertThat(w2Handoff.lines().filter(line -> line.startsWith("data:")).map(line -> line.replaceFirst("^data: ?", "")))
+				.containsExactly(" tok0 ", "tok1 ", "[tool:alice]", "tok2 ", "tok3 ");
 		}
 		finally {
 			exec.shutdownNow();
@@ -1530,7 +1529,7 @@ class AiControllerHandoffTests {
 			}
 			String raw = sb.toString();
 			if (raw.startsWith("data:")) {
-				raw = raw.substring("data:".length());
+				raw = raw.substring(raw.startsWith("data: ") ? "data: ".length() : "data:".length());
 			}
 			if (raw.endsWith("\n\n")) {
 				raw = raw.substring(0, raw.length() - 2);

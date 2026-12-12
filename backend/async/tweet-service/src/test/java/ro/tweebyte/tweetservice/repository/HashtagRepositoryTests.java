@@ -14,8 +14,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 import ro.tweebyte.tweetservice.entity.HashtagEntity;
@@ -23,6 +23,7 @@ import ro.tweebyte.tweetservice.entity.TweetEntity;
 import ro.tweebyte.tweetservice.model.HashtagProjection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @ExtendWith(SpringExtension.class)
 @DataJpaTest
@@ -50,7 +51,7 @@ class HashtagRepositoryTests {
 	}
 
 	@Test
-	void findPopularHashtags() {
+	void findPopularHashtagsReturnsMappedIdsInCountOrder() {
 		HashtagEntity hashtag1 = new HashtagEntity();
 		hashtag1.setText("hashtag1");
 		this.entityManager.persist(hashtag1);
@@ -59,17 +60,24 @@ class HashtagRepositoryTests {
 		hashtag2.setText("hashtag2");
 		this.entityManager.persist(hashtag2);
 
-		TweetEntity tweetEntity = new TweetEntity();
-		tweetEntity.setId(UUID.randomUUID());
-		tweetEntity.setHashtags(Set.of(hashtag1, hashtag2));
-		tweetEntity.setContent("asdf");
-		tweetEntity.setCreatedAt(LocalDateTime.now());
-		tweetEntity.setUserId(UUID.randomUUID());
-		this.entityManager.persist(tweetEntity);
+		persistTweet(Set.of(hashtag1, hashtag2));
+		persistTweet(Set.of(hashtag1));
 
 		List<HashtagProjection> popularHashtags = this.hashtagRepository.findPopularHashtags();
 
-		assertThat(popularHashtags).hasSize(2);
+		assertThat(popularHashtags)
+			.extracting(HashtagProjection::getId, HashtagProjection::getText, HashtagProjection::getCount)
+			.containsExactly(tuple(hashtag1.getId(), "hashtag1", 2L), tuple(hashtag2.getId(), "hashtag2", 1L));
+	}
+
+	private void persistTweet(Set<HashtagEntity> hashtags) {
+		TweetEntity tweet = new TweetEntity();
+		tweet.setId(UUID.randomUUID());
+		tweet.setHashtags(hashtags);
+		tweet.setContent("Tagged tweet");
+		tweet.setCreatedAt(LocalDateTime.of(2026, 1, 1, 12, 0));
+		tweet.setUserId(UUID.randomUUID());
+		this.entityManager.persist(tweet);
 	}
 
 }
