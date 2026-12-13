@@ -8,6 +8,7 @@ package ro.tweebyte.gatewayservice.config;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -89,12 +90,29 @@ public class GatewayRoutesConfiguration {
 		return proxyRoute("interaction-service", "/interaction-service/**", uri);
 	}
 
+	// Strip client cookies and token headers before supplying the internal pair.
+	// JWT validation and ownership checks run before this proxy filter.
+	static Function<ServerRequest, ServerRequest> outboundHeaders(String routeId) {
+		return request -> ServerRequest.from(request).cookies(cookies -> cookies.clear()).headers(headers -> {
+			headers.remove(HttpHeaders.COOKIE);
+			headers.remove("X-XSRF-TOKEN");
+			if ("interaction-service".equals(routeId) && switch (request.method().name()) {
+				case "POST", "PUT", "DELETE" -> true;
+				default -> false;
+			}) {
+				String nonce = UUID.randomUUID().toString();
+				headers.set(HttpHeaders.COOKIE, "XSRF-TOKEN=" + nonce);
+				headers.set("X-XSRF-TOKEN", nonce);
+			}
+		}).build();
+	}
+
 	private RouterFunction<ServerResponse> proxyRoute(String routeId, String pathPattern, String uri) {
 		return GatewayRouterFunctions.route(routeId)
 			.route(RequestPredicates.path(pathPattern), HandlerFunctions.http())
 			.before(BeforeFilterFunctions.uri(stripTrailingSlash(uri)))
 			.before(stripServicePrefix())
-			.before(BeforeFilterFunctions.removeRequestHeader(HttpHeaders.COOKIE))
+			.before(outboundHeaders(routeId))
 			.filter(rateLimit())
 			.after(AfterFilterFunctions.removeResponseHeader(HttpHeaders.SET_COOKIE))
 			.after(AfterFilterFunctions.setResponseHeader("Strict-Transport-Security", HSTS))

@@ -137,6 +137,11 @@ public class InteractionClient {
 		return CompletableFuture.supplyAsync(() -> {
 			List<TweetInteractionsEntryDto> entries = this.restClient.post()
 				.uri("tweets/interactions")
+				.headers(headers -> {
+					String nonce = UUID.randomUUID().toString();
+					headers.set("Cookie", "XSRF-TOKEN=" + nonce);
+					headers.set("X-XSRF-TOKEN", nonce);
+				})
 				.body(tweetIds)
 				.retrieve()
 				.body(new ParameterizedTypeReference<List<TweetInteractionsEntryDto>>() {

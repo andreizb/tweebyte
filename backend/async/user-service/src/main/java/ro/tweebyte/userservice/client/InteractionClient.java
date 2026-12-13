@@ -59,6 +59,11 @@ public class InteractionClient {
 			try {
 				return this.restClient.post()
 					.uri("/follows/{userId}/profile-interactions", userId)
+					.headers(headers -> {
+						String nonce = UUID.randomUUID().toString();
+						headers.set("Cookie", "XSRF-TOKEN=" + nonce);
+						headers.set("X-XSRF-TOKEN", nonce);
+					})
 					.body(tweetIds)
 					.retrieve()
 					.body(ProfileInteractionsDto.class);

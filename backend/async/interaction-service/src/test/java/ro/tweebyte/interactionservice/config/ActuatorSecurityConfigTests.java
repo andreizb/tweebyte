@@ -11,6 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,13 @@ class ActuatorSecurityConfigTests {
 
 	@Test
 	void acceptsGatewayBearerAndInternalWrites() throws Exception {
+		assertThat(rawStatus(jsonLookup().header(HttpHeaders.AUTHORIZATION, "Bearer fixture")))
+			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(rawStatus(jsonLookup().cookie(new Cookie("XSRF-TOKEN", NONCE)).param("_csrf", NONCE)))
+			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(rawStatus(jsonLookup().cookie(new Cookie("XSRF-TOKEN", NONCE)).header("X-XSRF-TOKEN", "other")))
+			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(status(jsonLookup().header("X-XSRF-TOKEN", NONCE))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		assertThat(status(jsonLookup())).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 		assertThat(status(post("/likes/counts").header(HttpHeaders.AUTHORIZATION, "Bearer fixture")
 			.header("Sec-Fetch-Site", "same-origin"))).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
@@ -70,7 +78,7 @@ class ActuatorSecurityConfigTests {
 			assertThat(status(request.contentType("application/json"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 			assertThat(status(request.header(HttpHeaders.AUTHORIZATION, "Bearer fixture")))
 				.isEqualTo(HttpServletResponse.SC_NO_CONTENT);
-			assertThat(status(request.header(HttpHeaders.COOKIE, "session=fixture")))
+			assertThat(status(request.cookie(new Cookie("session", "fixture"))))
 				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		}
 		for (var request : List.of(post("/follows/" + id + "/profile-interactions"),
@@ -78,7 +86,7 @@ class ActuatorSecurityConfigTests {
 				post("/tweets/interactions"), post("/likes/counts"))) {
 			assertThat(status(request.contentType("application/json;charset=UTF-8")))
 				.isEqualTo(HttpServletResponse.SC_NO_CONTENT);
-			assertThat(status(request.header(HttpHeaders.COOKIE, "session=fixture")))
+			assertThat(status(request.cookie(new Cookie("session", "fixture"))))
 				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		}
 	}
@@ -111,6 +119,9 @@ class ActuatorSecurityConfigTests {
 				.POST(HttpRequest.BodyPublishers.ofString("{}")).build();
 			assertThat(client.send(mutation, HttpResponse.BodyHandlers.discarding()).statusCode())
 				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+			assertThat(client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode())
+				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+			request.header(HttpHeaders.COOKIE, "XSRF-TOKEN=" + NONCE).header("X-XSRF-TOKEN", NONCE);
 			var forwarded = HttpRequest.newBuilder(request.build(), (name, value) -> true)
 				.header(HttpHeaders.AUTHORIZATION, "Bearer fixture").build();
 			assertThat(client.send(forwarded, HttpResponse.BodyHandlers.discarding()).statusCode())
@@ -134,7 +145,7 @@ class ActuatorSecurityConfigTests {
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		assertThat(status(jsonLookup().header("Sec-Fetch-Site", "same-site")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(jsonLookup().header(HttpHeaders.COOKIE, "session=fixture")
+		assertThat(status(jsonLookup().cookie(new Cookie("session", "fixture"))
 			.header(HttpHeaders.AUTHORIZATION, "Bearer fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		assertThat(status(jsonLookup().header(HttpHeaders.AUTHORIZATION, "Basic fixture")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -169,7 +180,7 @@ class ActuatorSecurityConfigTests {
 		assertThat(filter(this.csrf, read)).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 		CsrfToken token = (CsrfToken) read.getAttribute(CsrfToken.class.getName());
 		String value = token.getToken();
-		assertThat(status(post("/likes/counts").session((MockHttpSession) read.getSession(false))
+		assertThat(rawStatus(post("/likes/counts").session((MockHttpSession) read.getSession(false))
 			.header(HttpHeaders.COOKIE, "session=fixture").header(token.getHeaderName(), value)))
 			.isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 	}
@@ -178,7 +189,19 @@ class ActuatorSecurityConfigTests {
 		return post("/likes/counts").contentType("application/json");
 	}
 
+	private static final String NONCE = "70937e85-eac1-4ad9-905c-a5d41d1f6c41";
+
 	private int status(MockHttpServletRequestBuilder request) throws Exception {
+		var built = request.buildRequest(new MockServletContext());
+		var existing = built.getCookies();
+		var cookies = existing == null ? new Cookie[1] : java.util.Arrays.copyOf(existing, existing.length + 1);
+		cookies[cookies.length - 1] = new Cookie("XSRF-TOKEN", NONCE);
+		built.setCookies(cookies);
+		built.addHeader("X-XSRF-TOKEN", NONCE);
+		return filter(this.csrf, built);
+	}
+
+	private int rawStatus(MockHttpServletRequestBuilder request) throws Exception {
 		return filter(this.csrf, request.buildRequest(new MockServletContext()));
 	}
 
