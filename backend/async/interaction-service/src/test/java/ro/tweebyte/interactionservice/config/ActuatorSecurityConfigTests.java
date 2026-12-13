@@ -52,7 +52,7 @@ class ActuatorSecurityConfigTests {
 
 	@Test
 	void acceptsGatewayBearerAndInternalWrites() throws Exception {
-		assertThat(status(post("/likes/counts"))).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+		assertThat(status(jsonLookup())).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 		assertThat(status(post("/likes/counts").header(HttpHeaders.AUTHORIZATION, "Bearer fixture")
 			.header("Sec-Fetch-Site", "same-origin"))).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 	}
@@ -62,14 +62,22 @@ class ActuatorSecurityConfigTests {
 		String id = "11d5895a-377c-4284-b9d6-1dec03451475";
 		String pair = "/" + id + "/" + id;
 		for (var request : List.of(post("/follows" + pair), delete("/follows" + pair),
-				put("/follows" + pair + "/ACCEPTED"), post("/follows/" + id + "/profile-interactions"),
+				put("/follows" + pair + "/ACCEPTED"),
 				post("/likes/" + id + "/tweets/" + id), delete("/likes/" + id + "/tweets/" + id),
 				post("/likes/" + id + "/replies/" + id), delete("/likes/" + id + "/replies/" + id),
 				post("/replies/" + id), put("/replies" + pair), delete("/replies" + pair),
-				post("/retweets/" + id), put("/retweets" + pair), delete("/retweets" + pair),
+				post("/retweets/" + id), put("/retweets" + pair), delete("/retweets" + pair))) {
+			assertThat(status(request.contentType("application/json"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+			assertThat(status(request.header(HttpHeaders.AUTHORIZATION, "Bearer fixture")))
+				.isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+			assertThat(status(request.header(HttpHeaders.COOKIE, "session=fixture")))
+				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		}
+		for (var request : List.of(post("/follows/" + id + "/profile-interactions"),
 				post("/replies/tweet/counts"), post("/replies/tweet/top"), post("/retweets/tweet/counts"),
 				post("/tweets/interactions"), post("/likes/counts"))) {
-			assertThat(status(request)).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+			assertThat(status(request.contentType("application/json;charset=UTF-8")))
+				.isEqualTo(HttpServletResponse.SC_NO_CONTENT);
 			assertThat(status(request.header(HttpHeaders.COOKIE, "session=fixture")))
 				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 		}
@@ -77,7 +85,9 @@ class ActuatorSecurityConfigTests {
 
 	@Test
 	void keepsDefaultProtectionForUnknownOperationsAndAmbiguousCredentials() throws Exception {
-		for (var request : List.of(post("/likes"), post("/admin"), delete("/likes/counts"),
+		for (var request : List.of(post("/likes/counts"), post("/likes/counts").contentType("text/plain"),
+				post("/likes/counts").header(HttpHeaders.CONTENT_TYPE, "application/json", "text/plain"),
+				post("/likes"), post("/admin"), delete("/likes/counts"),
 				post("/replies/new-action"), post("/likes/counts").header(HttpHeaders.AUTHORIZATION,
 						"Bearer fixture", "Basic fixture"),
 				post("/likes/counts").header(HttpHeaders.AUTHORIZATION, "Bearer invalid value"),
@@ -95,6 +105,16 @@ class ActuatorSecurityConfigTests {
 			.header(HttpHeaders.CONTENT_TYPE, "application/json")
 			.POST(HttpRequest.BodyPublishers.ofString("[]"));
 		try (var client = HttpClient.newHttpClient()) {
+			var mutation = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port
+					+ "/replies/11d5895a-377c-4284-b9d6-1dec03451475"))
+				.header(HttpHeaders.CONTENT_TYPE, "application/json")
+				.POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+			assertThat(client.send(mutation, HttpResponse.BodyHandlers.discarding()).statusCode())
+				.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+			var forwarded = HttpRequest.newBuilder(request.build(), (name, value) -> true)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer fixture").build();
+			assertThat(client.send(forwarded, HttpResponse.BodyHandlers.discarding()).statusCode())
+				.isEqualTo(HttpServletResponse.SC_OK);
 			var accepted = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
 			assertThat(accepted.statusCode()).isEqualTo(HttpServletResponse.SC_OK);
 			assertThat(accepted.body()).isEqualTo("{}");
@@ -110,23 +130,23 @@ class ActuatorSecurityConfigTests {
 
 	@Test
 	void requiresTokensForBrowserAndAmbientCredentials() throws Exception {
-		assertThat(status(post("/likes/counts").header(HttpHeaders.ORIGIN, "https://ui.example.test")))
+		assertThat(status(jsonLookup().header(HttpHeaders.ORIGIN, "https://ui.example.test")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").header("Sec-Fetch-Site", "same-site")))
+		assertThat(status(jsonLookup().header("Sec-Fetch-Site", "same-site")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").header(HttpHeaders.COOKIE, "session=fixture")
+		assertThat(status(jsonLookup().header(HttpHeaders.COOKIE, "session=fixture")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").header(HttpHeaders.AUTHORIZATION, "Basic fixture")))
+		assertThat(status(jsonLookup().header(HttpHeaders.AUTHORIZATION, "Basic fixture")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").header(HttpHeaders.AUTHORIZATION, "Bearer ")))
+		assertThat(status(jsonLookup().header(HttpHeaders.AUTHORIZATION, "Bearer ")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").header("Sec-Fetch-Site", "cross-site")
+		assertThat(status(jsonLookup().header("Sec-Fetch-Site", "cross-site")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").header(HttpHeaders.REFERER, "https://ui.example.test/")))
+		assertThat(status(jsonLookup().header(HttpHeaders.REFERER, "https://ui.example.test/")))
 			.isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").principal(() -> "fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		assertThat(status(post("/likes/counts").session(new MockHttpSession()))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-		MockHttpServletRequest sessionWrite = post("/likes/counts").buildRequest(new MockServletContext());
+		assertThat(status(jsonLookup().principal(() -> "fixture"))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		assertThat(status(jsonLookup().session(new MockHttpSession()))).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+		MockHttpServletRequest sessionWrite = jsonLookup().buildRequest(new MockServletContext());
 		sessionWrite.setRequestedSessionIdFromURL(true);
 		assertThat(filter(this.csrf, sessionWrite)).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 	}
@@ -152,6 +172,10 @@ class ActuatorSecurityConfigTests {
 		assertThat(status(post("/likes/counts").session((MockHttpSession) read.getSession(false))
 			.header(HttpHeaders.COOKIE, "session=fixture").header(token.getHeaderName(), value)))
 			.isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+	}
+
+	private static MockHttpServletRequestBuilder jsonLookup() {
+		return post("/likes/counts").contentType("application/json");
 	}
 
 	private int status(MockHttpServletRequestBuilder request) throws Exception {

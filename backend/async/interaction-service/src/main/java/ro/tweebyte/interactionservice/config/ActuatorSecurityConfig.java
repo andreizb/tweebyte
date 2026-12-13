@@ -26,8 +26,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.util.matcher.AndRequestMatcher;
-import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 /**
  * Locks the actuator management plane behind HTTP Basic in prod / functional-equivalence
@@ -54,9 +53,10 @@ public class ActuatorSecurityConfig {
 
 	private static final String LIKE = "/likes/" + ID + "/(?:tweets|replies)/" + ID;
 
-	private static final Pattern CREATE = Pattern.compile("/follows/" + ID + "/(?:" + ID + "|profile-interactions)"
-			+ "|" + LIKE + "|/(?:replies|retweets)/" + ID
+	private static final Pattern LOOKUP = Pattern.compile("/follows/" + ID + "/profile-interactions"
 			+ "|/likes/counts|/(?:replies|retweets)/tweet/counts|/replies/tweet/top|/tweets/interactions");
+
+	private static final Pattern CREATE = Pattern.compile("/follows" + PAIR + "|" + LIKE + "|/(?:replies|retweets)/" + ID);
 
 	private static final Pattern UPDATE = Pattern.compile("/follows" + PAIR + "/(?:PENDING|ACCEPTED|REJECTED)"
 			+ "|/(?:replies|retweets)" + PAIR);
@@ -94,10 +94,8 @@ public class ActuatorSecurityConfig {
 	@Order(2)
 	public SecurityFilterChain appSecurityFilterChain(HttpSecurity http) {
 		try {
-			RequestMatcher serviceWrite = new AndRequestMatcher(ActuatorSecurityConfig::knownWrite,
-					ActuatorSecurityConfig::statelessCaller);
 			return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-				.csrf(csrf -> csrf.ignoringRequestMatchers(serviceWrite))
+				.csrf(csrf -> csrf.requireCsrfProtectionMatcher(ActuatorSecurityConfig::requiresToken))
 				.build();
 		}
 		catch (Exception ex) {
@@ -105,19 +103,24 @@ public class ActuatorSecurityConfig {
 		}
 	}
 
-	// New routes and methods keep Spring's default protection until explicitly reviewed.
-	private static boolean knownWrite(HttpServletRequest request) {
+	// Start with Spring's unsafe methods. Browser sessions and unknown operations always need a token.
+	private static boolean requiresToken(HttpServletRequest request) {
+		if (!CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)) {
+			return false;
+		}
 		String path = request.getRequestURI().substring(request.getContextPath().length());
-		return switch (request.getMethod()) {
+		boolean lookup = "POST".equals(request.getMethod()) && LOOKUP.matcher(path).matches();
+		boolean mutation = switch (request.getMethod()) {
 			case "POST" -> CREATE.matcher(path).matches();
 			case "PUT" -> UPDATE.matcher(path).matches();
 			case "DELETE" -> REMOVE.matcher(path).matches();
 			default -> false;
 		};
+		return !(lookup || mutation) || !statelessCaller(request, lookup);
 	}
 
-	// The gateway validates bearer credentials. This matcher never authenticates the caller.
-	private static boolean statelessCaller(HttpServletRequest request) {
+	// Only read-only batch lookups accept internal JSON without a gateway-validated bearer.
+	private static boolean statelessCaller(HttpServletRequest request, boolean lookup) {
 		if (request.getHeader(HttpHeaders.COOKIE) != null || request.isRequestedSessionIdFromURL()
 				|| request.getSession(false) != null || request.getUserPrincipal() != null) {
 			return false;
@@ -132,8 +135,13 @@ public class ActuatorSecurityConfig {
 			String value = credentials.nextElement();
 			return !credentials.hasMoreElements() && BEARER.matcher(value).matches();
 		}
-		return site == null && request.getHeader(HttpHeaders.ORIGIN) == null
-				&& request.getHeader(HttpHeaders.REFERER) == null;
+		if (!lookup || site != null || request.getHeader(HttpHeaders.ORIGIN) != null
+				|| request.getHeader(HttpHeaders.REFERER) != null) {
+			return false;
+		}
+		var types = request.getHeaders(HttpHeaders.CONTENT_TYPE);
+		return types.hasMoreElements() && "application/json".equalsIgnoreCase(types.nextElement().split(";", 2)[0].trim())
+				&& !types.hasMoreElements();
 	}
 
 }
