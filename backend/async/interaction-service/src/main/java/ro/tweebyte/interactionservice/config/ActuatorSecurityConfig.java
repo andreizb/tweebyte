@@ -30,9 +30,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
-import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 
 /**
  * Locks the actuator management plane behind HTTP Basic in prod / functional-equivalence
@@ -133,29 +133,6 @@ public class ActuatorSecurityConfig {
 		};
 	}
 
-	private static final class InteractionTokens implements CsrfTokenRepository {
-
-		private final CsrfTokenRepository sessions = new HttpSessionCsrfTokenRepository();
-
-		private final CsrfTokenRepository service = new CookieCsrfTokenRepository();
-
-		@Override
-		public CsrfToken loadToken(HttpServletRequest request) {
-			return serviceRequest(request) ? this.service.loadToken(request) : this.sessions.loadToken(request);
-		}
-
-		@Override
-		public CsrfToken generateToken(HttpServletRequest request) {
-			return this.sessions.generateToken(request);
-		}
-
-		@Override
-		public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
-			this.sessions.saveToken(token, request, response);
-		}
-
-	}
-
 	private static boolean serviceRequest(HttpServletRequest request) {
 		var cookies = request.getCookies();
 		if (cookies == null || cookies.length != 1 || !"XSRF-TOKEN".equals(cookies[0].getName())
@@ -196,6 +173,29 @@ public class ActuatorSecurityConfig {
 		var types = request.getHeaders(HttpHeaders.CONTENT_TYPE);
 		return types.hasMoreElements() && "application/json".equalsIgnoreCase(types.nextElement().split(";", 2)[0].trim())
 				&& !types.hasMoreElements();
+	}
+
+	private static final class InteractionTokens implements CsrfTokenRepository {
+
+		private final CsrfTokenRepository sessions = new HttpSessionCsrfTokenRepository();
+
+		private final CsrfTokenRepository service = new CookieCsrfTokenRepository();
+
+		@Override
+		public CsrfToken loadToken(HttpServletRequest request) {
+			return serviceRequest(request) ? this.service.loadToken(request) : this.sessions.loadToken(request);
+		}
+
+		@Override
+		public CsrfToken generateToken(HttpServletRequest request) {
+			return this.sessions.generateToken(request);
+		}
+
+		@Override
+		public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
+			this.sessions.saveToken(token, request, response);
+		}
+
 	}
 
 }

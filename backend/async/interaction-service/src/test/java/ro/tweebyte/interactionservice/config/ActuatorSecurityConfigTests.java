@@ -40,6 +40,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class ActuatorSecurityConfigTests {
 
+	private static final String NONCE = "70937e85-eac1-4ad9-905c-a5d41d1f6c41";
+
 	@LocalServerPort
 	private int port;
 
@@ -189,12 +191,10 @@ class ActuatorSecurityConfigTests {
 		return post("/likes/counts").contentType("application/json");
 	}
 
-	private static final String NONCE = "70937e85-eac1-4ad9-905c-a5d41d1f6c41";
-
 	private int status(MockHttpServletRequestBuilder request) throws Exception {
 		var built = request.buildRequest(new MockServletContext());
 		var existing = built.getCookies();
-		var cookies = existing == null ? new Cookie[1] : java.util.Arrays.copyOf(existing, existing.length + 1);
+		var cookies = (existing != null) ? java.util.Arrays.copyOf(existing, existing.length + 1) : new Cookie[1];
 		cookies[cookies.length - 1] = new Cookie("XSRF-TOKEN", NONCE);
 		built.setCookies(cookies);
 		built.addHeader("X-XSRF-TOKEN", NONCE);

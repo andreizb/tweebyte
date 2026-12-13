@@ -98,7 +98,7 @@ class GatewayRoutesConfigurationTests {
 
 		@org.springframework.test.context.DynamicPropertySource
 		static void properties(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
-			downstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			downstream = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
 			downstream.createContext("/likes/counts", exchange -> {
 				try (exchange) {
 					var headers = exchange.getRequestHeaders();
@@ -111,7 +111,7 @@ class GatewayRoutesConfigurationTests {
 			});
 			downstream.start();
 			registry.add("app.gateway.interaction-service-uri",
-					() -> "http://127.0.0.1:" + downstream.getAddress().getPort());
+					() -> "http://localhost:" + downstream.getAddress().getPort());
 		}
 
 		@org.junit.jupiter.api.AfterAll
