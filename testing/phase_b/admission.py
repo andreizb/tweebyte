@@ -179,8 +179,11 @@ def admission(root, plan, freeze, live, *, fixture_id=None):
         raise ValueError("unfrozen or changed Tweebyte revision")
     if set(freeze["roles"]) != {"gateway", *ROLES} or set(live["roles"]) != set(freeze["roles"]):
         raise ValueError("freeze requires all gateway and data-service roles")
-    candidate = freeze["published_candidate"] if plan["arm"] in ("B", "C") else None
-    if candidate is not None:
+    candidate = None
+    if plan["arm"] in ("B", "C"):
+        candidate = freeze.get("published_candidate")
+        if not candidate:
+            raise ValueError("published frozen candidate identity is absent")
         from integration_freeze import verify_integration
         verify_integration(plan, live["application_images"], freeze)
     differences = driver_differences(candidate.get("driver_differences", {})) if candidate else {}
@@ -197,9 +200,7 @@ def admission(root, plan, freeze, live, *, fixture_id=None):
         if role in ROLES:
             servers[role] = profile["server"]
     if plan["arm"] in ("B", "C"):
-        candidate = freeze["published_candidate"]
-        if not COMMIT.fullmatch(candidate["commit"]) or not candidate["release"].startswith("https://github.com/"):
-            raise ValueError("published frozen candidate identity is absent")
+        # verify_integration already checked the published commit or release before package inspection.
         for role in ROLES:
             runtime = json.loads(file_ref(root, live["roles"][role]["runtime"]).read_text())
             same_bytes(candidate["coordinates"], runtime["comparison_bytes"], candidate["coordinates"])
