@@ -47,6 +47,7 @@ Run `./run.sh --help` for the current command tree. Deployment profiles and loca
 | [`testing/README.md`](testing/README.md) | Test surfaces, verification scope, and output locations |
 | [`testing/performance/README.md`](testing/performance/README.md) | Benchmark engines, profiles, methodology rules, and result cleanup |
 | [`testing/RESULTS.md`](testing/RESULTS.md) | Current test status and complete retained measurement tables |
+| [Streaming diagnostics](testing/performance/k6/workloads/ai-stream-summarize/diagnostics/README.md) | Replay worker residency and token delivery comparisons or build the standalone JVM reproducer |
 
 AI coding agents must read [`AGENTS.md`](AGENTS.md) before changing the repository. It is the only agent-specific instruction file.
 
