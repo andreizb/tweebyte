@@ -4,6 +4,9 @@ Regenerate tables and plots from the checked-in derived measurements. This is a
 **read-only analysis**, not a performance run. It does not start k6, databases,
 application services or a model server.
 
+For the separate pool-size, residency and delivery scheduler comparisons, see the
+[diagnostic data, offline summary and JVM reproducer](../diagnostics/README.md).
+
 Use Python 3.11 or later. From the repository root, create a virtual environment
 and install the plotting dependency. The replay was checked with Python 3.15.2
 and Matplotlib 3.11.2.

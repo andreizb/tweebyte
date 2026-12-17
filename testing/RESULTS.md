@@ -744,6 +744,42 @@ completion-indeterminate, four incomplete HTTP 200 responses and zero transport 
 The earlier live criterion is weaker than a verified provider finish signal. Do not claim a
 matched three-arm live p99 or verified stream success from those probes.
 
+### 4.7 Worker residency and token delivery diagnostics
+
+These [separate diagnostics](performance/k6/workloads/ai-stream-summarize/diagnostics/README.md)
+use the calibrated 150-token mock, pinned MVC, SSE and a fixed 4,000-task queue.
+Each block holds the offered rate fixed and reverses the preceding block's pool order.
+Rates count validated client finishes in the 180 s main window. Residency uses server
+counter deltas between in-window scrapes. Each run has equal weight.
+
+| Workload and offer | Paired blocks | Mean residency, 400 → 800 workers | Finishes/s, 400 → 800 | Change |
+| --- | ---: | ---: | ---: | ---: |
+| W1, 200/s | 2 | 2.020 → 4.780 s | 195.22 → 162.24 | −16.9% |
+| W2, 250/s | 3 | 2.619 → 6.655 s | 150.98 → 116.88 | −22.6% |
+
+Residency more than doubled in both cases. W1 has no lookup. In a separate fixed-order
+W1 comparison at 800 workers, changing only the Spring AI delivery scheduler from
+bounded-elastic to inline raised finishes from 161.61 to 197.78/s. Cumulative callback
+lateness fell from 2.859 to 0.061 s per sampled stream with similar requested delays.
+Timer threads contended while submitting earlier tokens, delaying later callbacks.
+The intervention also changes queueing and thread switches, so the monitor's individual
+contribution is unknown.
+
+At 800 concurrent synthetic streams, the same scheduler change reduced mean duration
+from 4.013 to 2.256 s with Spring AI 1.0.1 and its declared dependencies. Reactor alone
+showed the effect on 3.6.8 and 3.7.6. This identifies a scheduling bottleneck under the
+tested conditions. It does not establish a general framework defect or the cause in W2.
+Both off-host generator controls at 400 workers failed transport validation, leaving
+the effect of colocation unresolved.
+
+For the primary W2 grid, carrying 2.138 s at 125/s to the 140–145/s bracket gives
+187.1/s, 38.1% above the observed 135.5/s. Using 2.891 s from that bracket gives
+138.4/s retrospectively. A separate 125 versus 150/s comparison at 400 workers
+gave 2.036 versus 2.671 s, with 146.85 finishes/s at 150. Across complete streams
+through drain, residency grew by 632.44 ms while successful lookup joins grew by
+0.165 ms. The extrapolation error measures sensitivity to the residency assumption.
+It cannot be attributed to the lookup.
+
 ## 5. Maintenance rules
 
 Use the verification scope in [`README.md`](README.md#choose-verification-for-the-change):
