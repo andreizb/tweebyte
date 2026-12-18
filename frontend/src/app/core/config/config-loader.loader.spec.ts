@@ -1,6 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { runInInjectionContext } from '@angular/core';
 import { loadAppConfig } from './config-loader';
 import { GatewayRegistry } from './gateway-registry.service';
 import { DEFAULT_APP_CONFIG } from './app-config.model';
@@ -21,7 +20,7 @@ describe('loadAppConfig (APP_INITIALIZER)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   function run(): Promise<void> {
-    return runInInjectionContext(TestBed, () => loadAppConfig()());
+    return TestBed.runInInjectionContext(() => loadAppConfig()());
   }
 
   it('fetches assets/config.json and applies it to the registry', async () => {

@@ -91,7 +91,8 @@ public class GatewayRoutesConfiguration {
 
 	private RouterFunction<ServerResponse> proxyRoute(String routeId, String pathPattern, String uri) {
 		return GatewayRouterFunctions.route(routeId)
-			.route(RequestPredicates.path(pathPattern), HandlerFunctions.http(stripTrailingSlash(uri)))
+			.route(RequestPredicates.path(pathPattern), HandlerFunctions.http())
+			.before(BeforeFilterFunctions.uri(stripTrailingSlash(uri)))
 			.before(stripServicePrefix())
 			.before(BeforeFilterFunctions.removeRequestHeader(HttpHeaders.COOKIE))
 			.filter(rateLimit())

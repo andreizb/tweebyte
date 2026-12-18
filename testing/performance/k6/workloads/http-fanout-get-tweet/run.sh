@@ -10,6 +10,7 @@
 # up — tweet-service AND its fan-out deps interaction-service + user-service — and a
 # fixture that seeds real rows on every fan-out leg per tweet (see prepare.py).
 #
+#   ./run.sh smoke [--stack <profile>] - one short validation cell for a selected backend
 #   ./run.sh canonical   - 14 cells x 2 runs x (60s warmup + 120s steady) ~= 1.9 hr/stack
 #                          Full sweep; the reportable default. Report mean + min/max RANGE
 #                          (two-run range, NOT inferential CI95). If a headline cell's two runs
@@ -59,10 +60,15 @@
 # user-service summary-cache the production way (cold miss -> DB read + fan-out -> cache at
 # the default 60s TTL). By the steady window the hot working set is warm with periodic 60s
 # re-fills. There is no pre-warmed blob here (that is following-cache).
-set -u
+set -uo pipefail
 
 PROFILE="${1:-}"
 case "$PROFILE" in
+  smoke)
+    CONCS="1"
+    RUNS=1; WARMUP="2s"; DURATION="10s"
+    ORDER="async"
+    ;;
   canonical)
     CONCS="1 5 10 15 20 25 50 75 100 200 400 600 800 1000"
     RUNS=2; WARMUP="60s"; DURATION="120s"
@@ -74,7 +80,7 @@ case "$PROFILE" in
     ORDER="reactive async"
     ;;
   *)
-    echo "Usage: $0 <canonical|confidence>" >&2
+    echo "Usage: $0 <smoke|canonical|confidence> [--stack <async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny>]" >&2
     exit 1
     ;;
 esac
@@ -88,11 +94,13 @@ DURATION="${DURATION_OVERRIDE:-$DURATION}"
 ORDER="${ORDER_OVERRIDE:-$ORDER}"
 
 WORKLOAD="http-fanout-get-tweet"
+VERIFY_SMOKE=0
+if [[ "$PROFILE" == "smoke" ]]; then VERIFY_SMOKE=1; fi
 # Cross-service-fan-out single-tweet read. 100,000 tweets, each with its hashtag + mention
 # and 2 replies / 3 likes / 2 retweets (hot 10,000 keys = 10%, hot ratio 0.9). The interaction
 # rows total TWEET_COUNT x (replies+likes+retweets); the replies are what the per-request
 # user-summary fan-out dereferences, so they are seeded by real pool users.
-TWEET_COUNT=100000
+TWEET_COUNT="${TWEET_COUNT_OVERRIDE:-100000}"
 REPLIES_PER_TWEET=2
 LIKES_PER_TWEET=3
 RETWEETS_PER_TWEET=2
@@ -111,12 +119,33 @@ cd "$REPO"
 # Absolute: k6's open() resolves relative to the script dir (not CWD), so a repo-relative
 # path doubles into a missing file. The seeder (--keys-out) and k6 (--keys-file) share this.
 KEYS_FILE="$REPO/testing/performance/k6/workloads/http-fanout-get-tweet/payload/n${TWEET_COUNT}_r${REPLIES_PER_TWEET}/keys.txt"
-export JAVA_HOME=/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/21.0.7-tem
+# Prefer the JDK selected by the caller (CI/SDKMAN/toolchain); retain the workstation
+# fallback for existing local runs.
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/21.0.7-tem}"
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tweebyte}"
 
 # Shared cleanup contract — see testing/performance/lib/cleanup.sh.
 source "$REPO/testing/performance/lib/cleanup.sh"
 source "$REPO/testing/performance/lib/topology.sh"
+# Select an additional stack explicitly; never relabel local JVMs as jOOQ.
+if [[ "${2:-}" == "--stack" && $# -eq 3 ]]; then
+  ORDER="$3"
+elif (( $# > 1 )); then
+  echo "Usage: $0 <smoke|canonical|confidence> [--stack <async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny>]" >&2
+  exit 1
+fi
+for selected_stack in $ORDER; do
+  case "$selected_stack" in
+    async|reactive|quarkus|micronaut|hibernate-stage|hibernate-mutiny) ;;
+    jooq) [[ "$TOPOLOGY" == "all-docker" ]] || { echo "jooq requires TOPOLOGY=all-docker" >&2; exit 1; } ;;
+    *) echo "Unsupported stack: $selected_stack" >&2; exit 1 ;;
+  esac
+done
+if [[ "$PROFILE" == "smoke" ]]; then
+  TWEET_COUNT="${TWEET_COUNT_OVERRIDE:-1000}"
+  HOT_COUNT=100
+  KEYS_FILE="$REPO/testing/performance/k6/workloads/http-fanout-get-tweet/payload/n${TWEET_COUNT}_r${REPLIES_PER_TWEET}/keys.txt"
+fi
 cleanup_sweep_init
 
 LOG_DIR="/tmp/${WORKLOAD}_${PROFILE}"
@@ -143,12 +172,14 @@ if topology_uses_native_infra; then INFRA_TOPOLOGY="native-local"; else INFRA_TO
 # on the published ports, identical whether infra is Docker-published or native-local.
 seed_and_verify() {
   echo "[$(date)] seeding cohort: user pool + tweets(+relations) + interactions (data only; schema is Flyway-owned)..."
-  python3 testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py \
+  if ! python3 testing/performance/k6/workloads/http-fanout-get-tweet/prepare.py \
     --tweet-count "$TWEET_COUNT" \
     --replies-per-tweet "$REPLIES_PER_TWEET" \
     --likes-per-tweet "$LIKES_PER_TWEET" \
     --retweets-per-tweet "$RETWEETS_PER_TWEET" \
-    --keys-out "$KEYS_FILE" 2>&1 | tail -15
+    --keys-out "$KEYS_FILE" 2>&1 | tail -15; then
+    return 1
+  fi
 
   local tweets replies
   tweets=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d tweet_service_db -t -A \
@@ -187,9 +218,31 @@ wait_health() {
 # for native-local. Docker DB volumes persist the Flyway-created schema across runs, so those
 # topologies seed now, before the apps boot. native-local creates empty DBs every time, so the
 # schema does not exist until the apps migrate it — it seeds inside run_stack, after boot.
-topology_infra_up 2>&1 | tail -3
+topology_infra_up 2>&1 | tail -3 || exit 1
 
-if ! topology_uses_native_infra; then
+seed_after_boot() {
+  topology_uses_native_infra && return 0
+  case "$1" in
+    jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+report_docker_startup() {
+  [[ "$TOPOLOGY" == "all-docker" ]] || return 0
+  local service container
+  for service in user-service tweet-service interaction-service gateway-service; do
+    container="${COMPOSE_PROJECT_NAME}-${service}-1"
+    echo "[startup] $service"
+    docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}{{if .State.Health}} health={{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || continue
+    # Report exception types only. Application log messages may contain request data.
+    docker logs --tail 150 "$container" 2>&1 |
+      grep -Eo '(java|org|io|ro)([.][[:alnum:]_$]+)+((Exception)|(Error))' |
+      sort | uniq -c || true
+  done
+}
+
+if ! seed_after_boot "$ORDER"; then
   seed_and_verify || exit 1
 fi
 
@@ -200,7 +253,11 @@ run_stack() {
   # tweet-service is the SUT; interaction-service + user-service are its per-request fan-out
   # deps. All three must be up before load (unlike following-cache, which boots only user- +
   # interaction-service). The benchmark profile is enabled on each.
-  topology_start_stack "$stack" user-service interaction-service tweet-service
+  if ! topology_start_stack "$stack" user-service interaction-service tweet-service; then
+    report_docker_startup
+    topology_stop_stack "$stack" user-service interaction-service tweet-service || true
+    return 1
+  fi
 
   # Gate on the SUT first, then BOTH fan-out deps — a getTweet request needs all three. If any
   # is down the enrichment fan-out errors and every request 500s, polluting the cells.
@@ -223,11 +280,9 @@ run_stack() {
     return 1
   fi
 
-  if topology_uses_native_infra; then
-    # native DBs started empty; the apps' Flyway just created the schemas at boot (the health
-    # gates above already confirmed all three are up, so users/tweets/replies all exist). Seed
-    # this stack now. Re-seeding per stack is fine: the seed is deterministic, so both stacks
-    # measure the identical cohort.
+  if seed_after_boot "$stack"; then
+    # Fresh databases need their service Flyway migrations before seeding. The
+    # seed is deterministic, so each app stack receives the same cohort.
     echo "[$(date)] $stack all three services UP (schemas migrated); seeding cohort..."
     if ! seed_and_verify; then
       topology_stop_stack "$stack" user-service interaction-service tweet-service
@@ -255,7 +310,7 @@ run_stack() {
   if [[ "$TOPOLOGY" == "all-docker" ]]; then
     load_mode="docker"
   fi
-  BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" \
+  K6_VERIFY_SMOKE="$VERIFY_SMOKE" BENCHMARK_STACK="$stack" BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" \
     ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
     --mode "$load_mode" \
     --target-container tweebyte-tweet-service-1 \
@@ -278,17 +333,14 @@ run_stack() {
   return $status
 }
 
-ASYNC=0; REACTIVE=0
+STATUS=0
 for stack in $ORDER; do
   run_stack "$stack"
   rc=$?
-  case "$stack" in
-    async)    ASYNC=$rc ;;
-    reactive) REACTIVE=$rc ;;
-  esac
+  if (( rc != 0 )); then STATUS=$rc; fi
 done
 
-echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE) ====="
+echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (status=$STATUS, selected=$ORDER) ====="
 # Results land under the workload slug (run_bench.sh names dirs after --workload).
 ls -dt "$REPO/testing-results/performance/k6/results_${WORKLOAD//-/_}_2026"* 2>/dev/null | head -2
 
@@ -306,3 +358,4 @@ else
 fi
 
 cleanup_sweep_finish
+exit "$STATUS"

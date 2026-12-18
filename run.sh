@@ -9,11 +9,11 @@ LOCAL_RUNNER="${REPO_ROOT}/deployment/local/local-app.sh"
 usage() {
   cat <<'EOF'
 Usage:
-  ./run.sh runtime up <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-  ./run.sh runtime down <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-  ./run.sh runtime destroy <infra|async|reactive> <prod|benchmark|functional-equivalence> [extra docker compose args...]
-  ./run.sh runtime ps <infra|async|reactive> [extra docker compose args...]
-  ./run.sh runtime logs <infra|async|reactive> [extra docker compose args...]
+  ./run.sh runtime up <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+  ./run.sh runtime down <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+  ./run.sh runtime destroy <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> <prod|benchmark|functional-equivalence> [extra docker compose args...]
+  ./run.sh runtime ps <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
+  ./run.sh runtime logs <infra|async|reactive|jooq|quarkus|micronaut|hibernate-stage|hibernate-mutiny> [extra docker compose args...]
 
   ./run.sh local up   <async|reactive> benchmark <service...|all>
   ./run.sh local down <async|reactive> benchmark <service...|all>
@@ -29,6 +29,12 @@ Profiles:
               service JVM for the Cucumber suite under testing/functional-equivalence/).
               Cleanly isolated from prod/benchmark — overlay only loaded when
               this profile is selected.
+
+Runtime targets:
+  async, reactive, and jooq retain their existing implementations. The opt-in
+  quarkus, micronaut, hibernate-stage, and hibernate-mutiny targets reuse the
+  reactive gateway and infrastructure while selecting provider-specific service
+  images. Their app images are rebuilt on every `up` to avoid stale provider images.
 
 Compatibility aliases:
   ./run.sh up|down|destroy|ps|logs ... still work unchanged

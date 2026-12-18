@@ -40,7 +40,7 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
         type="button"
         class="absolute inset-0 -z-10 h-full w-full cursor-default bg-black/50"
         aria-label="Close dialog"
-        (click)="close.emit()"
+        (click)="dismissed.emit()"
       ></button>
       <div
         role="dialog"
@@ -53,7 +53,7 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
           <button
             type="button"
             class="grid h-9 w-9 place-items-center rounded-full hover:bg-accent"
-            (click)="close.emit()"
+            (click)="dismissed.emit()"
             aria-label="Close"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -99,7 +99,7 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
           </label>
 
           <div class="mt-1 flex justify-end gap-2">
-            <button tbButton variant="outline" size="md" type="button" (click)="close.emit()">Cancel</button>
+            <button tbButton variant="outline" size="md" type="button" (click)="dismissed.emit()">Cancel</button>
             <button tbButton variant="brand" size="md" type="submit" [loading]="saving()" [disabled]="form.invalid || saving()">
               Save
             </button>
@@ -112,7 +112,7 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
 export class EditProfileDialogComponent implements OnInit {
   readonly user = input.required<UserDto>();
   readonly saved = output<UserDto>();
-  readonly close = output<void>();
+  readonly dismissed = output<void>();
 
   private readonly fb = inject(FormBuilder);
   private readonly users = inject(UserService);
@@ -144,7 +144,7 @@ export class EditProfileDialogComponent implements OnInit {
    */
   @HostListener('keydown.escape')
   onEscape(): void {
-    this.close.emit();
+    this.dismissed.emit();
   }
 
   onAvatar(event: Event): void {

@@ -15,8 +15,9 @@ import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -71,7 +72,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	class RouteBeanWiring {
 
@@ -87,7 +88,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	@TestPropertySource(properties = { "app.gateway.rate-limit.capacity=2",
 			"app.gateway.rate-limit.refill-tokens=1", "app.gateway.rate-limit.refill-period-seconds=3600" })
@@ -132,7 +133,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	class KeyResolverBranches {
 
@@ -211,7 +212,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	class AllRoutesProxyThroughTheFilter {
 
@@ -241,7 +242,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	@TestPropertySource(properties = { "app.gateway.rate-limit.capacity=2",
 			"app.gateway.rate-limit.refill-tokens=1", "app.gateway.rate-limit.refill-period-seconds=3600" })
@@ -270,7 +271,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	@TestPropertySource(properties = "app.gateway.user-service-uri=http://127.0.0.1:65530")
 	class RouteUriWithoutTrailingSlash {

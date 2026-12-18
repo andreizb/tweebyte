@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
+import io.github.resilience4j.bulkhead.annotation.Bulkhead.Type;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
@@ -51,7 +52,7 @@ public class InteractionClient {
 	// other interaction reads.
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getProfileInteractionsFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<ProfileInteractionsDto> getProfileInteractions(UUID userId, List<UUID> tweetIds) {
 		return CompletableFuture.supplyAsync(() -> {
@@ -78,7 +79,7 @@ public class InteractionClient {
 	// for the stale-media GC.
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getReferencedMediaIdsFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<List<UUID>> getReferencedMediaIds() {
 		return CompletableFuture.supplyAsync(() -> this.restClient.get()

@@ -1,0 +1,29 @@
+# Distinct images prevent the opt-in jOOQ build replacing the standard reactive images.
+services:
+  user-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-user-service-jooq:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: jooq-persistence/Dockerfile
+      args:
+        TWEEBYTE_SERVICE: user-service
+    environment:
+      SPRING_PROFILES_INCLUDE: jooq
+  tweet-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-tweet-service-jooq:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: jooq-persistence/Dockerfile
+      args:
+        TWEEBYTE_SERVICE: tweet-service
+    environment:
+      SPRING_PROFILES_INCLUDE: jooq
+  interaction-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-interaction-service-jooq:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: jooq-persistence/Dockerfile
+      args:
+        TWEEBYTE_SERVICE: interaction-service
+    environment:
+      SPRING_PROFILES_INCLUDE: jooq

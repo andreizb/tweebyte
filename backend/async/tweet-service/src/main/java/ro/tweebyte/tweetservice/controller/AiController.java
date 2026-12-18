@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -120,7 +121,7 @@ public class AiController {
 			}
 			catch (RuntimeException re) {
 				outcome = AiLatencyMetrics.OUTCOME_ERROR;
-				throw re;
+				throw new CompletionException(re);
 			}
 			finally {
 				end = System.nanoTime();

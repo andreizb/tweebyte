@@ -148,7 +148,7 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
       <tb-edit-profile-dialog
         [user]="u"
         (saved)="onSaved($event)"
-        (close)="editing.set(false)"
+        (dismissed)="editing.set(false)"
       />
     }
   `

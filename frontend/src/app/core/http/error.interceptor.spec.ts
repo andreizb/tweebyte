@@ -136,4 +136,20 @@ describe('errorInterceptor', () => {
     await vi.advanceTimersByTimeAsync(4000);
     httpMock.verify();
   });
+  it('shows the default 403 explanation when no detail is supplied', () => {
+    http.get('/x').subscribe({ error: () => undefined });
+    httpMock.expectOne('/x').flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(toast.toasts().some((t) => t.detail === 'You can only modify your own content.')).toBe(true);
+  });
+  it('surfaces a validation error from an error list', () => {
+    http.get('/x').subscribe({ error: () => undefined });
+    httpMock.expectOne('/x').flush({ errors: ['name is required'] }, { status: 403, statusText: 'Forbidden' });
+    expect(toast.toasts()).toContainEqual(expect.objectContaining({ detail: 'name is required' }));
+  });
+  it('surfaces a short plain-text error', () => {
+    http.get('/x').subscribe({ error: () => undefined });
+    httpMock.expectOne('/x').flush('invalid value', { status: 403, statusText: 'Forbidden' });
+    expect(toast.toasts()).toContainEqual(expect.objectContaining({ detail: 'invalid value' }));
+  });
+
 });

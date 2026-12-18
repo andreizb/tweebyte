@@ -6,6 +6,21 @@ import xml.etree.ElementTree as ET
 
 STACKS = ("async", "reactive")
 SERVICES = ("gateway", "user", "tweet", "interaction")
+REACTIVE_PROVIDER_MODULES = (
+    "sql-provider-spi",
+    "sql-provider-spring",
+    "quarkus-persistence",
+    "micronaut-persistence",
+    "hibernate-persistence",
+)
+TEST_PATTERNS = (
+    "**/src/test/**",
+    "frontend/src/**/*.spec.ts",
+    "frontend/src/test-setup.ts",
+    "frontend/e2e/**",
+    "testing/**",
+    ".github/scripts/test-*.py",
+)
 
 
 def java_coverage(modules, output):
@@ -50,9 +65,16 @@ def frontend_coverage(report, output, repo):
         raise ValueError(f"No frontend coverage in {report}")
 
 
+def java_modules():
+    modules = [Path("backend", stack, f"{service}-service") for stack in STACKS for service in SERVICES]
+    modules.append(Path("backend/reactive/jooq-persistence"))
+    modules.extend(Path("backend/reactive", module) for module in REACTIVE_PROVIDER_MODULES)
+    return modules
+
+
 def main():
     repo = Path.cwd()
-    modules = [Path("backend", stack, f"{service}-service") for stack in STACKS for service in SERVICES]
+    modules = java_modules()
     output = Path("testing-results/sonar")
     output.mkdir(parents=True, exist_ok=True)
     java_coverage(modules, output / "java.xml")
@@ -76,16 +98,16 @@ def main():
         "sonar.host.url": "https://sonarcloud.io",
         "sonar.organization": "andreizb",
         "sonar.projectKey": "andreizb_tweebyte",
-        "sonar.sources": ",".join(["frontend/src", *(str(module / "src/main") for module in modules)]),
-        "sonar.tests": ",".join(["frontend/src", *(str(module / "src/test") for module in modules)]),
-        "sonar.exclusions": "frontend/src/**/*.spec.ts,frontend/src/test-setup.ts",
-        "sonar.test.inclusions": "frontend/src/**/*.spec.ts,frontend/src/test-setup.ts,backend/**/src/test/**/*",
+        "sonar.sources": ".",
+        "sonar.tests": ".",
+        "sonar.test.inclusions": ",".join(TEST_PATTERNS),
         "sonar.java.binaries": ",".join(map(str, classes)),
         "sonar.java.test.binaries": ",".join(map(str, tests)),
         "sonar.java.libraries": ",".join(sorted(libraries)),
         "sonar.java.test.libraries": ",".join(sorted(libraries)),
         "sonar.coverageReportPaths": str(output / "java.xml"),
         "sonar.javascript.lcov.reportPaths": str(output / "frontend.lcov"),
+        "sonar.python.coverage.reportPaths": str(output / "python.xml"),
     }
     (output / "scan.properties").write_text(
         "".join(f"{key}={value}\n" for key, value in props.items()), encoding="utf-8"

@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.boot.autoconfigure.r2dbc.R2dbcProperties;
+import org.springframework.boot.r2dbc.autoconfigure.R2dbcProperties;
+import org.springframework.boot.reactor.netty.NettyReactiveWebServerFactory;
 import org.springframework.boot.ssl.SslBundles;
-import org.springframework.boot.web.embedded.netty.NettyReactiveWebServerFactory;
-import org.springframework.boot.web.reactive.function.client.WebClientCustomizer;
+import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.scheduler.Scheduler;
@@ -218,7 +218,7 @@ class ReactivePoolConfigurationTests {
 		props.setPassword("pass");
 
 		org.springframework.beans.factory.ObjectProvider<
-			org.springframework.boot.autoconfigure.r2dbc.ConnectionFactoryOptionsBuilderCustomizer> noOps =
+			org.springframework.boot.r2dbc.autoconfigure.ConnectionFactoryOptionsBuilderCustomizer> noOps =
 			org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class,
 				org.mockito.Mockito.withSettings().lenient());
 		given(noOps.orderedStream()).willReturn(java.util.stream.Stream.empty());
@@ -251,7 +251,7 @@ class ReactivePoolConfigurationTests {
 		props.getProperties().put("applicationName", "tweet-service-test");
 
 		org.springframework.beans.factory.ObjectProvider<
-			org.springframework.boot.autoconfigure.r2dbc.ConnectionFactoryOptionsBuilderCustomizer> noOps =
+			org.springframework.boot.r2dbc.autoconfigure.ConnectionFactoryOptionsBuilderCustomizer> noOps =
 			org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class,
 				org.mockito.Mockito.withSettings().lenient());
 		given(noOps.orderedStream()).willReturn(java.util.stream.Stream.empty());

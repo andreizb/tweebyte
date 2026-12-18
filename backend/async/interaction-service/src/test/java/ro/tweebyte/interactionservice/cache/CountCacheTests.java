@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -68,7 +69,7 @@ class CountCacheTests {
 
 		assertThat(this.countCache.get(key, loader)).isEqualTo(42L);
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), nullable(Duration.class));
 	}
 
 	@Test
@@ -122,7 +123,7 @@ class CountCacheTests {
 		assertThat(this.countCache.getAll(List.of(idOne, idTwo), keyFor, loader)).containsEntry(idOne, 5L)
 			.containsEntry(idTwo, 9L);
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), nullable(Duration.class));
 	}
 
 	@Test
@@ -165,7 +166,7 @@ class CountCacheTests {
 		};
 
 		assertThat(this.countCache.getAll(List.of(idOne), keyFor, loader)).containsEntry(idOne, 0L);
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), nullable(Duration.class));
 	}
 
 	@Test

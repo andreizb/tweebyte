@@ -1,0 +1,33 @@
+# Hibernate Reactive Mutiny profile. App images are provider-specific; gateway,
+# schema, and infrastructure stay shared with reactive.yml.
+services:
+  user-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-user-service-hibernate-mutiny:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: user
+        PROVIDER: hibernate-mutiny
+    environment:
+      SPRING_PROFILES_INCLUDE: hibernate-mutiny
+  tweet-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-tweet-service-hibernate-mutiny:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: tweet
+        PROVIDER: hibernate-mutiny
+    environment:
+      SPRING_PROFILES_INCLUDE: hibernate-mutiny
+  interaction-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-interaction-service-hibernate-mutiny:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: interaction
+        PROVIDER: hibernate-mutiny
+    environment:
+      SPRING_PROFILES_INCLUDE: hibernate-mutiny

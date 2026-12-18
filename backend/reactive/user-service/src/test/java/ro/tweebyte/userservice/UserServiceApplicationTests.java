@@ -7,7 +7,7 @@ package ro.tweebyte.userservice;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import ro.tweebyte.userservice.config.BoundedElasticMetrics;
 
@@ -16,10 +16,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 @SpringBootTest
 class UserServiceApplicationTests {
 
-	@MockBean
+	@MockitoBean
 	private BoundedElasticMetrics boundedElasticMetrics;
 
-	@MockBean
+	@MockitoBean
 	private ro.tweebyte.userservice.mapper.UserMapper userMapper;
 
 	@Test

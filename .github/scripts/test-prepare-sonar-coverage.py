@@ -51,6 +51,17 @@ class TestSonarCoverage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source path not found"):
             coverage.java_coverage(modules, result)
 
+    def test_sonar_inventory_includes_new_reactive_provider_modules(self):
+        modules = {module.as_posix() for module in coverage.java_modules()}
+        expected = {
+            "backend/reactive/sql-provider-spi",
+            "backend/reactive/sql-provider-spring",
+            "backend/reactive/quarkus-persistence",
+            "backend/reactive/micronaut-persistence",
+            "backend/reactive/hibernate-persistence",
+        }
+        self.assertTrue(expected.issubset(modules))
+
     def test_rewrites_frontend_path_relative_to_scan_root(self):
         src = Path("frontend/src/app/example.ts")
         src.parent.mkdir(parents=True)

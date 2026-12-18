@@ -1,6 +1,6 @@
 # Frontend
 
-Angular 17 client for Tweebyte. It talks to one gateway-relative API contract, so the same bundle works with either backend stack.
+Angular 22 client for Tweebyte. It talks to one gateway-relative API contract, so the same bundle works with either backend stack.
 
 System-level frontend decisions are documented in [`../ARCHITECTURE.md`](../ARCHITECTURE.md#frontend). This file owns frontend layout, runtime configuration, and development commands.
 

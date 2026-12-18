@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -55,6 +56,8 @@ public class UserService {
 
 	private final UserClient userClient;
 
+	private final ExecutorService executorService;
+
 	private final RedisTemplate<String, byte[]> redisTemplate;
 
 	// The shared auto-configured ObjectMapper — the same instance the users RedisCache serializer
@@ -79,14 +82,14 @@ public class UserService {
 		if (userIds.isEmpty()) {
 			return CompletableFuture.completedFuture(Map.of());
 		}
-		return this.userClient.getUserSummaries(userIds).thenApply(users -> {
+		return this.userClient.getUserSummaries(userIds).thenApplyAsync(users -> {
 			cacheUserSummaries(users);
 			Map<UUID, UserDto> byId = new LinkedHashMap<>();
 			for (UserDto user : users) {
 				byId.put(user.getId(), user);
 			}
 			return byId;
-		});
+		}, this.executorService);
 	}
 
 	// One EVAL SETEX per resolved user: KEYS[i] = users::<id>, ARGV[1] = TTL seconds, ARGV[i+1] =
