@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -90,7 +91,7 @@ class TopReplyCacheTests {
 
 		assertThat(this.topReplyCache.get(key, loader).getId()).isEqualTo(replyId);
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), nullable(Duration.class));
 	}
 
 	@Test
@@ -105,7 +106,7 @@ class TopReplyCacheTests {
 
 		assertThat(this.topReplyCache.get(key, loader).getId()).isNull();
 
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), nullable(Duration.class));
 	}
 
 	@Test
@@ -176,7 +177,7 @@ class TopReplyCacheTests {
 
 		assertThat(result).containsOnlyKeys(withReply);
 		assertThat(result.get(withReply).getId()).isEqualTo(withReply);
-		verify(this.valueOperations, never()).set(any(), any(), any());
+		verify(this.valueOperations, never()).set(any(), any(), nullable(Duration.class));
 	}
 
 	@Test

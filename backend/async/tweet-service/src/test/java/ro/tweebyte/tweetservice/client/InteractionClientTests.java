@@ -130,6 +130,11 @@ class InteractionClientTests {
 		UUID tweetId = UUID.randomUUID();
 		this.server.expect(requestTo(BASE_URL + "tweets/interactions"))
 			.andExpect(method(HttpMethod.POST))
+			.andExpect(request -> {
+				String nonce = request.getHeaders().getFirst("X-XSRF-TOKEN");
+				assertThat(nonce).isNotBlank();
+				assertThat(request.getHeaders().getFirst("Cookie")).isEqualTo("XSRF-TOKEN=" + nonce);
+			})
 			.andRespond(withSuccess("[{\"tweet_id\":\"" + tweetId + "\",\"likes\":5,\"replies\":3,\"retweets\":2}]",
 					MediaType.APPLICATION_JSON));
 

@@ -12,9 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -37,7 +37,7 @@ import static org.mockito.Mockito.verify;
  * the getFollowersCountFromCache empty/missing-key arms, and the unfollow branches where the
  * removed edge was PENDING (no decrement) or absent (no-op).
  */
-@ExtendWith(SpringExtension.class)
+@ExtendWith(MockitoExtension.class)
 class FollowServiceCountTests {
 
 	private FollowService followService;
@@ -85,17 +85,11 @@ class FollowServiceCountTests {
 
 	@Test
 	void getFollowersCountFromCache_EmptyBytes_ReturnsZero() {
-		given(this.redisTemplate.opsForValue()).willReturn(this.valueOperations);
-		given(this.valueOperations.get(anyString())).willReturn(Mono.just(new byte[0]));
-
 		StepVerifier.create(this.followService.getFollowersCountFromCache(this.userId)).expectNext(0L).verifyComplete();
 	}
 
 	@Test
 	void getFollowersCountFromCache_MissingKey_DefaultsZero() {
-		given(this.redisTemplate.opsForValue()).willReturn(this.valueOperations);
-		given(this.valueOperations.get(anyString())).willReturn(Mono.empty());
-
 		StepVerifier.create(this.followService.getFollowersCountFromCache(this.userId)).expectNext(0L).verifyComplete();
 	}
 

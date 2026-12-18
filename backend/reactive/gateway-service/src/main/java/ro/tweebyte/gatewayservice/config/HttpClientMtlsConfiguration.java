@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Configuration;
  * gateway must present its own identity on every proxied downstream call. The {@code tweebyte}
  * SSL bundle supplies both the gateway's key material and the dev CA trust anchor; the
  * customizer secures the base client SCG has already configured with its pool settings, so the
- * declarative {@code spring.cloud.gateway.httpclient.pool.*} tuning is preserved.
+ * declarative {@code spring.cloud.gateway.server.webflux.httpclient.pool.*} tuning is preserved.
  *
  * <p>Gated on {@code app.mtls.enabled}: unit tests do not define the bundle, so the bean is
  * absent there and the context loads against the framework-default client. The gateway sits

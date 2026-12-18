@@ -1,0 +1,25 @@
+# Disposable local database for the public Collections fixture.
+services:
+  db:
+    image: mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    environment:
+      MYSQL_DATABASE: collections
+      MYSQL_USER: collections
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${COLLECTION_ADMIN_PASSWORD:?}
+    volumes:
+      - database:/var/lib/mysql
+      - ${COLLECTION_INIT_DIR:?}:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${COLLECTION_DB_PORT:?}:3306"
+    healthcheck:
+      test: ["CMD-SHELL","MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h127.0.0.1 -u collections -D collections -Ne 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+  api:
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  database:

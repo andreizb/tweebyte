@@ -25,7 +25,7 @@ class GatewayServiceApplicationMainTests {
 		SpringApplication app = new SpringApplication(GatewayServiceApplication.class);
 		app.setAdditionalProfiles();
 		try (ConfigurableApplicationContext ctx = app.run("--spring.main.web-application-type=none",
-				"--spring.cloud.gateway.enabled=false", "--spring.cloud.gateway.redis.enabled=false")) {
+				"--spring.cloud.gateway.server.webflux.enabled=false", "--spring.cloud.gateway.server.webflux.redis.enabled=false")) {
 			assertThat(ctx.isRunning()).isTrue();
 		}
 	}

@@ -6,6 +6,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      SPRING_PROFILES_INCLUDE: ${ASYNC_ADDITIONAL_PROFILES:-}
       SERVER_PORT: "8080"
       # W3 TLS: downstream scheme follows the stack's TLS posture. Default https
       # (prod / functional-equivalence run with server.ssl + east-west mTLS on);
@@ -31,7 +32,7 @@ services:
       # the image). Prod / functional-equivalence run in compose with TLS on; the
       # benchmark runs services on the host with TLS off, so this mount is
       # prod/FE-only and benchmark-neutral.
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       user-service:
@@ -71,6 +72,7 @@ services:
     ports:
       - "9091:9091"
     environment:
+      SPRING_PROFILES_INCLUDE: ${ASYNC_ADDITIONAL_PROFILES:-}
       SERVER_PORT: "9091"
       # Direct connection to user_service_db on every profile — the benchmark
       # measured path stays direct (deployment/docker-compose/compose.sh keeps these compose defaults).
@@ -99,7 +101,7 @@ services:
       # script.
       JAVA_TOOL_OPTIONS: ${USER_JAVA_TOOL_OPTIONS:--Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/diag/}
     volumes:
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       user-service-db:
@@ -132,6 +134,7 @@ services:
     ports:
       - "9092:9092"
     environment:
+      SPRING_PROFILES_INCLUDE: ${ASYNC_ADDITIONAL_PROFILES:-}
       SERVER_PORT: "9092"
       # Direct to tweet_service_db on the benchmark measured path; the
       # pg_tweet_proxy listener (toxiproxy:26433) stays defined-and-idle for
@@ -183,7 +186,7 @@ services:
       # below points at testing/performance/k6/workloads/ai-stream-summarize/calibration/ in the repo (where the calibration
       # CLI emits its JSON); override AI_MOCK_CALIBRATION_HOST_DIR to redirect.
       - ${AI_MOCK_CALIBRATION_HOST_DIR:-./testing/performance/k6/workloads/ai-stream-summarize/calibration}:/app/calibration:ro
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       tweet-service-db:
@@ -213,6 +216,7 @@ services:
     ports:
       - "9093:9093"
     environment:
+      SPRING_PROFILES_INCLUDE: ${ASYNC_ADDITIONAL_PROFILES:-}
       SERVER_PORT: "9093"
       # Direct to interaction_service_db on the benchmark measured path; the
       # pg_interaction_proxy listener (toxiproxy:26434) stays defined-and-idle for
@@ -238,7 +242,7 @@ services:
       # the single source of truth for benchmark behavior.
       JAVA_TOOL_OPTIONS: ${INTERACTION_JAVA_TOOL_OPTIONS:--Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/diag/}
     volumes:
-      - ./deployment/docker-compose/tls:/etc/tweebyte/tls:ro
+      - ${TWEEBYTE_TLS_DIR:-./deployment/docker-compose/tls}:/etc/tweebyte/tls:ro
       - ${DIAG_OUT:-./testing-results/diag}:/diag
     depends_on:
       interaction-service-db:

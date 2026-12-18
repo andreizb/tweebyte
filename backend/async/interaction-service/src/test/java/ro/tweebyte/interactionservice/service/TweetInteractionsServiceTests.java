@@ -131,7 +131,7 @@ class TweetInteractionsServiceTests {
 		List<UUID> tweetIds = List.of(withRow, zeroRow);
 
 		TweetInteractionRow row = mock(withRow, 7L, 8L, 9L, null, null);
-		given(this.replyRepository.findInteractionsForTweets(any(UUID[].class))).willReturn(List.of(row));
+		given(this.replyRepository.findInteractionsForTweets(anyList())).willReturn(List.of(row));
 
 		// getAllMulti drives each family's loader over the miss list and returns the loaded map.
 		given(this.countCache.getAllMulti(eq(tweetIds), anyList(), anyList())).willAnswer(invocation -> {
@@ -154,7 +154,7 @@ class TweetInteractionsServiceTests {
 		assertThat(entries.get(1).replies()).isZero();
 		assertThat(entries.get(1).retweets()).isZero();
 		// Memoisation: three families pulled the shared rows, but the query ran exactly once.
-		verify(this.replyRepository, times(1)).findInteractionsForTweets(any(UUID[].class));
+		verify(this.replyRepository, times(1)).findInteractionsForTweets(anyList());
 	}
 
 	@Test
@@ -173,7 +173,7 @@ class TweetInteractionsServiceTests {
 		TweetInteractionRow rowA = mockTopReply(tweetA, replyA, sharedAuthor, "first", 11L);
 		TweetInteractionRow rowB = mockTopReply(tweetB, replyB, sharedAuthor, "second", 22L);
 		TweetInteractionRow rowNoReply = mock(tweetNoReply, 0L, 0L, 0L, null, null);
-		given(this.replyRepository.findInteractionsForTweets(any(UUID[].class)))
+		given(this.replyRepository.findInteractionsForTweets(anyList()))
 			.willReturn(List.of(rowA, rowB, rowNoReply));
 
 		UserDto author = new UserDto();

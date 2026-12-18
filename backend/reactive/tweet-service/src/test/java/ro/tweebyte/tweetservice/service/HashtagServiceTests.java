@@ -5,6 +5,8 @@
 
 package ro.tweebyte.tweetservice.service;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +21,6 @@ import reactor.test.StepVerifier;
 
 import ro.tweebyte.tweetservice.entity.HashtagEntity;
 import ro.tweebyte.tweetservice.entity.TweetEntity;
-import ro.tweebyte.tweetservice.entity.TweetHashtagEntity;
 import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.model.HashtagDto;
 import ro.tweebyte.tweetservice.model.TweetCreationRequest;
@@ -27,9 +28,7 @@ import ro.tweebyte.tweetservice.repository.HashtagRepository;
 import ro.tweebyte.tweetservice.repository.TweetHashtagRepository;
 import ro.tweebyte.tweetservice.repository.TweetRepository;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -68,18 +67,33 @@ class HashtagServiceTests {
 
 	@Test
 	void handleTweetCreationHashtags_Success() {
+		this.tweetEntity.setContent("Hello #hashtag1 #hashtag2 #hashtag1");
+		HashtagEntity first = HashtagEntity.builder().text("hashtag1").id(UUID.randomUUID()).build();
+		HashtagEntity second = HashtagEntity.builder().text("hashtag2").id(UUID.randomUUID()).build();
+		List<UUID> linkIds = List.of(first.getId(), second.getId());
 		given(this.tweetRepository.findById(this.tweetRequest.getId())).willReturn(Mono.just(this.tweetEntity));
-		given(this.hashtagRepository.findByText(any())).willReturn(Mono.empty());
-		given(this.hashtagMapper.mapTextToEntity(any())).willReturn(new HashtagEntity());
-		given(this.hashtagRepository.save(any())).willReturn(Mono.just(new HashtagEntity()));
-		given(this.tweetHashtagRepository.save(any())).willReturn(Mono.just(new TweetHashtagEntity()));
+		given(this.hashtagRepository.findByTextIn(Set.of("hashtag1", "hashtag2"))).willReturn(Flux.empty());
+		given(this.hashtagMapper.mapTextToEntity("hashtag1")).willReturn(first);
+		given(this.hashtagMapper.mapTextToEntity("hashtag2")).willReturn(second);
+		given(this.hashtagRepository.insertAll(List.of(first, second))).willReturn(Flux.just(first, second));
+		given(this.tweetHashtagRepository.replaceLinks(this.tweetEntity.getId(), List.of(), linkIds))
+			.willReturn(Mono.empty());
 
 		StepVerifier.create(this.hashtagService.handleTweetCreationHashtags(this.tweetRequest)).verifyComplete();
 
 		verify(this.tweetRepository).findById(this.tweetRequest.getId());
-		verify(this.hashtagRepository, times(2)).findByText(any());
-		verify(this.hashtagRepository, times(2)).save(any());
-		verify(this.tweetHashtagRepository, times(2)).save(any());
+		verify(this.hashtagRepository).insertAll(List.of(first, second));
+		verify(this.tweetHashtagRepository).replaceLinks(this.tweetEntity.getId(), List.of(), linkIds);
+	}
+
+	@Test
+	void tweetWithoutTagsSkipsTheHashtagStores() {
+		this.tweetEntity.setContent("No tags here");
+		given(this.tweetRepository.findById(this.tweetRequest.getId())).willReturn(Mono.just(this.tweetEntity));
+
+		StepVerifier.create(this.hashtagService.handleTweetCreationHashtags(this.tweetRequest)).verifyComplete();
+
+		verifyNoInteractions(this.hashtagRepository, this.tweetHashtagRepository, this.hashtagMapper);
 	}
 
 	@Test

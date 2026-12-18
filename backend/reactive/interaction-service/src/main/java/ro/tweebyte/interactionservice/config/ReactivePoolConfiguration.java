@@ -17,21 +17,23 @@ import io.netty.handler.ssl.SslContextBuilder;
 import io.r2dbc.pool.ConnectionPool;
 import io.r2dbc.pool.ConnectionPoolConfiguration;
 import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.IsolationLevel;
 import io.r2dbc.spi.Option;
 import io.r2dbc.spi.ValidationDepth;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.r2dbc.ConnectionFactoryOptionsBuilderCustomizer;
-import org.springframework.boot.autoconfigure.r2dbc.R2dbcProperties;
 import org.springframework.boot.r2dbc.ConnectionFactoryBuilder;
+import org.springframework.boot.r2dbc.autoconfigure.ConnectionFactoryOptionsBuilderCustomizer;
+import org.springframework.boot.r2dbc.autoconfigure.R2dbcProperties;
+import org.springframework.boot.reactor.netty.NettyReactiveWebServerFactory;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.ssl.SslManagerBundle;
-import org.springframework.boot.web.embedded.netty.NettyReactiveWebServerFactory;
-import org.springframework.boot.web.reactive.function.client.WebClientCustomizer;
+import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
@@ -55,6 +57,10 @@ import reactor.netty.resources.LoopResources;
  */
 @Configuration
 public class ReactivePoolConfiguration {
+
+	@Value("${tweebyte.database.isolation:}")
+	private String workloadIsolation;
+
 
 	// r2dbc-postgresql exposes its LOOP_RESOURCES option key under the
 	// camelCase string "loopResources" — see
@@ -218,6 +224,7 @@ public class ReactivePoolConfiguration {
 	 * @return a connection pool configured with the dedicated acquisition scheduler
 	 */
 	@Bean
+	@Profile("!quarkus & !micronaut & !hibernate-stage & !hibernate-mutiny")
 	@ConditionalOnProperty(prefix = "app.r2dbc.pool.acquisition-scheduler", name = "enabled", havingValue = "true")
 	public ConnectionPool connectionFactory(R2dbcProperties properties,
 			ObjectProvider<ConnectionFactoryOptionsBuilderCustomizer> customizers,
@@ -249,6 +256,10 @@ public class ReactivePoolConfiguration {
 		ConnectionFactory delegate = factoryBuilder.build();
 		ConnectionPoolConfiguration.Builder pool = ConnectionPoolConfiguration.builder(delegate);
 		applyPoolProperties(properties.getPool(), pool);
+		if (this.workloadIsolation != null && !this.workloadIsolation.isBlank()) {
+			IsolationLevel level = IsolationLevel.valueOf(this.workloadIsolation);
+			pool.postAllocate(connection -> connection.setTransactionIsolationLevel(level));
+		}
 		pool.customizer(builder -> builder.acquisitionScheduler(acquisitionScheduler));
 		return new ConnectionPool(pool.build());
 	}

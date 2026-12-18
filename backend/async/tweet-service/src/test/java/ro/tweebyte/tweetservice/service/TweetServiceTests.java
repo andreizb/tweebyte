@@ -22,10 +22,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -66,6 +70,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 @SpringBootTest
 class TweetServiceTests {
 
@@ -433,19 +439,19 @@ class TweetServiceTests {
 	void testSearchTweets() {
 		String searchTerm = "example";
 
-		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyInt())).willReturn(new ArrayList<>());
+		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyLong())).willReturn(new ArrayList<>());
 
 		CompletableFuture<List<TweetDto>> result = this.tweetService.searchTweets(searchTerm, 0, 10);
 
 		assertThat(result.join()).isEmpty();
-		verify(this.tweetRepository).findBySimilarity(eq(searchTerm), eq(10), eq(0));
+		verify(this.tweetRepository).findBySimilarity(eq(searchTerm), eq(10), eq(0L));
 	}
 
 	@Test
 	void testSearchTweetsByHashtag() {
 		String searchTerm = "#example";
 
-		given(this.tweetRepository.findByHashtag(anyString(), anyInt(), anyInt())).willReturn(new ArrayList<>());
+		given(this.tweetRepository.findByHashtag(anyString(), any(Pageable.class))).willReturn(new ArrayList<>());
 
 		CompletableFuture<List<TweetDto>> result = this.tweetService.searchTweetsByHashtag(searchTerm, 0, 10);
 
@@ -566,7 +572,7 @@ class TweetServiceTests {
 			.willReturn(CompletableFuture.completedFuture(List.of(author)));
 		ReflectionTestUtils.setField(this.tweetService, "userService", userServiceMock);
 
-		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyInt()))
+		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyLong()))
 			.willReturn(new ArrayList<>(List.of(entity)));
 		given(this.tweetMapper.mapEntityToDto(any(TweetEntity.class), any(UserDto.class))).willReturn(new TweetDto());
 
@@ -594,7 +600,7 @@ class TweetServiceTests {
 			.willReturn(CompletableFuture.completedFuture(List.of(author)));
 		ReflectionTestUtils.setField(this.tweetService, "userService", userServiceMock);
 
-		given(this.tweetRepository.findByHashtag(anyString(), anyInt(), anyInt()))
+		given(this.tweetRepository.findByHashtag(anyString(), any(Pageable.class)))
 			.willReturn(new ArrayList<>(List.of(entity)));
 		given(this.tweetMapper.mapEntityToDto(any(TweetEntity.class), any(UserDto.class))).willReturn(new TweetDto());
 
@@ -620,7 +626,7 @@ class TweetServiceTests {
 			.willReturn(CompletableFuture.completedFuture(List.of()));
 		ReflectionTestUtils.setField(this.tweetService, "userService", userServiceMock);
 
-		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyInt()))
+		given(this.tweetRepository.findBySimilarity(anyString(), anyInt(), anyLong()))
 			.willReturn(new ArrayList<>(List.of(entity)));
 
 		Throwable ex = catchThrowable(() -> this.tweetService.searchTweets("foo", 0, 10).join());

@@ -5,6 +5,7 @@
 
 package ro.tweebyte.interactionservice.service;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +44,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
@@ -105,7 +107,7 @@ class FollowServiceBranchTests {
 		byte[] result = this.followService.getFollowing(userId).get();
 
 		assertThat(result).isNotNull();
-		verify(this.valueOperations).set(anyString(), any(byte[].class), any());
+		verify(this.valueOperations).set(anyString(), any(byte[].class), nullable(Duration.class));
 	}
 
 	@Test
@@ -119,7 +121,7 @@ class FollowServiceBranchTests {
 		byte[] result = this.followService.getFollowing(userId).get();
 
 		assertThat(result).isNotNull();
-		verify(this.valueOperations).set(anyString(), any(byte[].class), any());
+		verify(this.valueOperations).set(anyString(), any(byte[].class), nullable(Duration.class));
 	}
 
 	@Test

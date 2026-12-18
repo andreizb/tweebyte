@@ -76,6 +76,11 @@ class InteractionClientTests {
 		// POST /follows/{userId}/profile-interactions with the tweet-id list as the body.
 		this.server.expect(requestTo(BASE_URL + "/follows/" + userId + "/profile-interactions"))
 			.andExpect(method(HttpMethod.POST))
+			.andExpect(request -> {
+				String nonce = request.getHeaders().getFirst("X-XSRF-TOKEN");
+				assertThat(nonce).isNotBlank();
+				assertThat(request.getHeaders().getFirst("Cookie")).isEqualTo("XSRF-TOKEN=" + nonce);
+			})
 			.andExpect(content().json("[\"" + tweetId + "\"]"))
 			.andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 

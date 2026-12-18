@@ -1,11 +1,22 @@
 {
   "root": true,
-  "ignorePatterns": ["projects/**/*", "dist/**/*", "coverage/**/*", ".angular/**/*"],
+  "ignorePatterns": [
+    "projects/**/*",
+    "dist/**/*",
+    "coverage/**/*",
+    ".angular/**/*"
+  ],
   "overrides": [
     {
-      "files": ["*.ts"],
+      "files": [
+        "*.ts"
+      ],
       "parserOptions": {
-        "project": ["tsconfig.app.json", "tsconfig.spec.json", "e2e/tsconfig.json"],
+        "project": [
+          "tsconfig.app.json",
+          "tsconfig.spec.json",
+          "e2e/tsconfig.json"
+        ],
         "createDefaultProgram": true
       },
       "extends": [
@@ -26,15 +37,26 @@
         ],
         "@angular-eslint/component-selector": [
           "error",
-          {
-            "type": ["element", "attribute"],
-            "prefix": "tb"
-          }
+          [
+            {
+              "type": "element",
+              "prefix": "tb",
+              "style": "kebab-case"
+            },
+            {
+              "type": "attribute",
+              "prefix": "tb",
+              "style": "camelCase"
+            }
+          ]
         ],
         "@angular-eslint/component-class-suffix": [
           "error",
           {
-            "suffixes": ["Component", "Page"]
+            "suffixes": [
+              "Component",
+              "Page"
+            ]
           }
         ],
         "@angular-eslint/no-host-metadata-property": [
@@ -54,7 +76,9 @@
       }
     },
     {
-      "files": ["*.html"],
+      "files": [
+        "*.html"
+      ],
       "extends": [
         "plugin:@angular-eslint/template/recommended",
         "plugin:@angular-eslint/template/accessibility"

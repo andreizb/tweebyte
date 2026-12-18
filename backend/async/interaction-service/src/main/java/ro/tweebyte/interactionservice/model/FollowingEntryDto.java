@@ -9,8 +9,10 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonFormat.Shape;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
@@ -29,8 +31,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @author Andrei Zbarcea
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-@JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonInclude(Include.NON_NULL)
 public record FollowingEntryDto(@JsonProperty("followed_id") UUID followedId,
 		@JsonProperty("user_name") String userName,
-		@JsonProperty("created_at") @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDateTime createdAt) {
+		@JsonProperty("created_at") @JsonFormat(shape = Shape.STRING) LocalDateTime createdAt) {
 }

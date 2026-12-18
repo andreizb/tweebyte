@@ -5,9 +5,11 @@
 
 package ro.tweebyte.equivalence.support;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -35,6 +37,8 @@ import javax.net.ssl.TrustManagerFactory;
  */
 public final class FeTls {
 
+	private static final Object INSTALL_LOCK = new Object();
+
 	private static boolean installed;
 
 	private FeTls() {
@@ -43,10 +47,16 @@ public final class FeTls {
 	/**
 	 * Idempotently install the dev-CA trust + client identity as the JVM HTTPS default.
 	 */
-	public static synchronized void install() {
-		if (installed) {
-			return;
+	public static void install() {
+		synchronized (INSTALL_LOCK) {
+			if (!installed) {
+				installDefaultContext();
+				installed = true;
+			}
 		}
+	}
+
+	private static void installDefaultContext() {
 		Path tlsDir = Path.of(System.getProperty("fe.repo.root", "."))
 			.resolve("deployment/docker-compose/tls")
 			.toAbsolutePath()
@@ -57,8 +67,10 @@ public final class FeTls {
 			throw new IllegalStateException("FE TLS material missing under " + tlsDir
 					+ " — run deployment/docker-compose/tls/gen-certs.sh before the TLS-enabled FE suite.");
 		}
-		char[] ksPass = System.getProperty("fe.tls.keystore.password", "changeit").toCharArray();
-		char[] tsPass = System.getProperty("fe.tls.truststore.password", "changeit").toCharArray();
+		char[] ksPass = System.getProperty("fe.tls.keystore.password",
+				System.getenv().getOrDefault("TWEEBYTE_FE_TLS_KEYSTORE_PASSWORD", "changeit")).toCharArray();
+		char[] tsPass = System.getProperty("fe.tls.truststore.password",
+				System.getenv().getOrDefault("TWEEBYTE_FE_TLS_TRUSTSTORE_PASSWORD", "changeit")).toCharArray();
 		try {
 			KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
 			kmf.init(load(keystore, ksPass), ksPass);
@@ -67,14 +79,13 @@ public final class FeTls {
 			SSLContext ctx = SSLContext.getInstance("TLS");
 			ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);
 			HttpsURLConnection.setDefaultSSLSocketFactory(ctx.getSocketFactory());
-			installed = true;
 		}
-		catch (Exception ex) {
+		catch (IOException | GeneralSecurityException ex) {
 			throw new IllegalStateException("Failed to install FE TLS context from " + tlsDir, ex);
 		}
 	}
 
-	private static KeyStore load(Path p12, char[] password) throws Exception {
+	private static KeyStore load(Path p12, char[] password) throws IOException, GeneralSecurityException {
 		KeyStore ks = KeyStore.getInstance("PKCS12");
 		try (InputStream in = Files.newInputStream(p12)) {
 			ks.load(in, password);

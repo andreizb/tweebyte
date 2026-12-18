@@ -11,6 +11,7 @@ interface FeedState {
   size: number;
   loading: boolean;
   loadingMore: boolean;
+  paginationError: boolean;
   exhausted: boolean;
   error: string | null;
 }
@@ -28,6 +29,7 @@ export const FeedStore = signalStore(
     size: PAGE_SIZE,
     loading: false,
     loadingMore: false,
+    paginationError: false,
     exhausted: false,
     error: null
   }),
@@ -59,7 +61,7 @@ export const FeedStore = signalStore(
         if (store.loading()) {
           return;
         }
-        patchState(store, { loading: true, error: null, page: 0, exhausted: false });
+        patchState(store, { loading: true, error: null, paginationError: false, page: 0, exhausted: false });
         const rows = await fetchPage(0);
         if (rows === null) {
           patchState(store, {
@@ -78,13 +80,12 @@ export const FeedStore = signalStore(
         if (store.loadingMore() || store.loading() || store.exhausted()) {
           return;
         }
-        patchState(store, { loadingMore: true });
+        patchState(store, { loadingMore: true, paginationError: false });
         const next = store.page() + 1;
         const rows = await fetchPage(next);
         if (rows === null) {
-          // Pagination failure is non-fatal: keep what we have, stop the spinner, and let
-          // a later scroll retry. Don't mark exhausted (so the sentinel can fire again).
-          patchState(store, { loadingMore: false });
+          // Keep the loaded posts available and expose a retry at the end of the list.
+          patchState(store, { loadingMore: false, paginationError: true });
           return;
         }
         patchState(store, {

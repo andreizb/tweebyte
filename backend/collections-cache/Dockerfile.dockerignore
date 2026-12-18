@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/reactive/
+!backend/reactive/tweet-service/
+!backend/reactive/tweet-service/.mvn/
+!backend/reactive/tweet-service/.mvn/**
+!backend/reactive/tweet-service/mvnw
+!backend/collections-cache/
+!backend/collections-cache/pom.xml
+!backend/collections-cache/src/
+!backend/collections-cache/src/**

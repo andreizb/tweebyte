@@ -19,11 +19,10 @@ import { AuthSplitComponent } from './auth-split.component';
   imports: [ReactiveFormsModule, RouterLink, ButtonComponent, LogoComponent, AuthSplitComponent],
   template: `
     <tb-auth-split>
-      <form [formGroup]="form" (ngSubmit)="submit()" class="flex w-full max-w-sm flex-col gap-5" novalidate>
-        <div class="flex flex-col gap-2">
+      <form [formGroup]="form" (ngSubmit)="submit()" class="w-full max-w-md space-y-5" novalidate>
+        <div class="space-y-2 pb-2">
           <tb-logo size="lg" />
-          <h1 class="mt-4 text-3xl font-bold tracking-tight">Sign in to Tweebyte</h1>
-          <p class="text-sm text-muted-foreground">Welcome back. See what's happening.</p>
+          <h1 class="pt-4 text-[clamp(1.75rem,4vw,2.4rem)] font-bold leading-tight tracking-tight">Sign in to Tweebyte</h1>
         </div>
 
         @if (error()) {
@@ -32,24 +31,24 @@ import { AuthSplitComponent } from './auth-split.component';
           </div>
         }
 
-        <label class="flex flex-col gap-1.5">
+        <label class="grid gap-1.5">
           <span class="text-sm font-medium">Email</span>
           <input
             type="email"
             formControlName="email"
             autocomplete="email"
-            class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+            class="field"
             placeholder="ada@tweebyte.dev"
           />
         </label>
 
-        <label class="flex flex-col gap-1.5">
+        <label class="grid gap-1.5">
           <span class="text-sm font-medium">Password</span>
           <input
             type="password"
             formControlName="password"
             autocomplete="current-password"
-            class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+            class="field"
             placeholder="••••••••"
           />
         </label>
@@ -60,7 +59,7 @@ import { AuthSplitComponent } from './auth-split.component';
 
         <p class="text-sm text-muted-foreground">
           New here?
-          <a routerLink="/register" class="font-semibold text-brand hover:underline">Create an account</a>
+          <a routerLink="/register" class="font-semibold text-brand underline underline-offset-4">Create an account</a>
         </p>
       </form>
     </tb-auth-split>

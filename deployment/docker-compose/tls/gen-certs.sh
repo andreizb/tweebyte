@@ -72,11 +72,15 @@ issue() {
 
 # --- Per-service keystores (server + client identity) ------------------------
 for svc in gateway-service user-service tweet-service interaction-service; do
-	issue "$svc" "DNS:$svc,DNS:localhost,IP:127.0.0.1" p12
+	issue "$svc" "DNS:$svc,DNS:$svc-1,DNS:$svc-2,DNS:localhost,IP:127.0.0.1" p12
 done
 
 # --- Datastore server certs (PEM, consumed natively by Postgres / Redis) -----
 issue postgres "DNS:user-service-db,DNS:tweet-service-db,DNS:interaction-service-db,DNS:localhost" pem
+if [ "${TWEEBYTE_TLS_WITH_STANDBY:-false}" = true ]; then
+	issue postgres-standby "DNS:user-service-standby,DNS:tweet-service-standby,DNS:interaction-service-standby,DNS:localhost" pem
+	chmod 600 postgres-standby.key
+fi
 issue redis "DNS:redis,DNS:localhost" pem
 # Postgres refuses a world/group-readable private key.
 chmod 600 postgres.key redis.key

@@ -20,14 +20,20 @@ import ro.tweebyte.interactionservice.model.TweetCount;
 @Repository
 public interface LikeRepository extends ReactiveCrudRepository<LikeEntity, UUID> {
 
-	@Query("SELECT * FROM likes WHERE user_id = :userId AND likeable_type = :likeableType "
-			+ "ORDER BY id LIMIT :limit OFFSET :offset")
+	@Query("""
+			SELECT p.* FROM (SELECT l.*, ROW_NUMBER() OVER (ORDER BY l.id) AS page_row
+			FROM likes l WHERE l.user_id=:userId AND l.likeable_type=:likeableType) p
+			WHERE p.page_row > :offset AND p.page_row <= CAST(:offset AS DECIMAL(20,0)) + :limit ORDER BY p.page_row
+			""")
 	Flux<LikeEntity> findByUserIdAndLikeableType(UUID userId, String likeableType, int limit, int offset);
 
 	Mono<LikeEntity> findByUserIdAndLikeableIdAndLikeableType(UUID userId, UUID likeableId, String likeableType);
 
-	@Query("SELECT * FROM likes WHERE likeable_id = :likeableId AND likeable_type = :likeableType "
-			+ "ORDER BY id LIMIT :limit OFFSET :offset")
+	@Query("""
+			SELECT p.* FROM (SELECT l.*, ROW_NUMBER() OVER (ORDER BY l.id) AS page_row
+			FROM likes l WHERE l.likeable_id=:likeableId AND l.likeable_type=:likeableType) p
+			WHERE p.page_row > :offset AND p.page_row <= CAST(:offset AS DECIMAL(20,0)) + :limit ORDER BY p.page_row
+			""")
 	Flux<LikeEntity> findByLikeableIdAndLikeableType(UUID likeableId, String likeableType, int limit, int offset);
 
 	Mono<Long> countByLikeableIdAndLikeableType(UUID likeableId, String likeableType);

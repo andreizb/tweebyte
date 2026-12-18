@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -36,8 +37,8 @@ import ro.tweebyte.userservice.model.TweetDto;
 import ro.tweebyte.userservice.model.TweetInteractionsEntryDto;
 import ro.tweebyte.userservice.model.UserDto;
 import ro.tweebyte.userservice.model.UserUpdateRequest;
-import ro.tweebyte.userservice.repository.MediaAssetRepository;
-import ro.tweebyte.userservice.repository.UserRepository;
+import ro.tweebyte.userservice.repository.MediaAssetStore;
+import ro.tweebyte.userservice.repository.UserStore;
 
 @Service
 @RequiredArgsConstructor
@@ -45,9 +46,9 @@ public class UserService {
 
 	private static final String USER_NOT_FOUND_BY_ID = "User not found for id: ";
 
-	private final UserRepository userRepository;
+	private final UserStore userRepository;
 
-	private final MediaAssetRepository mediaAssetRepository;
+	private final MediaAssetStore mediaAssetRepository;
 
 	private final InteractionClient interactionClient;
 
@@ -95,10 +96,7 @@ public class UserService {
 				// blanket UserException -> 500. Mirrors reactive Mono.zip, which
 				// propagates the original error unwrapped.
 				Throwable cause = ex.getCause();
-				if (cause instanceof RuntimeException runtimeCause) {
-					throw runtimeCause;
-				}
-				throw new UserException(ex);
+				return CompletableFuture.failedFuture((cause instanceof RuntimeException) ? cause : new UserException(ex));
 			}
 			catch (InterruptedException ex) {
 				Thread.currentThread().interrupt();
@@ -170,7 +168,7 @@ public class UserService {
 
 	public CompletableFuture<List<UserDto>> searchUser(String searchTerm, int page, int size) {
 		return CompletableFuture
-			.supplyAsync(() -> this.userRepository.searchUsers('%' + searchTerm + '%', size, page * size),
+			.supplyAsync(() -> this.userRepository.searchUsers('%' + searchTerm + '%', PageRequest.of(page, size)),
 					this.executorService)
 			.thenApply(
 					entities -> entities.stream().map(this.userMapper::mapToSummaryDto).toList());

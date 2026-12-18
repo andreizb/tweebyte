@@ -5,7 +5,6 @@ coverage
 coverage-e2e
 test-results
 playwright-report
-e2e
 *.log
 *.cjs
 .git

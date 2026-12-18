@@ -22,14 +22,14 @@ import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.exception.UserNotFoundException;
 import ro.tweebyte.tweetservice.mapper.MentionMapper;
 import ro.tweebyte.tweetservice.model.TweetRequest;
-import ro.tweebyte.tweetservice.repository.TweetRepository;
+import ro.tweebyte.tweetservice.repository.TweetStore;
 import ro.tweebyte.tweetservice.util.TweetTokenParser;
 
 @Service
 @RequiredArgsConstructor
 public class MentionService {
 
-	private final TweetRepository tweetRepository;
+	private final TweetStore tweetRepository;
 
 	private final MentionMapper mentionMapper;
 

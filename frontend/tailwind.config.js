@@ -42,7 +42,7 @@ module.exports = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))'
         },
-        /* Tweebyte brand + intent accents (X-grade). */
+        /* Brand and interaction roles. */
         brand: {
           DEFAULT: 'hsl(var(--brand))',
           foreground: 'hsl(var(--brand-foreground))'
@@ -62,7 +62,7 @@ module.exports = {
         sans: [
           '-apple-system',
           'BlinkMacSystemFont',
-          'Inter',
+          'system-ui',
           'Segoe UI',
           'Roboto',
           'Helvetica Neue',
@@ -73,7 +73,7 @@ module.exports = {
       keyframes: {
         'like-burst': {
           '0%': { transform: 'scale(1)' },
-          '40%': { transform: 'scale(1.45)' },
+          '40%': { transform: 'scale(1.16)' },
           '100%': { transform: 'scale(1)' }
         },
         'count-tick': {
@@ -97,10 +97,10 @@ module.exports = {
         }
       },
       animation: {
-        'like-burst': 'like-burst 0.4s ease-out',
+        'like-burst': 'like-burst 180ms var(--ease-out)',
         'count-tick': 'count-tick 0.25s ease-out',
         'caret-blink': 'caret-blink 1.1s step-end infinite',
-        'fade-in': 'fade-in 0.28s ease-out',
+        'fade-in': 'fade-in 200ms var(--ease-out)',
         shimmer: 'shimmer 1.6s infinite',
         'pulse-dot': 'pulse-dot 1.4s ease-in-out infinite'
       }

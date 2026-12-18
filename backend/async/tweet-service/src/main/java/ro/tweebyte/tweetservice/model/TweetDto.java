@@ -11,8 +11,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonFormat.Shape;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,7 +25,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
+@JsonInclude(Include.NON_EMPTY)
 @Builder
 public class TweetDto {
 
@@ -37,7 +39,7 @@ public class TweetDto {
 	private String content;
 
 	@JsonProperty("created_at")
-	@JsonFormat(shape = JsonFormat.Shape.STRING)
+	@JsonFormat(shape = Shape.STRING)
 	private LocalDateTime createdAt;
 
 	@JsonProperty("media_ids")
@@ -66,5 +68,15 @@ public class TweetDto {
 
 	@JsonProperty("user")
 	private UserDto user;
+
+	@JsonProperty("revision")
+	private Long revision;
+
+	public TweetDto(UUID id, UUID userId, String content, LocalDateTime createdAt, UUID[] mediaIds,
+			Set<MentionDto> mentions, Set<HashtagDto> hashtags, Long likesCount, Long repliesCount,
+			Long retweetsCount, ReplyDto topReply, List<ReplyDto> replies, UserDto user) {
+		this(id, userId, content, createdAt, mediaIds, mentions, hashtags, likesCount, repliesCount,
+				retweetsCount, topReply, replies, user, null);
+	}
 
 }

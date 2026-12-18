@@ -1,0 +1,33 @@
+# Quarkus-backed service images with the existing Spring gateway and shared
+# PostgreSQL/Flyway/Redis/Vault/TLS topology from reactive.yml.
+services:
+  user-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-user-service-quarkus:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: user
+        PROVIDER: quarkus
+    environment:
+      SPRING_PROFILES_INCLUDE: quarkus
+  tweet-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-tweet-service-quarkus:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: tweet
+        PROVIDER: quarkus
+    environment:
+      SPRING_PROFILES_INCLUDE: quarkus
+  interaction-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-interaction-service-quarkus:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: interaction
+        PROVIDER: quarkus
+    environment:
+      SPRING_PROFILES_INCLUDE: quarkus

@@ -17,7 +17,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import ro.tweebyte.tweetservice.entity.HashtagEntity;
-import ro.tweebyte.tweetservice.entity.TweetHashtagEntity;
 import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.model.HashtagDto;
@@ -43,14 +42,13 @@ public class HashtagService {
 	public Mono<Void> handleTweetCreationHashtags(TweetRequest request) {
 		return this.tweetRepository.findById(request.getId())
 			.switchIfEmpty(Mono.error(new TweetNotFoundException("Tweet not found with id " + request.getId())))
-			.flatMapMany(tweetEntity -> {
+			.flatMap(tweetEntity -> {
 				Set<String> hashtags = TweetTokenParser.extractHashtags(tweetEntity.getContent());
-				return Flux.fromIterable(hashtags)
-					.flatMap(this::findOrCreateHashtag)
-					.flatMap(hashtag -> this.tweetHashtagRepository
-						.save(new TweetHashtagEntity(tweetEntity.getId(), hashtag.getId())));
-			})
-			.then();
+				if (hashtags.isEmpty()) {
+					return Mono.empty();
+				}
+				return linkTweetToHashtagsCreatingMissing(tweetEntity.getId(), hashtags, List.of());
+			});
 	}
 
 	/**
@@ -98,13 +96,6 @@ public class HashtagService {
 					.collectList()
 					.flatMap(hashtagIds -> this.tweetHashtagRepository.replaceLinks(tweetId, staleLinkIds, hashtagIds));
 			});
-	}
-
-	private Mono<HashtagEntity> findOrCreateHashtag(String text) {
-		return this.hashtagRepository.findByText(text).switchIfEmpty(Mono.defer(() -> {
-			HashtagEntity newHashtag = this.hashtagMapper.mapTextToEntity(text);
-			return this.hashtagRepository.save(newHashtag);
-		}));
 	}
 
 	public Flux<HashtagDto> computePopularHashtags() {

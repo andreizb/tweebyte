@@ -28,7 +28,7 @@ import ro.tweebyte.interactionservice.model.RetweetUpdateRequest;
 import ro.tweebyte.interactionservice.model.TweetCount;
 import ro.tweebyte.interactionservice.model.TweetDto;
 import ro.tweebyte.interactionservice.model.UserDto;
-import ro.tweebyte.interactionservice.repository.RetweetRepository;
+import ro.tweebyte.interactionservice.repository.RetweetStore;
 
 @Service
 @RequiredArgsConstructor
@@ -36,7 +36,7 @@ public class RetweetService {
 
 	private final TweetService tweetService;
 
-	private final RetweetRepository retweetRepository;
+	private final RetweetStore retweetRepository;
 
 	private final RetweetMapper retweetMapper;
 
@@ -50,14 +50,14 @@ public class RetweetService {
 		// getTweetSummary surfaces a 404 for a missing tweet, so it is never null here.
 		return this.tweetService.getTweetSummary(request.getOriginalTweetId())
 			.thenCompose(tweet -> validateMediaIds(request.getMediaIds()))
-			.thenApply(ignored -> {
+			.thenApplyAsync(ignored -> {
 				RetweetEntity retweet = this.retweetRepository.save(this.retweetMapper.mapRequestToEntity(request));
 				// Delta after the row is confirmed persisted, mirroring reactive's
 				// flatMap(saved -> increment...). The conditional script only touches a
 				// key already cached; a cold key reseeds on the next read.
 				this.countCache.increment(retweetCountKey(request.getOriginalTweetId()));
 				return retweet;
-			})
+			}, this.executorService)
 			.thenApply(this.retweetMapper::mapEntityToDto);
 	}
 

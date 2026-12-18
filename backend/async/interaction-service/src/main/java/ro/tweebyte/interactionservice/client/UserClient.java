@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
+import io.github.resilience4j.bulkhead.annotation.Bulkhead.Type;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
@@ -50,7 +51,7 @@ public class UserClient {
 
 	@CircuitBreaker(name = "userClient", fallbackMethod = "getUserSummaryFallback")
 	@Retry(name = "userClient")
-	@Bulkhead(name = "userClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "userClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "userClient")
 	public CompletableFuture<UserDto> getUserSummary(UUID userId) {
 		return CompletableFuture.supplyAsync(() -> {
@@ -79,7 +80,7 @@ public class UserClient {
 	// a missing id is simply absent from the array. Same resilience envelope as the single read.
 	@CircuitBreaker(name = "userClient", fallbackMethod = "getUserSummariesFallback")
 	@Retry(name = "userClient")
-	@Bulkhead(name = "userClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "userClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "userClient")
 	public CompletableFuture<List<UserDto>> getUserSummaries(List<UUID> userIds) {
 		return CompletableFuture.supplyAsync(() -> {
@@ -106,7 +107,7 @@ public class UserClient {
 
 	@CircuitBreaker(name = "userClient", fallbackMethod = "mediaExistsFallback")
 	@Retry(name = "userClient")
-	@Bulkhead(name = "userClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "userClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "userClient")
 	public CompletableFuture<Boolean> mediaExists(UUID mediaId) {
 		// user-service returns 200 with {"exists": false} for unknown ids (never a

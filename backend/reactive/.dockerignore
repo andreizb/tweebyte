@@ -1,0 +1,4 @@
+**/target
+**/.mvn/wrapper/*.zip
+**/.env
+**/.env.local

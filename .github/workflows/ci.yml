@@ -16,10 +16,56 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  JAVA_VERSION: "21"
+  JAVA_VERSION: "25"
   JAVA_DISTRIBUTION: "temurin"
 
 jobs:
+  phase-b-preparation:
+    name: Native comparison preparation and paper replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check synthetic configurations and acceptance controls
+        run: |
+          python3 -m unittest discover -s testing/phase_b -p 'test_*.py'
+          for engine in postgresql oracle sqlserver mysql mariadb; do
+            python3 testing/phase_b/plan.py example-target --engine "$engine" > "$RUNNER_TEMP/target-$engine.json"
+            python3 testing/phase_b/plan.py configure --target "$RUNNER_TEMP/target-$engine.json" \
+              --engine "$engine" --host spring-jpa --caller platform > "$RUNNER_TEMP/plan-$engine.json"
+            python3 testing/phase_b/fixture.py --engine "$engine" --scale sample --writers 2 \
+              --fixture-id 3fcf4f85-468a-4a00-9e45-570e5e3b27e7 --out "$RUNNER_TEMP/fixture-$engine"
+            for workload in authenticated-profile-read ordered-feed-page; do
+              python3 testing/phase_b/read_trial.py prepare --workload "$workload" \
+                --fixture "$RUNNER_TEMP/fixture-$engine" --plan "$RUNNER_TEMP/plan-$engine.json" \
+                --gateway http://127.0.0.1:18085 --physical-id "$(python3 -c 'import uuid; print(uuid.uuid4())')" \
+                --phase functional --site ci --block-id native --pair-id "$workload" --condition-id "$engine" --order 1 \
+                --key-count 2 --rate-per-second 2 --seconds 2 --preallocated-vus 2 --max-vus 4 \
+                --timeout-seconds 10 --drain-seconds 10 --out "$RUNNER_TEMP/$engine-$workload"
+            done
+          done
+      - name: Count four GETs on each route with the pinned generator
+        run: |
+          python3 testing/phase_b/check_read_window.py \
+            --profile "$RUNNER_TEMP/postgresql-authenticated-profile-read" \
+            --feed "$RUNNER_TEMP/postgresql-ordered-feed-page" --out "$RUNNER_TEMP/verified-read-window"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-read-window
+          path: ${{ runner.temp }}/verified-read-window/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Replay the published streaming results
+        run: |
+          replay=testing/performance/k6/workloads/ai-stream-summarize/replay
+          python3 -m venv "$RUNNER_TEMP/paper-replay-env"
+          "$RUNNER_TEMP/paper-replay-env/bin/pip" install -r "$replay/requirements.txt"
+          "$RUNNER_TEMP/paper-replay-env/bin/python" "$replay/replay.py" --out "$RUNNER_TEMP/paper-replay"
+
   build-test-lint:
     name: build/test/lint (${{ matrix.module }})
     runs-on: ubuntu-latest
@@ -39,14 +85,15 @@ jobs:
           - backend/reactive/interaction-service
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
+          cache-dependency-path: ${{ matrix.module }}/pom.xml
 
       - name: Build, unit test and lint
         working-directory: ${{ matrix.module }}
@@ -71,7 +118,7 @@ jobs:
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: surefire-${{ strategy.job-index }}
           path: ${{ matrix.module }}/target/surefire-reports/
@@ -85,10 +132,10 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
@@ -119,6 +166,318 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  functional-equivalence-adapters:
+    name: functional equivalence (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    needs: [functional-equivalence-lint]
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [quarkus, micronaut, hibernate-stage, hibernate-mutiny]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Generate the isolated functional-equivalence TLS fixture
+        run: |
+          cp .env.example .env
+          set -a
+          source .env
+          set +a
+          ./deployment/docker-compose/tls/gen-certs.sh
+
+      - name: Run shared Cucumber contract against ${{ matrix.profile }}
+        run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml verify -P${{ matrix.profile }}
+
+      - name: Export coverage from the packaged services exercised by Cucumber
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python3 testing/phase_b/functional_coverage.py --adapter "$PROFILE" --out "$RUNNER_TEMP/functional-coverage/$PROFILE"
+
+      - name: Stop the functional-equivalence infrastructure
+        run: ./run.sh runtime down infra functional-equivalence
+
+      - name: Exercise the portable Collections API and record its packaged coverage
+        if: matrix.profile != 'hibernate-mutiny'
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          case "$PROFILE" in
+            quarkus) stack=quarkus-orm ;;
+            micronaut) stack=spring ;;
+            hibernate-stage) stack=jpa ;;
+          esac
+          python3 testing/phase_b/functional_coverage.py --collections "$stack" --out "$RUNNER_TEMP/functional-coverage/collections-$stack"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: functional-coverage-${{ matrix.profile }}
+          path: ${{ runner.temp }}/functional-coverage/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Install PostgreSQL client for the existing workload seeder
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client redis-tools
+
+      - name: Smoke the shared k6 single-tweet workload
+        env:
+          TOPOLOGY: all-docker
+          CONCS_OVERRIDE: "1"
+          RUNS_OVERRIDE: "1"
+          WARMUP_OVERRIDE: 1s
+          DURATION_OVERRIDE: 5s
+        run: ./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack ${{ matrix.profile }}
+
+      - name: Upload adapter verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: adapter-evidence-${{ matrix.profile }}
+          path: |
+            testing/functional-equivalence/target/failsafe-reports/
+            testing-results/functional-equivalence/jacoco/${{ matrix.profile }}/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  jooq-postgres:
+    name: jOOQ service persistence (PostgreSQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify SQL execution and rollback on service schemas
+        run: ./backend/reactive/jooq-persistence/run-postgres-check.sh
+
+      - name: Package the three jOOQ service variants
+        run: |
+          for service in user tweet interaction; do
+            (cd "backend/reactive/${service}-service" && ./mvnw -B -ntp -Pjooq -DskipTests package)
+          done
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-jooq
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  native-reference-fixtures:
+    name: Native PostgreSQL service and reference packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare the checksum-verified native Maven distribution
+        run: bash .github/scripts/prepare-native-maven.sh "$RUNNER_TEMP/native-maven"
+      - name: Qualify native reads, writes and rollback on PostgreSQL
+        run: |
+          python3 testing/phase_b/check_quarkus_service.py --platform 4.0.2 --engine postgresql \
+            --cache "$RUNNER_TEMP/native-maven" --out "$RUNNER_TEMP/native-quarkus"
+          python3 testing/phase_b/check_micronaut_users.py package \
+            --cache "$RUNNER_TEMP/native-maven" --out "$RUNNER_TEMP/native-micronaut"
+      - name: Resolve default POM graphs for the retained tools and reference services
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e "TWEEBYTE_R2DBC_POOL=$(jq -er '.shared["io.r2dbc:r2dbc-pool"]' deployment/phase-b/versions.json)" \
+            -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP/native-maven:/maven" -w /src \
+            "$(jq -er .jdk_image "$RUNNER_TEMP/native-quarkus/receipt.json")" bash -euc '
+              for module in backend/collections-{cache,jpa,quarkus,r2dbc} testing/phase_b/{observer,xa} \
+                testing/performance/k6/workloads/ai-stream-summarize/{analysis,calibration}; do
+                ./testing/functional-equivalence/mvnw -B -ntp -f "$module/pom.xml" \
+                  org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree
+              done
+              # Trivy follows the published pool POM as well as the BOM-managed service graph.
+              pool="/maven/repository/io/r2dbc/r2dbc-pool/$TWEEBYTE_R2DBC_POOL/r2dbc-pool-$TWEEBYTE_R2DBC_POOL.pom"
+              ./testing/functional-equivalence/mvnw -B -ntp -f "$pool" \
+                org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree -Dscope=runtime'
+      - name: Package native Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$RUNNER_TEMP/native-maven/repository" "$RUNNER_TEMP/maven-poms.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reference
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+      - name: Check the Micronaut generated repository through the real gateway
+        run: |
+          gateway="$RUNNER_TEMP/reference-gateway"
+          evidence="$RUNNER_TEMP/native-reference"
+          mkdir "$gateway" "$evidence"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
+            -v "$GITHUB_WORKSPACE/backend:/src/backend" -v "$GITHUB_WORKSPACE/deployment/phase-b/package-native.sh:/package.sh:ro" \
+            -v "$RUNNER_TEMP/native-maven:/maven" -v "$gateway:/out" \
+            "$(jq -er .jdk_image "$RUNNER_TEMP/native-quarkus/receipt.json")" bash /package.sh gateway spring-r2dbc /out/bundle
+          python3 testing/phase_b/check_micronaut_users.py check --engine postgresql --bypass-control \
+            --package "$RUNNER_TEMP/native-micronaut" --gateway "$gateway/bundle/app.jar" --out "$evidence/micronaut"
+          cd "$evidence"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/directory_inventory.py" --package "$RUNNER_TEMP/native-micronaut" \
+            --receipt micronaut/receipt.json > micronaut.csv
+      - name: Check stock XA commit, rollback and fresh-process recovery
+        run: |
+          evidence="$RUNNER_TEMP/native-reference"
+          python3 testing/phase_b/check_xa_recovery.py --revision HEAD --cache "$RUNNER_TEMP/native-maven" --out "$evidence/xa"
+          cd "$evidence"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/check_xa_recovery.py" --inventory xa/receipt.json > xa.csv
+      - name: Retain native PostgreSQL transaction evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-postgresql-transactions
+          path: |
+            ${{ runner.temp }}/native-reference/*.csv
+            ${{ runner.temp }}/native-reference/*/receipt.json
+            ${{ runner.temp }}/native-reference/xa/*/final-sql.json
+            ${{ runner.temp }}/native-reference/xa/*/writer-boundary.json
+          if-no-files-found: error
+          retention-days: 7
+
+  native-sqlserver-gateway:
+    name: Native x86-64 SQL Server gateway (${{ matrix.family }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: spring-jpa
+            cases: spring-jpa/platform spring-jpa/virtual entity-manager/platform entity-manager/virtual hibernate-session/platform hibernate-session/virtual
+          - family: spring-r2dbc
+            cases: spring-r2dbc/reactive
+          - family: hibernate-stage
+            cases: hibernate-stage/reactive hibernate-mutiny/reactive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare the checksum-verified native Maven distribution
+        run: bash .github/scripts/prepare-native-maven.sh "$RUNNER_TEMP/native-maven"
+      - name: Package native services and repository observer
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: |
+          export TWEEBYTE_MAVEN_CACHE="$RUNNER_TEMP/native-maven"
+          out="$RUNNER_TEMP/packages"
+          bash testing/phase_b/build-native.sh "$out" --host "$FAMILY"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_USER_HOME=/maven \
+            -e 'MAVEN_OPTS=-Duser.home=/tmp -Dmaven.repo.local=/maven/repository' \
+            -v "$GITHUB_WORKSPACE:/src" -v "$TWEEBYTE_MAVEN_CACHE:/maven" -w /src \
+            "$(cat "$out/jdk-image.txt")" ./testing/functional-equivalence/mvnw -B -ntp \
+            -f testing/phase_b/observer/pom.xml -Dproject.build.outputTimestamp=2024-01-01T00:00:00Z package
+      - name: Exercise all gateway scenarios on the native database
+        env:
+          CASES: ${{ matrix.cases }}
+        run: |
+          export TWEEBYTE_MAVEN_CACHE="$RUNNER_TEMP/native-maven"
+          status=0
+          for pair in $CASES; do
+            host=${pair%/*}
+            caller=${pair#*/}
+            isolation=(--isolation "READ COMMITTED")
+            if [[ "$host" == hibernate-stage || "$host" == hibernate-mutiny ]]; then
+              # Native Vert.x execution exposes SQL entry but no connection-level isolation observation.
+              isolation=()
+            fi
+            python3 testing/phase_b/check_gateway_social.py --engine sqlserver --host "$host" --caller "$caller" \
+              --bundles "$RUNNER_TEMP/packages/bundles" --observer testing/phase_b/observer/target/phase-b-observer-1.0.0.jar \
+              --fixture-id 3fcf4f85-468a-4a00-9e45-570e5e3b27e7 --database-memory-mib 3072 \
+              --require-docker-platform linux/amd64 "${isolation[@]}" --check-collections --check-ai-database \
+              --out "$RUNNER_TEMP/native-gateway/$host-$caller" --cucumber || status=1
+          done
+          exit "$status"
+      - name: Verify and export workload, Cucumber and AI evidence
+        working-directory: ${{ runner.temp }}/native-gateway
+        run: |
+          stage=$(mktemp -d "$RUNNER_TEMP/native-verified.XXXXXXXX")
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/plan.py" inventory --recorded-only \
+            --gateway-receipt */receipt.json > "$stage/workload-inventory.csv"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/journeys.py" \
+            --gateway-receipt */receipt.json > "$stage/cucumber-scenarios.csv"
+          python3 "$GITHUB_WORKSPACE/testing/phase_b/journeys.py" --ai-paths \
+            --gateway-receipt */receipt.json > "$stage/ai-database-access.csv"
+          mv -T "$stage" verified
+      - name: Retain native gateway qualification records
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-sqlserver-${{ matrix.family }}
+          path: |
+            ${{ runner.temp }}/native-gateway/verified/*.csv
+            ${{ runner.temp }}/native-gateway/*/receipt.json
+            ${{ runner.temp }}/native-gateway/*/database-platform.json
+            ${{ runner.temp }}/native-gateway/*/package-register.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  collection-contract:
+    name: Check shared tweet schema
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: diff -r backend/async/tweet-service/src/main/resources/db/migration backend/reactive/tweet-service/src/main/resources/db/migration
+
+  reactive-provider-maven:
+    name: reactive provider modules (Maven)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+
+      - name: Verify the shared provider SPI, Spring bridge, and reactive engines
+        run: ./backend/reactive/verify-provider-modules.sh
+
+      - name: Package Maven POM metadata for Trivy
+        run: python3 .github/scripts/maven-pom-cache.py export "$HOME/.m2/repository" "$RUNNER_TEMP/maven-poms.zip"
+
+      - name: Upload Maven POM metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maven-poms-reactive-providers
+          path: ${{ runner.temp }}/maven-poms.zip
+          if-no-files-found: error
+          retention-days: 1
+
   frontend:
     name: frontend (lint/test/build)
     runs-on: ubuntu-latest
@@ -129,17 +488,17 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Lint (ESLint)
         run: npm run lint
@@ -191,28 +550,28 @@ jobs:
   sonarcloud:
     name: SonarQube Cloud quality gate
     runs-on: ubuntu-latest
-    needs: [build-test-lint, frontend, integrations]
+    needs: [build-test-lint, frontend, integrations, reactive-provider-maven, functional-equivalence-adapters]
     permissions:
       contents: read
     if: needs.integrations.outputs.sonar == 'true'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -226,39 +585,109 @@ jobs:
             )
           done
 
+      - name: Add coverage of portable search and relational SQL contracts
+        run: |
+          module=backend/reactive/tweet-service
+          target=testing-results/sonar-runtime/default-tweet/target
+          mkdir -p "$target/site/jacoco"
+          cp "$module/target/site/jacoco/jacoco.xml" "$target/site/jacoco/"
+          cp -R "$module/target/maven-status" "$target/"
+          ./"$module"/mvnw -f "$module/pom.xml" -B -ntp -Pphase-b -Dtest=WordSimilarityTests,PortableDatabaseTests,JsonTweetColumnsTests \
+            clean test jacoco:report dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
       - name: Generate frontend coverage
         working-directory: frontend
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm test -- --coverage.reporter=lcov
+
+      - name: Generate jOOQ coverage and analysis classpath
+        run: |
+          ./backend/reactive/jooq-persistence/run-postgres-check.sh
+          ./testing/functional-equivalence/mvnw -B -ntp -f backend/reactive/jooq-persistence/pom.xml \
+            dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Verify Collections cache reads, conflicts and committed writes
+        run: |
+          ./testing/functional-equivalence/mvnw -B -ntp -f backend/collections-cache/pom.xml \
+            verify dependency:build-classpath -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Generate reactive provider coverage and analysis classpaths
+        run: |
+          ./backend/reactive/verify-provider-modules.sh dependency:build-classpath \
+            -Dmdep.outputFile=target/sonar-classpath.txt
+
+      - name: Verify CI helpers and report Python coverage
+        run: |
+          tools_dir="$RUNNER_TEMP/tweebyte-sonar-python"
+          wheel="$RUNNER_TEMP/coverage-7.17.5-py3-none-any.whl"
+          curl --fail --show-error --silent --location --retry 3 \
+            --proto '=https' --proto-redir '=https' \
+            'https://files.pythonhosted.org/packages/6e/df/233499b340a1ddbd177ef662e3f98d20989b4ebe76e0ab676afc4541a400/coverage-7.17.5-py3-none-any.whl' \
+            --output "$wheel"
+          printf '%s  %s\n' '6365cc9f34508faeaaf59ff82b45f6bbda0c823c731039edabc2bd8e774879a7' "$wheel" \
+            | sha256sum --check --strict
+          python3 -m venv "$tools_dir"
+          "$tools_dir/bin/python" -m pip install --no-index --no-deps "$wheel"
+          mkdir -p testing-results/sonar
+          export COVERAGE_FILE="$RUNNER_TEMP/tweebyte-sonar-python.coverage"
+          for test_script in .github/scripts/test-*.py; do
+            "$tools_dir/bin/python" -m coverage run --timid --branch --parallel-mode \
+              --source=.github/scripts "$test_script"
+          done
+          "$tools_dir/bin/python" -m coverage run --timid --branch --parallel-mode \
+            --source=deployment/collections -m unittest discover -s testing/collections -p test_ui.py
+          "$tools_dir/bin/python" -m coverage combine
+          "$tools_dir/bin/python" -m coverage xml -o testing-results/sonar/python.xml
+
+      - name: Download functional coverage from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: functional-coverage-*
+          path: testing-results/sonar-runtime
+          merge-multiple: true
 
       - name: Prepare monorepo scanner properties and coverage
         run: python3 .github/scripts/prepare-sonar-coverage.py
 
       - name: Scan and enforce SonarQube Cloud quality gate
+        id: sonar-scan
         uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
+          scannerVersion: 8.4.0.16527
           args: >
             -Dproject.settings=testing-results/sonar/scan.properties
+            -Dsonar.scanner.autoconfig.enabled=false
+            -Dsonar.scanner.metadataFilePath=${{ github.workspace }}/testing-results/sonar/report-task.txt
             -Dsonar.qualitygate.wait=true
+
+      - name: Report failed Sonar gate conditions
+        if: "!cancelled() && steps.sonar-scan.outcome == 'failure'"
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/report-sonar-gate.py
 
   security:
     name: security (trivy + owasp + sbom)
     runs-on: ubuntu-latest
-    needs: [build-test-lint, functional-equivalence-lint]
+    needs: [build-test-lint, functional-equivalence-lint, jooq-postgres, native-reference-fixtures, reactive-provider-maven]
+    # Trivy requires the complete POM set. OWASP and Syft can still scan the
+    # source tree if a producer fails before uploading its artifact.
+    if: "!cancelled()"
     permissions:
       contents: read
       security-events: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
@@ -294,6 +723,21 @@ jobs:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
 
+      # A one-day summary keeps findings reviewable when the code-scanning API is
+      # unavailable. Secret-detection messages are omitted to avoid exposing matches.
+      - name: Prepare safe Trivy findings artifact
+        if: "!cancelled() && hashFiles('trivy-fs.sarif') != ''"
+        run: python3 .github/scripts/summarize-trivy-sarif.py trivy-fs.sarif "$RUNNER_TEMP/trivy-findings.json"
+
+      - name: Upload safe Trivy findings artifact
+        if: "!cancelled() && hashFiles('trivy-fs.sarif') != ''"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-findings-${{ github.run_id }}
+          path: ${{ runner.temp }}/trivy-findings.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Get UTC date
         if: "!cancelled()"
         id: owasp-date
@@ -302,7 +746,7 @@ jobs:
       - name: Restore OWASP vulnerability data
         if: "!cancelled()"
         id: owasp-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/dependency-check-data
           key: owasp-13.0.0-${{ secrets.NVD_API_KEY != '' && 'api' || 'mirror' }}-${{ runner.os }}-${{ steps.owasp-date.outputs.day }}
@@ -366,7 +810,7 @@ jobs:
 
       - name: Cache verified OWASP vulnerability data
         if: "!cancelled() && steps.owasp-update.outcome == 'success' && steps.owasp-cache.outputs.cache-hit != 'true'"
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/dependency-check-data
           key: owasp-13.0.0-${{ secrets.NVD_API_KEY != '' && 'api' || 'mirror' }}-${{ runner.os }}-${{ steps.owasp-date.outputs.day }}
@@ -414,15 +858,15 @@ jobs:
         service: [gateway-service, user-service, tweet-service, interaction-service]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v3.7.0
+        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
 
       - name: Compute GHCR image name
         id: image
@@ -441,7 +885,7 @@ jobs:
           printf 'name=ghcr.io/%s/tweebyte-%s-%s\n' "$owner" "$SERVICE" "$STACK" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -449,7 +893,7 @@ jobs:
 
       - name: Compute image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ steps.image.outputs.name }}
           labels: |
@@ -461,7 +905,7 @@ jobs:
 
       - name: Build and push image
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backend/${{ matrix.stack }}/${{ matrix.service }}
           file: backend/${{ matrix.stack }}/${{ matrix.service }}/Dockerfile

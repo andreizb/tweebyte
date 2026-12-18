@@ -18,20 +18,34 @@ import org.springframework.stereotype.Repository;
 import ro.tweebyte.userservice.entity.MediaAssetEntity;
 
 @Repository
-public interface MediaAssetRepository extends JpaRepository<MediaAssetEntity, UUID> {
+public interface MediaAssetRepository extends JpaRepository<MediaAssetEntity, UUID>, MediaAssetStore {
 
+	@Override
+	<S extends MediaAssetEntity> S save(S asset);
+
+	@Override
+	Optional<MediaAssetEntity> findById(UUID id);
+
+	@Override
+	boolean existsById(UUID id);
+
+	@Override
+	void deleteAllByIdInBatch(Iterable<UUID> ids);
+
+	@Override
 	Optional<MediaAssetEntity> findByChecksum(long checksum);
 
 	// Ids of media uploaded before the cutoff — the stale-GC's candidate set.
 	// Projects only the id so the GC never pulls the BYTEA blob into memory.
-	@Query(value = "SELECT id FROM media_assets WHERE created_at < :cutoff", nativeQuery = true)
+	@Override
+	@Query("select m.id from MediaAssetEntity m where m.createdAt < :cutoff")
 	List<UUID> findStaleIds(@Param("cutoff") LocalDateTime cutoff);
 
 	// Distinct originals still pointed at by some preview's source_media_id. The
 	// stale-GC unions these into its reachable set so an original kept alive only
 	// by a derived preview is never collected.
-	@Query(value = "SELECT DISTINCT source_media_id FROM media_assets WHERE source_media_id IS NOT NULL",
-			nativeQuery = true)
+	@Override
+	@Query("select distinct m.sourceMediaId from MediaAssetEntity m where m.sourceMediaId is not null")
 	List<UUID> findReferencedSourceMediaIds();
 
 }
