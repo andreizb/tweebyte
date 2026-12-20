@@ -105,7 +105,11 @@ public class MockStreamingChatModel implements ChatModel {
 	public ChatResponse call(Prompt prompt) {
 		StringBuilder full = new StringBuilder();
 		stream(prompt).toStream().forEach(chunk -> {
-			AssistantMessage msg = chunk.getResult().getOutput();
+			Generation result = chunk.getResult();
+			if (result == null || result.getOutput() == null) {
+				return;
+			}
+			AssistantMessage msg = result.getOutput();
 			if (msg.getText() != null) {
 				full.append(msg.getText());
 			}

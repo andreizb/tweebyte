@@ -266,4 +266,27 @@ describe('ProfilePage', () => {
     expect(fixture.componentInstance.user()?.biography).toBe('fresh bio');
     expect(screen.queryByTestId('edit-profile-dialog')).toBeNull();
   });
+  it('falls back to zero counts and an empty timeline for sparse responses', async () => {
+    const { fixture } = await renderProfile({
+      user: vi.fn().mockReturnValue(of({ ...USER, followers: undefined, following: undefined })),
+      byUser: vi.fn().mockReturnValue(of(null)),
+      profile: vi.fn().mockReturnValue(of({}))
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.followers()).toBe(0);
+    expect(fixture.componentInstance.following()).toBe(0);
+  });
+  it('keeps an authorless tweet if a summary has no matching id', async () => {
+    const rows = [authorlessTweet('t1'), tweet('t2')];
+    const { fixture } = await renderProfile({
+      byUser: vi.fn().mockReturnValue(of(rows)),
+      summaries: vi.fn().mockReturnValue(of([{ user_name: 'missing id' }]))
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(screen.getByText('post t1')).toBeTruthy();
+    expect(screen.getByText('post t2')).toBeTruthy();
+  });
+
 });

@@ -5,18 +5,21 @@
 
 package ro.tweebyte.gatewayservice.config;
 
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
+import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -70,8 +73,65 @@ class GatewayRoutesConfigurationTests {
 		}
 	}
 
+	@Test
+	void replacesUntrustedCookiesAndHeaderOnlyForInteractionWrites() {
+		var raw = new MockHttpServletRequest("POST", "/interaction-service/likes/counts");
+		raw.addHeader(HttpHeaders.COOKIE, "session=fixture");
+		raw.addHeader("X-XSRF-TOKEN", "external");
+		var request = ServerRequest.create(raw, List.of());
+		var transform = GatewayRoutesConfiguration.outboundHeaders("interaction-service");
+		var headers = transform.apply(request).headers();
+		String nonce = headers.firstHeader("X-XSRF-TOKEN");
+		assertThat(nonce).isNotBlank().isNotEqualTo("external");
+		assertThat(headers.header(HttpHeaders.COOKIE)).containsExactly("XSRF-TOKEN=" + nonce);
+		assertThat(transform.apply(request).headers().firstHeader("X-XSRF-TOKEN")).isNotEqualTo(nonce);
+		assertThat(GatewayRoutesConfiguration.outboundHeaders("user-service").apply(request)
+			.headers().header(HttpHeaders.COOKIE)).isEmpty();
+	}
+
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
+	@AutoConfigureMockMvc(addFilters = false)
+	class InteractionProxy {
+
+		private static HttpServer downstream;
+
+		@org.springframework.test.context.DynamicPropertySource
+		static void properties(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
+			downstream = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+			downstream.createContext("/likes/counts", exchange -> {
+				try (exchange) {
+					var headers = exchange.getRequestHeaders();
+					String nonce = headers.getFirst("X-XSRF-TOKEN");
+					boolean ok = nonce != null && !"external".equals(nonce)
+							&& List.of("XSRF-TOKEN=" + nonce).equals(headers.get("Cookie"))
+							&& "Bearer fixture".equals(headers.getFirst("Authorization"));
+					exchange.sendResponseHeaders(ok ? 204 : 403, -1);
+				}
+			});
+			downstream.start();
+			registry.add("app.gateway.interaction-service-uri",
+					() -> "http://localhost:" + downstream.getAddress().getPort());
+		}
+
+		@org.junit.jupiter.api.AfterAll
+		static void stop() {
+			downstream.stop(0);
+		}
+
+		@Test
+		void forwardsOnlyTheFreshPairOnTheWire(@Autowired MockMvc mvc) throws Exception {
+			mvc.perform(post("/interaction-service/likes/counts")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer fixture")
+				.header(HttpHeaders.COOKIE, "session=fixture")
+				.header("X-XSRF-TOKEN", "external")
+				.contentType("application/json").content("[]")).andExpect(status().isNoContent());
+		}
+
+	}
+
+	@Nested
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	class RouteBeanWiring {
 
@@ -87,7 +147,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	@TestPropertySource(properties = { "app.gateway.rate-limit.capacity=2",
 			"app.gateway.rate-limit.refill-tokens=1", "app.gateway.rate-limit.refill-period-seconds=3600" })
@@ -132,7 +192,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	class KeyResolverBranches {
 
@@ -211,7 +271,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	class AllRoutesProxyThroughTheFilter {
 
@@ -241,7 +301,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	@TestPropertySource(properties = { "app.gateway.rate-limit.capacity=2",
 			"app.gateway.rate-limit.refill-tokens=1", "app.gateway.rate-limit.refill-period-seconds=3600" })
@@ -270,7 +330,7 @@ class GatewayRoutesConfigurationTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@AutoConfigureMockMvc
 	@TestPropertySource(properties = "app.gateway.user-service-uri=http://127.0.0.1:65530")
 	class RouteUriWithoutTrailingSlash {

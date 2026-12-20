@@ -16,8 +16,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.web.client.ClientHttpRequestFactories;
-import org.springframework.boot.web.client.ClientHttpRequestFactorySettings;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -99,7 +99,7 @@ public class KeycloakClient {
 	}
 
 	private static ClientHttpRequestFactory buildRequestFactory() {
-		return ClientHttpRequestFactories.get(ClientHttpRequestFactorySettings.DEFAULTS
+		return ClientHttpRequestFactoryBuilder.detect().build(HttpClientSettings.defaults()
 			.withConnectTimeout(CONNECT_TIMEOUT)
 			.withReadTimeout(READ_TIMEOUT));
 	}

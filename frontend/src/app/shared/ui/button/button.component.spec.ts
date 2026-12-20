@@ -20,7 +20,7 @@ describe('ButtonComponent', () => {
     await render(HostComponent);
     const btn = screen.getByRole('button', { name: 'Go' });
     expect(btn.className).toContain('bg-brand');
-    expect(btn.className).toContain('h-10'); // md
+    expect(btn.className).toContain('min-h-11'); // md
   });
 
   it('adds w-full when block is set', async () => {

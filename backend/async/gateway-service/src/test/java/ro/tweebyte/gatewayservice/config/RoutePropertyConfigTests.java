@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.TestPropertySource;
@@ -35,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RoutePropertyConfigTests {
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	class DefaultProperties {
 
 		@Autowired
@@ -50,7 +51,7 @@ class RoutePropertyConfigTests {
 	}
 
 	@Nested
-	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+	@SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 	@TestPropertySource(properties = { "app.gateway.user-service-uri=http://stub-user:9991/",
 			"app.gateway.tweet-service-uri=http://stub-tweet:9992/",
 			"app.gateway.interaction-service-uri=http://stub-interaction:9993/" })

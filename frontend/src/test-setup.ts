@@ -3,7 +3,7 @@
  * AnalogJS helper, then installs the handful of browser APIs jsdom lacks but our
  * components rely on (object URLs, matchMedia, IntersectionObserver).
  */
-import '@analogjs/vite-plugin-angular/setup-vitest';
+import '@analogjs/vitest-angular/setup-zone';
 
 import { getTestBed } from '@angular/core/testing';
 import {

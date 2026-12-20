@@ -9,11 +9,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Repository;
 
 import ro.tweebyte.tweetservice.entity.TweetEntity;
@@ -21,9 +21,8 @@ import ro.tweebyte.tweetservice.entity.TweetEntity;
 @Repository
 public interface TweetRepository extends JpaRepository<TweetEntity, UUID> {
 
-	@NonNull
 	@EntityGraph(attributePaths = { "mentions", "hashtags" })
-	Optional<TweetEntity> findById(@NonNull UUID id);
+	@NonNull Optional<TweetEntity> findById(@NonNull UUID id);
 
 	@EntityGraph(attributePaths = { "mentions", "hashtags" })
 	Optional<TweetEntity> findByIdAndUserId(UUID id, UUID userId);

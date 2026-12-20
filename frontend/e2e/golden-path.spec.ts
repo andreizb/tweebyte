@@ -1,6 +1,7 @@
 import { test, expect } from './coverage-fixture';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { composeFreshPost } from './helpers';
 
 /**
  * The Tweebyte golden path, end-to-end against the MSW mock backend (no Spring needed):
@@ -65,7 +66,7 @@ test.describe('Golden path (MSW)', () => {
 
   test('open a tweet, like it, retweet it, and reply', async ({ page }) => {
     await login(page);
-    const firstCard = page.getByTestId('feed-list').locator('li').first();
+    const firstCard = await composeFreshPost(page, 'A post for the conversation');
 
     // Like from the card (optimistic).
     const likeBtn = firstCard.getByRole('button', { name: 'Like' });

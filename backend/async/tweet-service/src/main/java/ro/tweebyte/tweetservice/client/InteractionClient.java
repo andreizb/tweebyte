@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
+import io.github.resilience4j.bulkhead.annotation.Bulkhead.Type;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
@@ -71,7 +72,7 @@ public class InteractionClient {
 
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getRepliesCountFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<Long> getRepliesCount(UUID tweetId) {
 		return CompletableFuture.supplyAsync(
@@ -85,7 +86,7 @@ public class InteractionClient {
 
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getLikesCountFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<Long> getLikesCount(UUID tweetId) {
 		return CompletableFuture.supplyAsync(
@@ -99,7 +100,7 @@ public class InteractionClient {
 
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getRetweetsCountFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<Long> getRetweetsCount(UUID tweetId) {
 		return CompletableFuture.supplyAsync(
@@ -113,7 +114,7 @@ public class InteractionClient {
 
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getTopReplyFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<ReplyDto> getTopReply(UUID tweetId) {
 		return CompletableFuture.supplyAsync(
@@ -130,12 +131,17 @@ public class InteractionClient {
 	// single-id calls above.
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getTweetInteractionsFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<Map<UUID, TweetInteractionsDto>> getTweetInteractions(List<UUID> tweetIds) {
 		return CompletableFuture.supplyAsync(() -> {
 			List<TweetInteractionsEntryDto> entries = this.restClient.post()
 				.uri("tweets/interactions")
+				.headers(headers -> {
+					String nonce = UUID.randomUUID().toString();
+					headers.set("Cookie", "XSRF-TOKEN=" + nonce);
+					headers.set("X-XSRF-TOKEN", nonce);
+				})
 				.body(tweetIds)
 				.retrieve()
 				.body(new ParameterizedTypeReference<List<TweetInteractionsEntryDto>>() {
@@ -159,7 +165,7 @@ public class InteractionClient {
 
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getRepliesForTweetFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<List<ReplyDto>> getRepliesForTweet(UUID tweetId) {
 		return CompletableFuture.supplyAsync(() -> this.restClient.get()
@@ -175,7 +181,7 @@ public class InteractionClient {
 
 	@CircuitBreaker(name = "interactionClient", fallbackMethod = "getFollowedIdsFallback")
 	@Retry(name = "interactionClient")
-	@Bulkhead(name = "interactionClient", type = Bulkhead.Type.SEMAPHORE)
+	@Bulkhead(name = "interactionClient", type = Type.SEMAPHORE)
 	@TimeLimiter(name = "interactionClient")
 	public CompletableFuture<List<UUID>> getFollowedIds(UUID userId) {
 		return CompletableFuture.supplyAsync(() -> {

@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -577,7 +578,7 @@ public class TweetSteps {
 			conn.disconnect();
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(method + " SSE " + path + " failed: " + ex.getMessage(), ex);
+			throw new UncheckedIOException(method + " SSE " + path + " failed: " + ex.getMessage(), ex);
 		}
 	}
 

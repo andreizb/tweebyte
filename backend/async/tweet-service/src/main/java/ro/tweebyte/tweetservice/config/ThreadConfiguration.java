@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -62,6 +63,9 @@ import org.springframework.context.annotation.Primary;
 @Slf4j
 public class ThreadConfiguration {
 
+	@Value("${spring.threads.virtual.enabled:false}")
+	private boolean virtualThreads;
+
 	@Value("${app.concurrency.stream.pool-size:200}")
 	private int streamPoolSize;
 
@@ -84,12 +88,19 @@ public class ThreadConfiguration {
 	@Bean(name = "ioExecutor")
 	@Primary
 	public ExecutorService ioExecutor() {
-		return Executors.newFixedThreadPool(this.ioPoolSize);
+		return Executors.newFixedThreadPool(this.ioPoolSize, threadFactory("io-"));
+	}
+
+	private ThreadFactory threadFactory(String prefix) {
+		if (this.virtualThreads) {
+			return Thread.ofVirtual().name(prefix, 0).factory();
+		}
+		return Executors.defaultThreadFactory();
 	}
 
 	@Bean(name = "httpClientExecutor")
 	public ExecutorService httpClientExecutor() {
-		return Executors.newFixedThreadPool(this.httpClientPoolSize);
+		return Executors.newFixedThreadPool(this.httpClientPoolSize, threadFactory("http-client-"));
 	}
 
 	@Bean(name = "streamExecutor")
@@ -126,7 +137,7 @@ public class ThreadConfiguration {
 			.register(registry);
 		RejectedExecutionHandler countingHandler = new CountingRejectionHandler(baseHandler, rejectionCounter);
 		return new BusyTrackingThreadPoolExecutor(this.streamPoolSize, this.streamPoolSize, 60L, TimeUnit.SECONDS,
-				queue, countingHandler, workerBusyNanos);
+				queue, threadFactory("stream-"), countingHandler, workerBusyNanos);
 	}
 
 	/**
@@ -141,8 +152,9 @@ public class ThreadConfiguration {
 		private final ThreadLocal<Long> taskStartNanos = ThreadLocal.withInitial(() -> 0L);
 
 		BusyTrackingThreadPoolExecutor(int corePoolSize, int maximumPoolSize, long keepAliveTime, TimeUnit unit,
-				BlockingQueue<Runnable> workQueue, RejectedExecutionHandler handler, AtomicLong busyNanos) {
-			super(corePoolSize, maximumPoolSize, keepAliveTime, unit, workQueue, handler);
+				BlockingQueue<Runnable> workQueue, ThreadFactory threadFactory, RejectedExecutionHandler handler,
+				AtomicLong busyNanos) {
+			super(corePoolSize, maximumPoolSize, keepAliveTime, unit, workQueue, threadFactory, handler);
 			this.busyNanos = busyNanos;
 		}
 

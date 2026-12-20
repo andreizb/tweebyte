@@ -8,6 +8,7 @@ package ro.tweebyte.equivalence.support;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -105,7 +106,7 @@ public final class RestApi {
 			out.write(("--" + MULTIPART_BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(ex);
+			throw new UncheckedIOException(ex);
 		}
 		String contentType = "multipart/form-data; boundary=" + MULTIPART_BOUNDARY;
 		request("POST", path, bearer, contentType, out.toByteArray(), null);
@@ -157,7 +158,7 @@ public final class RestApi {
 			conn.disconnect();
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(method + " " + path + " failed: " + ex.getMessage(), ex);
+			throw new UncheckedIOException(method + " " + path + " failed: " + ex.getMessage(), ex);
 		}
 		finally {
 			if (conn != null) {
@@ -202,7 +203,7 @@ public final class RestApi {
 			out.write(("--" + MULTIPART_BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(ex);
+			throw new UncheckedIOException(ex);
 		}
 		return out.toByteArray();
 	}
@@ -219,7 +220,7 @@ public final class RestApi {
 			out.write(("--" + MULTIPART_BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
 		}
 		catch (IOException ex) {
-			throw new RuntimeException(ex);
+			throw new UncheckedIOException(ex);
 		}
 		return out.toByteArray();
 	}
