@@ -312,6 +312,23 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Verify the non-root frontend image
+        run: |
+          set -euo pipefail
+          docker build --tag tweebyte-frontend-ci .
+          container=$(docker run --detach --rm \
+            --sysctl net.ipv4.ip_unprivileged_port_start=80 tweebyte-frontend-ci)
+          trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
+          test "$(docker inspect --format '{{.Config.User}}' "$container")" = nginx:nginx
+          for _ in {1..20}; do
+            if docker exec "$container" wget -qO- http://127.0.0.1/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$container"
+          exit 1
+
   integrations:
     name: Check optional CI/CD integrations
     runs-on: ubuntu-latest
