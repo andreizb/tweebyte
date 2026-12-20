@@ -38,7 +38,7 @@ describe('ComposeBoxComponent', () => {
 
   it('renders a textarea with the default placeholder', async () => {
     await renderBox(vi.fn());
-    const textarea = screen.getByPlaceholderText('What is happening?!');
+    const textarea = screen.getByLabelText('Compose a new post');
     expect(textarea.tagName.toLowerCase()).toBe('textarea');
   });
 

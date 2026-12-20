@@ -15,21 +15,21 @@ import { ComposeBoxComponent } from '../../shared/ui/compose-box/compose-box.com
   imports: [ComposeBoxComponent],
   host: { class: 'block' },
   template: `
-    <header class="flex items-center gap-4 border-b border-border px-4 py-3">
+    <header class="page-heading">
       <button
         type="button"
-        class="grid h-9 w-9 place-items-center rounded-full hover:bg-accent"
+        class="icon-control"
         (click)="back()"
         aria-label="Back"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-      <h1 class="text-xl font-bold">New post</h1>
+      <h1>New post</h1>
     </header>
 
-    <tb-compose-box placeholder="What is happening?!" (posted)="onPosted($event)" />
+    <tb-compose-box (posted)="onPosted($event)" />
   `
 })
 export class ComposePage {

@@ -8,6 +8,7 @@ import {
   output,
   signal
 } from '@angular/core';
+import { A11yModule } from '@angular/cdk/a11y';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { switchMap, of, Observable, finalize } from 'rxjs';
 import { MediaIdResponse } from '../../core/api/models/media.model';
@@ -28,17 +29,16 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
   selector: 'tb-edit-profile-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ButtonComponent],
+  imports: [A11yModule, ReactiveFormsModule, ButtonComponent],
   template: `
     <div
-      class="fixed inset-0 z-50 grid place-items-center p-4"
+      class="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4"
       data-testid="edit-profile-dialog"
     >
-      <!-- Click-to-dismiss backdrop: a real button so it is keyboard-focusable and the
-           dismiss affordance is exposed to assistive tech without an a11y violation. -->
       <button
         type="button"
-        class="absolute inset-0 -z-10 h-full w-full cursor-default bg-black/50"
+        class="fixed inset-0 -z-10 h-full w-full cursor-default bg-black/50"
+        tabindex="-1"
         aria-label="Close dialog"
         (click)="dismissed.emit()"
       ></button>
@@ -46,13 +46,15 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
         role="dialog"
         aria-modal="true"
         aria-label="Edit profile"
-        class="w-full max-w-lg rounded-2xl border border-border bg-background p-5 shadow-xl"
+        class="surface w-full max-w-lg p-5 shadow-xl sm:p-6"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
       >
         <div class="mb-4 flex items-center justify-between">
           <h2 class="text-xl font-bold">Edit profile</h2>
           <button
             type="button"
-            class="grid h-9 w-9 place-items-center rounded-full hover:bg-accent"
+            class="icon-control"
             (click)="dismissed.emit()"
             aria-label="Close"
           >
@@ -64,22 +66,26 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
 
         <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-4" novalidate>
           <div class="flex items-center gap-3">
-            <label class="grid h-16 w-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full border border-dashed border-input bg-secondary text-xs text-muted-foreground hover:border-ring">
+            <label class="grid h-14 w-14 shrink-0 cursor-pointer place-items-center rounded-full border border-dashed border-input bg-accent text-accent-foreground focus-within:ring-2 focus-within:ring-ring hover:border-ring">
               @if (avatarPreview()) {
-                <img [src]="avatarPreview()!" alt="New avatar preview" class="h-full w-full object-cover" />
+                <img [src]="avatarPreview()!" alt="New avatar preview" class="h-full w-full rounded-full object-cover" />
               } @else {
-                <span>Avatar</span>
+                <span class="text-2xl leading-none" aria-hidden="true">+</span>
               }
-              <input type="file" accept="image/*" class="hidden" (change)="onAvatar($event)" aria-label="Change avatar" />
+              <input type="file" accept="image/*" class="sr-only" (change)="onAvatar($event)" aria-label="Change avatar" />
             </label>
-            <p class="text-xs text-muted-foreground">Optional — pre-uploaded via /media before saving.</p>
+            <div>
+              <p class="text-sm font-semibold">Profile photo</p>
+              <p class="text-xs text-muted-foreground">Optional</p>
+            </div>
           </div>
 
           <label class="flex flex-col gap-1.5">
             <span class="text-sm font-medium">Username</span>
             <input
               formControlName="userName"
-              class="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              cdkFocusInitial
+              class="field"
             />
           </label>
 
@@ -89,11 +95,11 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
               formControlName="biography"
               rows="3"
               maxlength="160"
-              class="resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              class="field resize-y"
             ></textarea>
           </label>
 
-          <label class="flex items-center gap-2 text-sm">
+          <label class="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" formControlName="isPrivate" class="h-4 w-4 rounded border-input accent-brand" />
             Private account
           </label>

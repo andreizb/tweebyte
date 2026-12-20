@@ -46,23 +46,23 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
   ],
   host: { class: 'block' },
   template: `
-    <header class="sticky top-0 z-20 flex items-center gap-4 border-b border-border bg-background/80 px-4 py-3 backdrop-blur">
+    <header class="page-heading">
       <button
         type="button"
-        class="grid h-9 w-9 place-items-center rounded-full hover:bg-accent"
+        class="icon-control"
         (click)="back()"
         aria-label="Back"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-      <h1 class="truncate text-xl font-bold">{{ user()?.user_name ?? 'Profile' }}</h1>
+      <h1>Profile</h1>
     </header>
 
     @if (user(); as u) {
-      <section class="border-b border-border px-4 py-4">
-        <div class="flex items-start justify-between">
+      <section class="surface p-5 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <tb-avatar [mediaId]="u.profile_picture_id" [name]="u.user_name ?? '?'" size="lg" />
           @if (!isMe()) {
             <tb-follow-button
@@ -74,7 +74,7 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
           } @else {
             <button
               type="button"
-              class="rounded-full border border-border px-4 py-1.5 text-sm font-semibold hover:bg-accent"
+              class="min-h-11 rounded-lg border border-input px-4 text-sm font-semibold transition-colors hover:bg-accent"
               (click)="editing.set(true)"
             >
               Edit profile
@@ -82,17 +82,17 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
           }
         </div>
 
-        <h2 class="mt-3 text-xl font-extrabold">{{ u.user_name }}</h2>
-        <p class="text-sm text-muted-foreground">&#64;{{ u.user_name }}</p>
+        <h2 class="mt-4 break-words text-2xl font-bold tracking-tight">{{ u.user_name }}</h2>
+        <p class="break-all text-sm text-muted-foreground">&#64;{{ u.user_name }}</p>
 
         @if (u.biography) {
-          <p class="mt-2 whitespace-pre-wrap text-[15px]">{{ u.biography }}</p>
+          <p class="mt-3 whitespace-pre-wrap break-words leading-relaxed">{{ u.biography }}</p>
         }
 
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           @if (u.is_private) {
             <span class="inline-flex items-center gap-1">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
               Private
             </span>
           }
@@ -101,7 +101,7 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
           }
         </div>
 
-        <div class="mt-3 flex gap-5 text-sm">
+        <div class="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-4 text-sm tabular-nums">
           <span><span class="font-bold text-foreground">{{ following() | tbCompactNumber: false }}</span>
             <span class="text-muted-foreground">Following</span></span>
           <span><span class="font-bold text-foreground">{{ followers() | tbCompactNumber: false }}</span>
@@ -109,28 +109,30 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
         </div>
       </section>
 
-      <!-- Tweets -->
-      @if (tweetsLoading()) {
-        <div class="px-4 py-6 text-center" data-testid="profile-tweets-loading">
-          <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-muted-foreground border-r-transparent"></span>
-        </div>
-      } @else if (tweets().length === 0) {
-        <p class="px-4 py-10 text-center text-sm text-muted-foreground" data-testid="profile-tweets-empty">
-          @if (isMe()) {
-            You haven't posted yet.
-          } @else {
-            &#64;{{ u.user_name }} hasn't posted yet.
-          }
-        </p>
-      } @else {
-        <ul data-testid="profile-tweets">
-          @for (t of tweets(); track t.id) {
-            <li><tb-tweet-card [tweet]="t" /></li>
-          }
-        </ul>
-      }
+      <section class="surface mt-5" aria-labelledby="profile-posts">
+        <h2 id="profile-posts" class="section-heading border-b border-border px-4 py-3.5 sm:px-5">Posts</h2>
+        @if (tweetsLoading()) {
+          <div class="px-4 py-6 text-center" role="status" aria-label="Loading posts" data-testid="profile-tweets-loading">
+            <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-muted-foreground border-r-transparent"></span>
+          </div>
+        } @else if (tweets().length === 0) {
+          <p class="px-4 py-10 text-center text-sm text-muted-foreground" data-testid="profile-tweets-empty">
+            @if (isMe()) {
+              You haven't posted yet.
+            } @else {
+              &#64;{{ u.user_name }} hasn't posted yet.
+            }
+          </p>
+        } @else {
+          <ul data-testid="profile-tweets">
+            @for (t of tweets(); track t.id) {
+              <li><tb-tweet-card [tweet]="t" /></li>
+            }
+          </ul>
+        }
+      </section>
     } @else if (loading()) {
-      <div class="px-4 py-6" data-testid="profile-skeleton">
+      <div class="surface p-5 sm:p-6" role="status" aria-label="Loading profile" data-testid="profile-skeleton">
         <div class="skeleton h-20 w-20 rounded-full"></div>
         <div class="mt-4 space-y-2">
           <div class="skeleton h-4 w-1/3"></div>
@@ -138,7 +140,7 @@ import { EditProfileDialogComponent } from './edit-profile.dialog';
         </div>
       </div>
     } @else {
-      <div class="flex flex-col items-center gap-2 px-4 py-16 text-center" data-testid="profile-notfound">
+      <div class="surface empty-state" data-testid="profile-notfound">
         <h2 class="text-xl font-bold">This account doesn't exist</h2>
         <p class="text-muted-foreground">Try searching for another.</p>
       </div>
