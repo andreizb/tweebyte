@@ -10,6 +10,7 @@ import { Trend, Counter } from 'k6/metrics';
 import exec from 'k6/execution';
 import { sleep } from 'k6';
 
+const gatewayHeaders = __ENV.TWEEBYTE_GATEWAY_TOKEN ? { Authorization: 'Bearer ' + __ENV.TWEEBYTE_GATEWAY_TOKEN } : {};
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:9091';
 const API_PATH = __ENV.API_PATH || '/media/d6ba0eab-a599-5d12-ba74-4be057e9c2ee';
 const CONCURRENCY = Number(__ENV.CONCURRENCY || 8);
@@ -49,7 +50,7 @@ export function getMedia() {
   const isMain = exec.scenario.name === 'main';
   const url = `${BASE_URL}${API_PATH}`;
   const res = http.get(url, {
-    headers: { Connection: 'keep-alive' },
+    headers: { ...gatewayHeaders, Connection: 'keep-alive' },
     tags: { name: API_PATH },
   });
 

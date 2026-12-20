@@ -34,7 +34,12 @@ out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
 maven() {
   local module="$1"
   shift
-  "$wrapper" -B -ntp -f "$root/$module/pom.xml" -DskipTests "$@"
+  local alignment=()
+  if [[ ${TWEEBYTE_PHASE_B:-0} == 1 && ( $module == "$service-service" || $module == quarkus-persistence ) ]]; then
+    alignment=(-Pphase-b)
+  fi
+  if [[ ${TWEEBYTE_PHASE_B:-0} == 1 ]]; then alignment+=(-Dproject.build.outputTimestamp=2024-01-01T00:00:00Z); fi
+  "$wrapper" "${alignment[@]}" -B -ntp -f "$root/$module/pom.xml" -DskipTests "$@"
 }
 
 maven sql-provider-spi install
@@ -58,5 +63,14 @@ else
   mv -- "${jars[0]}" "$out/app.jar"
   printf '#!/bin/sh\ndir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit\nexec java -cp "$dir/app.jar:$dir/lib/*" %s "$@"\n' \
     "$application" > "$out/start"
+fi
+if [[ ${TWEEBYTE_PHASE_B:-0} == 1 ]]; then
+  if [[ $provider == quarkus ]]; then
+    maven quarkus-persistence -Pspring-service "-Dtweebyte.service.artifact=$artifact" dependency:tree \
+      -Dscope=runtime -DoutputType=json "-DoutputFile=$out/runtime-tree.json"
+  else
+    maven "$service-service" "-Psql-provider,$profile" dependency:tree \
+      -Dscope=runtime -DoutputType=json "-DoutputFile=$out/runtime-tree.json"
+  fi
 fi
 chmod 755 "$out/start"

@@ -23,8 +23,8 @@ import ro.tweebyte.interactionservice.entity.LikeEntity;
 import ro.tweebyte.interactionservice.mapper.LikeMapper;
 import ro.tweebyte.interactionservice.model.LikeDto;
 import ro.tweebyte.interactionservice.model.TweetCount;
-import ro.tweebyte.interactionservice.repository.LikeRepository;
-import ro.tweebyte.interactionservice.repository.ReplyRepository;
+import ro.tweebyte.interactionservice.repository.LikeStore;
+import ro.tweebyte.interactionservice.repository.ReplyStore;
 
 @Service
 @RequiredArgsConstructor
@@ -34,9 +34,9 @@ public class LikeService {
 
 	private final TweetService tweetService;
 
-	private final LikeRepository likeRepository;
+	private final LikeStore likeRepository;
 
-	private final ReplyRepository replyRepository;
+	private final ReplyStore replyRepository;
 
 	private final LikeMapper likeMapper;
 

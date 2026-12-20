@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Mono;
 
@@ -31,6 +33,12 @@ public class TweetHashtagRepositoryCustomImpl implements TweetHashtagRepositoryC
 
 	private final DatabaseClient databaseClient;
 
+	@Autowired(required = false)
+	private TweetColumns columns = TweetColumns.POSTGRES;
+
+	@Value("${tweebyte.database.engine:postgresql}")
+	private String engine = "postgresql";
+
 	@Override
 	public Mono<Void> deleteLinks(UUID tweetId, Collection<UUID> hashtagIds) {
 		if (hashtagIds.isEmpty()) {
@@ -42,9 +50,9 @@ public class TweetHashtagRepositoryCustomImpl implements TweetHashtagRepositoryC
 			.collect(Collectors.joining(", "));
 		DatabaseClient.GenericExecuteSpec spec = this.databaseClient
 			.sql("DELETE FROM tweet_hashtag WHERE tweet_id = :tweetId AND hashtag_id IN (" + placeholders + ")")
-			.bind("tweetId", tweetId);
+			.bind("tweetId", this.columns.bindId(tweetId));
 		for (int i = 0; i < ids.size(); i++) {
-			spec = spec.bind("h" + i, ids.get(i));
+			spec = spec.bind("h" + i, this.columns.bindId(ids.get(i)));
 		}
 		return spec.then();
 	}
@@ -57,7 +65,7 @@ public class TweetHashtagRepositoryCustomImpl implements TweetHashtagRepositoryC
 		List<UUID> ids = new ArrayList<>(hashtagIds);
 		DatabaseClient.GenericExecuteSpec spec = this.databaseClient
 			.sql("INSERT INTO tweet_hashtag (tweet_id, hashtag_id) VALUES " + insertValuesClause(ids))
-			.bind("tweetId", tweetId);
+			.bind("tweetId", this.columns.bindId(tweetId));
 		spec = bindNewLinkIds(spec, ids);
 		return spec.then();
 	}
@@ -69,6 +77,10 @@ public class TweetHashtagRepositoryCustomImpl implements TweetHashtagRepositoryC
 		}
 		if (staleHashtagIds.isEmpty()) {
 			return insertLinks(tweetId, newHashtagIds);
+		}
+		if (!"postgresql".equals(this.engine)) {
+			// The enclosing tweet-update transaction owns both statements and their rollback.
+			return deleteLinks(tweetId, staleHashtagIds).then(Mono.defer(() -> insertLinks(tweetId, newHashtagIds)));
 		}
 		// Both directions have work: fold the prune and the add into one data-modifying CTE
 		// so the diff is a single round-trip. The deleted (stale) and inserted (new) join
@@ -83,9 +95,9 @@ public class TweetHashtagRepositoryCustomImpl implements TweetHashtagRepositoryC
 			.sql("WITH del AS (DELETE FROM tweet_hashtag WHERE tweet_id = :tweetId AND hashtag_id IN ("
 					+ stalePlaceholders + ") RETURNING hashtag_id) "
 					+ "INSERT INTO tweet_hashtag (tweet_id, hashtag_id) VALUES " + insertValuesClause(fresh))
-			.bind("tweetId", tweetId);
+			.bind("tweetId", this.columns.bindId(tweetId));
 		for (int i = 0; i < stale.size(); i++) {
-			spec = spec.bind("s" + i, stale.get(i));
+			spec = spec.bind("s" + i, this.columns.bindId(stale.get(i)));
 		}
 		spec = bindNewLinkIds(spec, fresh);
 		return spec.then();
@@ -97,11 +109,11 @@ public class TweetHashtagRepositoryCustomImpl implements TweetHashtagRepositoryC
 			.collect(Collectors.joining(", "));
 	}
 
-	private static DatabaseClient.GenericExecuteSpec bindNewLinkIds(DatabaseClient.GenericExecuteSpec spec,
+	private DatabaseClient.GenericExecuteSpec bindNewLinkIds(DatabaseClient.GenericExecuteSpec spec,
 			List<UUID> ids) {
 		DatabaseClient.GenericExecuteSpec bound = spec;
 		for (int i = 0; i < ids.size(); i++) {
-			bound = bound.bind("h" + i, ids.get(i));
+			bound = bound.bind("h" + i, this.columns.bindId(ids.get(i)));
 		}
 		return bound;
 	}

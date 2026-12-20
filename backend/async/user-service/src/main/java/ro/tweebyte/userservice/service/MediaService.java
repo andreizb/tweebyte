@@ -46,7 +46,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import ro.tweebyte.userservice.entity.MediaAssetEntity;
 import ro.tweebyte.userservice.exception.UnsupportedMediaTypeException;
-import ro.tweebyte.userservice.repository.MediaAssetRepository;
+import ro.tweebyte.userservice.repository.MediaAssetStore;
 
 @Service
 @RequiredArgsConstructor
@@ -63,7 +63,10 @@ public class MediaService {
 	@Qualifier("cpuExecutor")
 	private final ExecutorService cpuExecutor;
 
-	private final MediaAssetRepository repository;
+	@Qualifier("ioExecutor")
+	private final ExecutorService ioExecutor;
+
+	private final MediaAssetStore repository;
 
 	private final MediaCache cache;
 
@@ -78,7 +81,7 @@ public class MediaService {
 			byte[] bytes = file.getBytes();
 			String contentType = (file.getContentType() != null) ? file.getContentType()
 					: MediaType.APPLICATION_OCTET_STREAM_VALUE;
-			UUID id = store(bytes,
+			return store(bytes,
 					checksum -> MediaAssetEntity.builder()
 						.id(UUID.nameUUIDFromBytes(bytes))
 						.contentType(contentType)
@@ -87,8 +90,7 @@ public class MediaService {
 						.createdAt(LocalDateTime.now())
 						.data(bytes)
 						.isInsertable(true)
-						.build());
-			return CompletableFuture.completedFuture(ResponseEntity.ok(Map.of("id", id.toString())));
+						.build()).thenApply(id -> ResponseEntity.ok(Map.of("id", id.toString())));
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException(ex);
@@ -104,14 +106,19 @@ public class MediaService {
 	// re-previews the one seeded source, is a pure-CPU cache hit after warmup and
 	// never re-hashes. 404 if the source original does not exist.
 	public CompletableFuture<ResponseEntity<Map<String, String>>> preview(UUID sourceId, String password) {
-		return CompletableFuture.supplyAsync(() -> {
-			MediaAssetEntity source = resolveAsset(sourceId);
+		return resolveAsset(sourceId).thenCompose(source -> {
 			if (source == null) {
-				return ResponseEntity.notFound().build();
+				return CompletableFuture.completedFuture(ResponseEntity.notFound().build());
 			}
-			try {
-				byte[] result = derivePreview(source);
-				UUID id = store(result,
+			return CompletableFuture.supplyAsync(() -> {
+				try {
+					return derivePreview(source);
+				}
+				catch (IOException ex) {
+					throw new UncheckedIOException(ex);
+				}
+			}, this.cpuExecutor)
+				.thenCompose(result -> store(result,
 						checksum -> MediaAssetEntity.builder()
 							.id(UUID.nameUUIDFromBytes(result))
 							.contentType(MediaType.IMAGE_JPEG_VALUE)
@@ -122,45 +129,37 @@ public class MediaService {
 							.sourceMediaId(sourceId)
 							.accessHash(this.passwordEncoder.encode(password))
 							.isInsertable(true)
-							.build());
-				return ResponseEntity.ok(Map.of("id", id.toString()));
-			}
-			catch (IOException ex) {
-				throw new UncheckedIOException(ex);
-			}
-		}, this.cpuExecutor);
+							.build()))
+				.thenApply(id -> ResponseEntity.ok(Map.of("id", id.toString())));
+		});
 	}
 
 	// Content-addressed store. entityFactory receives the CRC32 and is invoked ONLY
 	// on a cache+DB miss, so any per-insert cost it carries (e.g. the preview's
 	// bcrypt) is paid once per distinct content, never on dedup hits.
-	private UUID store(byte[] data, LongFunction<MediaAssetEntity> entityFactory) {
+	private CompletableFuture<UUID> store(byte[] data, LongFunction<MediaAssetEntity> entityFactory) {
 		long checksum = crc32(data);
 
 		MediaAssetEntity cached = this.cache.getByChecksum(checksum);
 		if (cached != null) {
-			return cached.getId();
+			return CompletableFuture.completedFuture(cached.getId());
 		}
 
-		return this.repository.findByChecksum(checksum).map(existing -> {
-			this.cache.put(existing);
-			return existing.getId();
-		}).orElseGet(() -> {
-			MediaAssetEntity saved = this.repository.save(entityFactory.apply(checksum));
-			this.cache.put(saved);
-			return saved.getId();
-		});
+		return CompletableFuture.supplyAsync(() -> this.repository.findByChecksum(checksum), this.ioExecutor)
+			.thenCompose(found -> found.map(CompletableFuture::completedFuture)
+				.orElseGet(() -> CompletableFuture.supplyAsync(() -> entityFactory.apply(checksum), this.cpuExecutor)
+					.thenApplyAsync(this.repository::save, this.ioExecutor)))
+			.thenApply(asset -> {
+				this.cache.put(asset);
+				return asset.getId();
+			});
 	}
 
 	// Stream the resident asset bytes through the same
 	// 64 KiB-chunk / 6.25 MB/s throttle the workload measures. The seeder GETs the
 	// blob once to warm the cache; the DB is the off-path cache-miss fallback.
 	public CompletableFuture<ResponseEntity<StreamingResponseBody>> download(UUID id) {
-		MediaAssetEntity asset = resolveAsset(id);
-		if (asset == null) {
-			return CompletableFuture.completedFuture(ResponseEntity.notFound().build());
-		}
-		return CompletableFuture.completedFuture(streamResponse(asset));
+		return resolveAsset(id).thenApply(asset -> (asset != null) ? streamResponse(asset) : ResponseEntity.notFound().build());
 	}
 
 	// Reveal the original behind a gated preview: bcrypt-verify the supplied password
@@ -170,18 +169,14 @@ public class MediaService {
 	// the CPU pool. 404 when the id is not a gated preview (or its source is gone),
 	// 403 on a password mismatch.
 	public CompletableFuture<ResponseEntity<StreamingResponseBody>> reveal(UUID previewId, String password) {
-		MediaAssetEntity preview = resolveAsset(previewId);
-		if (preview == null || preview.getSourceMediaId() == null || preview.getAccessHash() == null) {
-			return CompletableFuture.completedFuture(ResponseEntity.notFound().build());
-		}
-		if (!this.passwordEncoder.matches(password, preview.getAccessHash())) {
-			return CompletableFuture.completedFuture(ResponseEntity.status(HttpStatus.FORBIDDEN).build());
-		}
-		MediaAssetEntity original = resolveAsset(preview.getSourceMediaId());
-		if (original == null) {
-			return CompletableFuture.completedFuture(ResponseEntity.notFound().build());
-		}
-		return CompletableFuture.completedFuture(streamResponse(original));
+		return resolveAsset(previewId).thenCompose(preview -> {
+			if (preview == null || preview.getSourceMediaId() == null || preview.getAccessHash() == null) {
+				return CompletableFuture.completedFuture(ResponseEntity.notFound().build());
+			}
+			return CompletableFuture.supplyAsync(() -> this.passwordEncoder.matches(password, preview.getAccessHash()),
+					this.cpuExecutor).thenCompose(matches -> matches ? download(preview.getSourceMediaId())
+							: CompletableFuture.completedFuture(ResponseEntity.status(HttpStatus.FORBIDDEN).build()));
+		});
 	}
 
 	private ResponseEntity<StreamingResponseBody> streamResponse(MediaAssetEntity asset) {
@@ -241,23 +236,26 @@ public class MediaService {
 	}
 
 	public CompletableFuture<ResponseEntity<Map<String, Boolean>>> exists(UUID id) {
-		boolean present = this.cache.getById(id) != null || this.repository.existsById(id);
-		return CompletableFuture.completedFuture(ResponseEntity.ok(Map.of("exists", present)));
+		if (this.cache.getById(id) != null) {
+			return CompletableFuture.completedFuture(ResponseEntity.ok(Map.of("exists", true)));
+		}
+		return CompletableFuture.supplyAsync(() -> ResponseEntity.ok(Map.of("exists", this.repository.existsById(id))),
+				this.ioExecutor);
 	}
 
 	public void flushCache() {
 		this.cache.flush();
 	}
 
-	private MediaAssetEntity resolveAsset(UUID id) {
+	private CompletableFuture<MediaAssetEntity> resolveAsset(UUID id) {
 		MediaAssetEntity cached = this.cache.getById(id);
 		if (cached != null) {
-			return cached;
+			return CompletableFuture.completedFuture(cached);
 		}
-		return this.repository.findById(id).map(asset -> {
+		return CompletableFuture.supplyAsync(() -> this.repository.findById(id).map(asset -> {
 			this.cache.put(asset);
 			return asset;
-		}).orElse(null);
+		}).orElse(null), this.ioExecutor);
 	}
 
 	private static long crc32(byte[] data) {

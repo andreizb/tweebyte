@@ -1,0 +1,4 @@
+services:
+  api:
+    cpus: ${REPLICA_CPUS:?}
+    mem_limit: ${REPLICA_MEMORY_MIB:?}m

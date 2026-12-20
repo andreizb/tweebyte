@@ -6,6 +6,8 @@
 package ro.tweebyte.persistence.jooq;
 
 import io.r2dbc.spi.ConnectionFactory;
+import org.jooq.SQLDialect;
+import org.jooq.tools.jdbc.JDBCUtils;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Profile;
@@ -20,6 +22,14 @@ import org.springframework.r2dbc.core.DatabaseClient;
 @Profile("jooq")
 @AutoConfiguration(beforeName = "org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration")
 public class JooqR2dbcConfiguration {
+
+	public static SQLDialect dialect(ConnectionFactory pool) {
+		SQLDialect dialect = JDBCUtils.dialect(pool).family();
+		return switch (dialect) {
+			case POSTGRES, MYSQL, MARIADB -> dialect;
+			default -> throw new IllegalArgumentException("Unsupported jOOQ database: " + pool.getMetadata().getName());
+		};
+	}
 
 	@Bean
 	DatabaseClient r2dbcDatabaseClient(ConnectionFactory pool) {

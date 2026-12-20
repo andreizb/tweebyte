@@ -1,0 +1,12 @@
+services:
+  api:
+    depends_on: !override
+      vault-init: {condition: service_completed_successfully}
+      pki: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+    environment:
+      DB_HOST: ${DATA_PRIVATE_IP:?}
+      DB_PORT: ${DATA_PROXY_PORT:-25432}
+    ports: !override ["${SERVICE_PRIVATE_IP:?}:${COLLECTION_PORT:-9192}:9092"]
+  cache:
+    ports: !override ["${SERVICE_PRIVATE_IP:?}:${COLLECTION_CACHE_PORT:-9193}:9092"]

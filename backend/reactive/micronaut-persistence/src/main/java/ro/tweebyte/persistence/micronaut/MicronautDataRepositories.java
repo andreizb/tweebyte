@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import io.micronaut.context.ApplicationContext;
 import reactor.core.publisher.Mono;
+
 import ro.tweebyte.persistence.spi.AsyncSqlProvider.Parameter;
 import ro.tweebyte.persistence.spi.AsyncSqlProvider.QueryResult;
 
@@ -35,6 +36,10 @@ public final class MicronautDataRepositories {
 
 	public MicronautTweetRepository tweets() {
 		return this.context.getBean(MicronautTweetRepository.class);
+	}
+
+	public MicronautShelfRepository shelves() {
+		return this.context.getBean(MicronautShelfRepository.class);
 	}
 
 	public MicronautLikeRepository likes() {

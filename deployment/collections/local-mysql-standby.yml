@@ -1,0 +1,27 @@
+# The launcher attaches the fresh replica before it installs the synthetic data on the primary.
+services:
+  db:
+    command: ["--server-id=1","--log-bin=collections-bin","--binlog-format=ROW"]
+  standby:
+    image: mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    command: ["--server-id=2","--log-bin=collections-bin","--relay-log=collections-relay","--binlog-format=ROW","--read-only=ON"]
+    environment:
+      MYSQL_DATABASE: collections
+      MYSQL_USER: collections
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${COLLECTION_ADMIN_PASSWORD:?}
+    volumes:
+      - standby:/var/lib/mysql
+    ports:
+      - "127.0.0.1:${COLLECTION_STANDBY_PORT:?}:3306"
+    healthcheck:
+      test: ["CMD-SHELL","MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h127.0.0.1 -ucollections -Dcollections -Ne 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+  api:
+    depends_on:
+      standby: {condition: service_healthy}
+volumes:
+  standby:

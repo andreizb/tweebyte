@@ -20,4 +20,12 @@
 		<Bug pattern="EI_EXPOSE_REP2"/>
 	</Match>
 
+	<!-- SQL NULL and an empty JSON array are distinct persisted media values.
+	     MediaIdsJsonTests checks both directions of this converter contract. -->
+	<Match>
+		<Class name="ro.tweebyte.interactionservice.entity.MediaIdsJson"/>
+		<Method name="convertToEntityAttribute" params="java.lang.String"/>
+		<Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+	</Match>
+
 </FindBugsFilter>

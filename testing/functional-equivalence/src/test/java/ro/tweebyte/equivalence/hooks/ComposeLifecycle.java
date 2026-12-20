@@ -56,10 +56,12 @@ public final class ComposeLifecycle {
 	 * remains a strict 2xx check.
 	 */
 	private static final java.util.List<String> STRICT_2XX_PROBES = java.util.List.of(
-			"https://localhost:9091/actuator/health", "https://localhost:9092/actuator/health",
-			"https://localhost:9093/actuator/health");
+			System.getProperty("fe.user.health.url", "https://localhost:9091/actuator/health"),
+			System.getProperty("fe.tweet.health.url", "https://localhost:9092/actuator/health"),
+			System.getProperty("fe.interaction.health.url", "https://localhost:9093/actuator/health"));
 
-	private static final java.util.List<String> ANY_RESPONSE_PROBES = java.util.List.of("https://localhost:8080/");
+	private static final java.util.List<String> ANY_RESPONSE_PROBES = java.util.List.of(
+			System.getProperty("fe.gateway.base.url", "https://localhost:8080") + "/");
 
 	private ComposeLifecycle() {
 	}
@@ -68,19 +70,19 @@ public final class ComposeLifecycle {
 	public static void bringStackUp() throws IOException, InterruptedException {
 		Path repoRoot = Path.of(System.getProperty("fe.repo.root", ".")).toAbsolutePath().normalize();
 		StackProfile stack = StackProfile.current();
-		ensureJacocoAgentExists(repoRoot);
-		ensureJacocoCliExists(repoRoot);
 		// The stack serves TLS on the functional-equivalence profile; trust the dev CA
 		// and
 		// present a client identity so the https readiness probes below handshake
 		// cleanly.
 		FeTls.install();
-		Files.createDirectories(repoRoot.resolve("testing-results/functional-equivalence/jacoco").resolve(stack.composeName()));
 
 		if (REUSE) {
 			System.out.println("[ComposeLifecycle] FE_REUSE_STACK=true — assuming stack is already up.");
 		}
 		else {
+			ensureJacocoAgentExists(repoRoot);
+			ensureJacocoCliExists(repoRoot);
+			Files.createDirectories(repoRoot.resolve("testing-results/functional-equivalence/jacoco").resolve(stack.composeName()));
 			System.out.println("[ComposeLifecycle] Bringing up " + stack.composeName()
 					+ " stack on functional-equivalence profile…");
 			composeStarted = true;

@@ -91,6 +91,7 @@ class UserMapperTests {
 		entity.setId(UUID.randomUUID());
 
 		UserDto dto = this.mapper.mapToProfileDto(entity, 0L, 0L, null);
+		assertThat(dto.getBiography()).isEmpty();
 
 		assertThat(dto.getTweets()).isNotNull();
 		assertThat(dto.getTweets()).isEmpty();

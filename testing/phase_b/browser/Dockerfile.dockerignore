@@ -1,0 +1,8 @@
+**
+!frontend/
+!frontend/package-lock.json
+!testing/
+!testing/phase_b/
+!testing/phase_b/browser/
+!testing/phase_b/browser/prepare.cjs
+!testing/phase_b/browser/journey.cjs

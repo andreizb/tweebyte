@@ -39,7 +39,7 @@ import ro.tweebyte.interactionservice.model.ProfileInteractionsDto;
 import ro.tweebyte.interactionservice.model.TweetInteractionsEntryDto;
 import ro.tweebyte.interactionservice.model.UserDto;
 import ro.tweebyte.interactionservice.repository.FollowCountsRow;
-import ro.tweebyte.interactionservice.repository.FollowRepository;
+import ro.tweebyte.interactionservice.repository.FollowStore;
 
 @Service
 @RequiredArgsConstructor
@@ -63,7 +63,7 @@ public class FollowService {
 
 	private final TweetInteractionsService tweetInteractionsService;
 
-	private final FollowRepository followRepository;
+	private final FollowStore followRepository;
 
 	private final FollowMapper followMapper;
 

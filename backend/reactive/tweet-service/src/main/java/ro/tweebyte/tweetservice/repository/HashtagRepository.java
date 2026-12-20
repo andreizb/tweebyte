@@ -45,12 +45,15 @@ public interface HashtagRepository extends ReactiveCrudRepository<HashtagEntity,
 	// table returns every hashtag ('H') and mention ('M') of the given tweets in a single query —
 	// one r2dbc connection acquire for the page's relations instead of one per family. The caller
 	// splits the rows back per tweet by their kind discriminator. user_id is null on hashtag rows.
-	@Query("SELECT th.tweet_id AS tweet_id, 'H' AS kind, h.id AS id, CAST(NULL AS uuid) AS user_id, h.text AS text "
-			+ "FROM hashtags h JOIN tweet_hashtag th ON h.id = th.hashtag_id WHERE th.tweet_id IN (:tweetIds) "
-			+ "UNION ALL "
-			+ "SELECT m.tweet_id AS tweet_id, 'M' AS kind, m.id AS id, m.user_id AS user_id, m.text AS text "
-			+ "FROM mentions m WHERE m.tweet_id IN (:tweetIds) "
-			+ "ORDER BY tweet_id, kind, text, id")
+	@Query("""
+			WITH relations AS (
+			    SELECT th.tweet_id, 'H' AS kind, h.id, NULLIF(h.id,h.id) AS user_id, h.text
+			    FROM hashtags h JOIN tweet_hashtag th ON h.id=th.hashtag_id WHERE th.tweet_id IN (:tweetIds)
+			    UNION ALL
+			    SELECT m.tweet_id, 'M' AS kind, m.id, m.user_id, m.text FROM mentions m WHERE m.tweet_id IN (:tweetIds)
+			)
+			SELECT r.tweet_id, r.kind, r.id, r.user_id, r.text FROM relations r ORDER BY r.tweet_id, r.kind, r.text, r.id
+			""")
 	Flux<TweetRelation> findRelationsByTweetIdIn(Collection<UUID> tweetIds);
 
 }

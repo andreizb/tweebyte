@@ -28,7 +28,7 @@ import ro.tweebyte.interactionservice.model.RetweetUpdateRequest;
 import ro.tweebyte.interactionservice.model.TweetCount;
 import ro.tweebyte.interactionservice.model.TweetDto;
 import ro.tweebyte.interactionservice.model.UserDto;
-import ro.tweebyte.interactionservice.repository.RetweetRepository;
+import ro.tweebyte.interactionservice.repository.RetweetStore;
 
 @Service
 @RequiredArgsConstructor
@@ -36,7 +36,7 @@ public class RetweetService {
 
 	private final TweetService tweetService;
 
-	private final RetweetRepository retweetRepository;
+	private final RetweetStore retweetRepository;
 
 	private final RetweetMapper retweetMapper;
 

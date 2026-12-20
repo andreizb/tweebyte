@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -25,6 +26,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.When;
 
+import ro.tweebyte.equivalence.support.CommitProbe;
 import ro.tweebyte.equivalence.support.RestApi;
 import ro.tweebyte.equivalence.support.ScenarioContext;
 
@@ -402,7 +404,21 @@ public class UserSteps {
 		assertThat(ctx.lastJson).as("no JSON in body: " + ctx.lastBody).isNotNull();
 		JsonNode b = ctx.lastJson.get("biography");
 		assertThat(b).as("no biography field: " + ctx.lastBody).isNotNull();
-		assertThat(b.asText()).isEqualTo(expected);
+		assertThat(b.isTextual()).isTrue();
+		assertThat(b.textValue()).isEqualTo(expected);
+	}
+
+	@And("the profile omits the cleared biography")
+	public void profileOmitsClearedBiography() {
+		JsonNode profile = ScenarioContext.current().lastJson;
+		assertThat(profile).isNotNull();
+		assertThat(profile.isObject()).isTrue();
+		assertThat(profile.has("biography")).isFalse();
+	}
+
+	@And("user {string} has stored biography {string}")
+	public void userHasStoredBiography(String username, String expected) throws SQLException {
+		CommitProbe.assertBiography(username, expected);
 	}
 
 	@And("the response body is a list of size {int}")

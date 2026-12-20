@@ -53,6 +53,12 @@ public class GlobalExceptionHandler {
 				new HttpHeaders(), HttpStatus.NOT_FOUND);
 	}
 
+	@ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+	public ResponseEntity<Map<String, Object>> handleStaleTweet(ServerWebExchange exchange) {
+		return new ResponseEntity<>(getErrorsMap(List.of("Tweet revision changed"), exchange, HttpStatus.CONFLICT),
+				new HttpHeaders(), HttpStatus.CONFLICT);
+	}
+
 	@ExceptionHandler(TweetException.class)
 	public ResponseEntity<Map<String, Object>> handleTweet(TweetException ex, ServerWebExchange exchange) {
 		HttpStatus status = (ex.getStatus() != null) ? ex.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;

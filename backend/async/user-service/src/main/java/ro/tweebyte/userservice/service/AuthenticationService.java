@@ -27,17 +27,17 @@ import ro.tweebyte.userservice.mapper.UserMapper;
 import ro.tweebyte.userservice.model.AuthenticationResponse;
 import ro.tweebyte.userservice.model.UserLoginRequest;
 import ro.tweebyte.userservice.model.UserRegisterRequest;
-import ro.tweebyte.userservice.repository.MediaAssetRepository;
-import ro.tweebyte.userservice.repository.UserRepository;
+import ro.tweebyte.userservice.repository.MediaAssetStore;
+import ro.tweebyte.userservice.repository.UserStore;
 
 @Service
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "app.keycloak", name = "enabled", havingValue = "true")
 public class AuthenticationService {
 
-	private final UserRepository userRepository;
+	private final UserStore userRepository;
 
-	private final MediaAssetRepository mediaAssetRepository;
+	private final MediaAssetStore mediaAssetRepository;
 
 	private final UserMapper userMapper;
 

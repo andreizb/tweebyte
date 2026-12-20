@@ -22,17 +22,17 @@ import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.model.HashtagDto;
 import ro.tweebyte.tweetservice.model.HashtagProjection;
 import ro.tweebyte.tweetservice.model.TweetRequest;
-import ro.tweebyte.tweetservice.repository.HashtagRepository;
-import ro.tweebyte.tweetservice.repository.TweetRepository;
+import ro.tweebyte.tweetservice.repository.HashtagStore;
+import ro.tweebyte.tweetservice.repository.TweetStore;
 import ro.tweebyte.tweetservice.util.TweetTokenParser;
 
 @Service
 @RequiredArgsConstructor
 public class HashtagService {
 
-	private final HashtagRepository hashtagRepository;
+	private final HashtagStore hashtagRepository;
 
-	private final TweetRepository tweetRepository;
+	private final TweetStore tweetRepository;
 
 	private final HashtagMapper hashtagMapper;
 
@@ -50,7 +50,7 @@ public class HashtagService {
 		tweetEntity.getHashtags().addAll(hashtags);
 	}
 
-	@Async
+	@Async("ioExecutor")
 	public CompletableFuture<List<HashtagDto>> computePopularHashtags() {
 		List<HashtagDto> hashtags = this.hashtagRepository.findPopularHashtags()
 			.stream()
