@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Flux;
 
@@ -33,6 +34,9 @@ public class HashtagRepositoryCustomImpl implements HashtagRepositoryCustom {
 
 	private final DatabaseClient databaseClient;
 
+	@Autowired(required = false)
+	private TweetColumns columns = TweetColumns.POSTGRES;
+
 	@Override
 	public Flux<HashtagEntity> insertAll(Collection<HashtagEntity> hashtags) {
 		if (hashtags.isEmpty()) {
@@ -51,7 +55,7 @@ public class HashtagRepositoryCustomImpl implements HashtagRepositoryCustom {
 			// relies on (it rejects nulls — bindNull would be needed otherwise).
 			UUID id = Objects.requireNonNull(row.getId(), "hashtag id must be set before insert");
 			String text = Objects.requireNonNull(row.getText(), "hashtag text must be set before insert");
-			spec = spec.bind("id" + i, id).bind("text" + i, text);
+			spec = spec.bind("id" + i, this.columns.bindId(id)).bind("text" + i, text);
 		}
 		return spec.then().thenMany(Flux.fromIterable(rows));
 	}

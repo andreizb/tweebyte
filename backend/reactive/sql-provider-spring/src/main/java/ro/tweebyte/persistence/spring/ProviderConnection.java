@@ -29,13 +29,22 @@ import ro.tweebyte.persistence.spi.SqlFailure;
 
 final class ProviderConnection implements Connection {
     private final Session session;
+    final ProviderDatabase database;
     private CompletableFuture<Void> pending = CompletableFuture.completedFuture(null);
     private CompletableFuture<Void> closing;
     private volatile boolean transaction;
-    private volatile IsolationLevel isolation = IsolationLevel.READ_COMMITTED;
+    private final IsolationLevel poolIsolation;
+    private volatile IsolationLevel isolation;
 
-    ProviderConnection(Session session) {
+    ProviderConnection(Session session, ProviderDatabase database) {
+        this(session, database, IsolationLevel.READ_COMMITTED);
+    }
+
+    ProviderConnection(Session session, ProviderDatabase database, IsolationLevel poolIsolation) {
         this.session = session;
+        this.database = database;
+        this.poolIsolation = poolIsolation;
+        this.isolation = poolIsolation;
     }
 
     @Override
@@ -52,8 +61,8 @@ final class ProviderConnection implements Connection {
 
     private Mono<Void> begin(IsolationLevel requested, boolean readOnly, Duration lockTimeout) {
         var level = requested == null ? isolation : requested;
-        boolean setOptions = requested != null || !level.equals(IsolationLevel.READ_COMMITTED) || readOnly;
-        String options = "SET TRANSACTION ISOLATION LEVEL " + isolationSql(level) + (readOnly ? " READ ONLY" : "");
+        boolean setOptions = !level.equals(poolIsolation) || readOnly;
+        String options = setOptions ? "SET TRANSACTION ISOLATION LEVEL " + isolationSql(level) + (readOnly ? " READ ONLY" : "") : null;
         return operation(() -> session.begin().thenRun(() -> transaction = true)
                 .thenCompose(ignored -> setOptions ? session.execute(options, List.of())
                         : CompletableFuture.completedFuture(null))
@@ -134,7 +143,7 @@ final class ProviderConnection implements Connection {
         return new ConnectionMetadata() {
             @Override
             public String getDatabaseProductName() {
-                return "PostgreSQL";
+                return database.product;
             }
 
             @Override
@@ -213,12 +222,15 @@ final class ProviderConnection implements Connection {
         return "SET LOCAL " + option + " = " + timeout.toMillis();
     }
 
-    private static String isolationSql(IsolationLevel level) {
+    private String isolationSql(IsolationLevel level) {
+        if (database == ProviderDatabase.SQL_SERVER && "SNAPSHOT".equals(level.asSql())) {
+            return "SNAPSHOT";
+        }
         if (level.equals(IsolationLevel.READ_COMMITTED) || level.equals(IsolationLevel.READ_UNCOMMITTED)
                 || level.equals(IsolationLevel.REPEATABLE_READ) || level.equals(IsolationLevel.SERIALIZABLE)) {
             return level.asSql();
         }
-        throw new IllegalArgumentException("Unsupported PostgreSQL transaction isolation");
+        throw new IllegalArgumentException("Unsupported transaction isolation for " + database.product);
     }
 
     static String identifier(String value) {
@@ -230,6 +242,25 @@ final class ProviderConnection implements Connection {
 
     Mono<QueryResult> execute(String sql, List<Parameter> parameters) {
         return operation(() -> session.execute(sql, parameters));
+    }
+
+    Mono<QueryResult> insertAndRead(String insert, List<Parameter> values, String readback, Parameter key) {
+        return operation(() -> {
+            Supplier<CompletionStage<QueryResult>> work = () -> session.execute(insert, values).thenCompose(count -> {
+                if (count.rowsUpdated() != 1) throw new IllegalStateException("Expected one inserted row");
+                return session.execute(readback, List.of(key)).thenApply(rows -> {
+                    if (rows.rows().size() != 1) throw new IllegalStateException("Assigned-key readback did not find one row");
+                    return rows;
+                });
+            });
+            if (transaction) return work.get();
+            return session.begin().thenCompose(ignored -> work.get()
+                    .exceptionallyCompose(error -> session.rollback().<QueryResult>handle((unused, rollbackError) -> {
+                        if (rollbackError != null) error.addSuppressed(rollbackError);
+                        throw new CompletionException(error);
+                    }))
+                    .thenCompose(row -> session.commit().thenApply(unused -> row)));
+        });
     }
 
     private <T> Mono<T> operation(Supplier<CompletionStage<T>> work) {

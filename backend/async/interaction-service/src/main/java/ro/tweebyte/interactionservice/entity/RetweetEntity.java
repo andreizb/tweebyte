@@ -16,8 +16,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "retweets",
@@ -39,7 +37,6 @@ public class RetweetEntity extends InteractionEntity {
 	@Column(name = "content")
 	private String content;
 
-	@JdbcTypeCode(SqlTypes.ARRAY)
 	@Column(name = "media_ids")
 	private UUID[] mediaIds;
 

@@ -49,12 +49,16 @@ public class TweetInteractionsService {
 	private final UserService userService;
 
 	public Mono<List<TweetInteractionsEntryDto>> getTweetInteractionsEntries(List<UUID> tweetIds) {
+		if (tweetIds.isEmpty()) {
+			return Mono.just(List.of());
+		}
+
 		// One combined database read for the whole page, shared across the cache miss-loaders with
 		// cache(): the concurrent subscriptions trigger a single query (one acquire), not one per
 		// family. A family that hits in full never subscribes it, so a fully-cached page issues no
 		// query at all.
 		Mono<Map<UUID, TweetInteractionRow>> rows = this.replyRepository
-			.findInteractionsForTweets(tweetIds.toArray(UUID[]::new))
+			.findInteractionsForTweets(tweetIds)
 			.collectMap(TweetInteractionRow::tweetId)
 			.cache();
 

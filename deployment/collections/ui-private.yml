@@ -1,0 +1,32 @@
+# Applied after the normal full-app overlays. Only the browser entry point is published.
+services:
+  gateway-service:
+    ports: !reset []
+    user: ${TWEEBYTE_SERVICE_USER:?}
+  tweet-service:
+    ports: !reset []
+    user: ${TWEEBYTE_SERVICE_USER:?}
+  interaction-service:
+    ports: !reset []
+    user: ${TWEEBYTE_SERVICE_USER:?}
+  user-service:
+    ports: !reset []
+    user: ${TWEEBYTE_SERVICE_USER:?}
+  tweet-service-db:
+    ports: !reset []
+  user-service-db:
+    ports: !reset []
+  interaction-service-db:
+    ports: !reset []
+  keycloak-db:
+    ports: !reset []
+  keycloak:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  vault:
+    ports: !reset []
+  toxiproxy:
+    ports: !reset []
+  frontend:
+    ports: !override ["127.0.0.1:${FRONTEND_PORT:-8180}:80"]

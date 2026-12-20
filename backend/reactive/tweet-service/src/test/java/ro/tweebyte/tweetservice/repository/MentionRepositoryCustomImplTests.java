@@ -15,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -189,6 +190,18 @@ class MentionRepositoryCustomImplTests {
 		// so the whole reconcile is a no-op completion with no SQL issued.
 		StepVerifier.create(this.repository.replaceMentions(List.of(), List.of())).verifyComplete();
 		verifyNoInteractions(this.databaseClient);
+	}
+
+	@Test
+	void portableReplaceRunsDeleteBeforeInsert() {
+		wireFluentSpec();
+		ReflectionTestUtils.setField(this.repository, "engine", "sqlserver");
+		StepVerifier.create(this.repository.replaceMentions(List.of(UUID.randomUUID()),
+				List.of(mention(UUID.randomUUID(), "@carol", UUID.randomUUID())))).verifyComplete();
+		ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+		verify(this.databaseClient, org.mockito.Mockito.times(2)).sql(sql.capture());
+		assertThat(sql.getAllValues().getFirst()).startsWith("DELETE FROM ");
+		assertThat(sql.getAllValues().getLast()).startsWith("INSERT INTO ");
 	}
 
 }

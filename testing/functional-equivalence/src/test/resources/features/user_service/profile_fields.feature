@@ -73,8 +73,18 @@ Feature: User profile per-field updates
 
   Scenario: Updating biography to an empty string blanks the biography
     Given user "india" is registered with email "india@example.com" and password "Sup3rS3cret!"
+    When user "india" updates their biography to "before clearing"
+    Then the response status is 204
+    And user "india" has stored biography "before clearing"
     When user "india" updates their biography to ""
     Then the response status is 204
+    When user "india" sends an empty profile update
+    Then the response status is 204
+    When user "india" fetches their own profile
+    Then the response status is 200
+    And the response body has user_name "india"
+    And the profile omits the cleared biography
+    And user "india" has stored biography ""
 
   Scenario: Two consecutive biography updates preserve the latest value
     Given user "juliet" is registered with email "juliet@example.com" and password "Sup3rS3cret!"

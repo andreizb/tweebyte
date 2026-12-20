@@ -69,4 +69,14 @@ public class TweetDto {
 	@JsonProperty("user")
 	private UserDto user;
 
+	@JsonProperty("revision")
+	private Long revision;
+
+	public TweetDto(UUID id, UUID userId, String content, LocalDateTime createdAt, UUID[] mediaIds,
+			Set<MentionDto> mentions, Set<HashtagDto> hashtags, Long likesCount, Long repliesCount,
+			Long retweetsCount, ReplyDto topReply, List<ReplyDto> replies, UserDto user) {
+		this(id, userId, content, createdAt, mediaIds, mentions, hashtags, likesCount, repliesCount,
+				retweetsCount, topReply, replies, user, null);
+	}
+
 }

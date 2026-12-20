@@ -21,9 +21,18 @@ import org.springframework.transaction.annotation.Transactional;
 import ro.tweebyte.interactionservice.entity.FollowEntity;
 
 @Repository
-public interface FollowRepository extends JpaRepository<FollowEntity, UUID> {
+public interface FollowRepository extends JpaRepository<FollowEntity, UUID>, FollowStore {
 
-	@Query("SELECT DISTINCT f.followedId FROM FollowEntity f")
+	@Override
+	<S extends FollowEntity> S save(S entity);
+
+	@Override
+	void deleteAll(Iterable<? extends FollowEntity> entities);
+
+	@Override
+	Optional<FollowEntity> findById(UUID id);
+
+	@Query(InteractionQueries.FOLLOWED_IDS)
 	List<UUID> findAllFollowedIds();
 
 	Page<FollowEntity> findByStatus(FollowEntity.Status status, Pageable pageable);
@@ -41,8 +50,7 @@ public interface FollowRepository extends JpaRepository<FollowEntity, UUID> {
 	// Collapsed follower+following counts in ONE round-trip for the user-profile read (replaces
 	// the two separate COUNT queries above). Native query: each scalar subselect keeps its own
 	// index on followed_id / follower_id; status is the stored string ('ACCEPTED').
-	@Query(value = "SELECT (SELECT count(*) FROM follows WHERE followed_id = :userId AND status = :status) AS followers, "
-			+ "(SELECT count(*) FROM follows WHERE follower_id = :userId AND status = :status) AS following",
+	@Query(value = InteractionQueries.FOLLOW_COUNTS,
 			nativeQuery = true)
 	FollowCountsRow countFollowersAndFollowing(@Param("userId") UUID userId, @Param("status") String status);
 

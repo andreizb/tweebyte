@@ -26,14 +26,14 @@ import ro.tweebyte.interactionservice.model.ReplyDto;
 import ro.tweebyte.interactionservice.model.TweetInteractionRow;
 import ro.tweebyte.interactionservice.model.TweetInteractionsEntryDto;
 import ro.tweebyte.interactionservice.model.UserDto;
-import ro.tweebyte.interactionservice.repository.ReplyRepository;
+import ro.tweebyte.interactionservice.repository.ReplyStore;
 
 /**
  * Consolidates a page's like/reply/retweet counts and top reply into one per-tweet snapshot, so
  * tweet-service enriches a whole page with a single inbound call. The four families keep their
  * dedicated per-tweet cache keys (shared with the single-id reads and the like/reply/retweet
  * deltas); only the cold-miss database load is collapsed — the four misses resolve from ONE
- * combined query ({@link ReplyRepository#findInteractionsForTweets}) run once and shared across the
+ * combined query ({@link ReplyStore#findInteractionsForTweets}) run once and shared across the
  * families, so interaction-service takes one Hikari connection acquire per page instead of four.
  * Symmetric with the reactive stack's consolidated read.
  *
@@ -43,7 +43,7 @@ import ro.tweebyte.interactionservice.repository.ReplyRepository;
 @RequiredArgsConstructor
 public class TweetInteractionsService {
 
-	private final ReplyRepository replyRepository;
+	private final ReplyStore replyRepository;
 
 	private final CountCache countCache;
 
@@ -54,12 +54,16 @@ public class TweetInteractionsService {
 	private final ExecutorService executorService;
 
 	public CompletableFuture<List<TweetInteractionsEntryDto>> getTweetInteractionsEntries(List<UUID> tweetIds) {
+		if (tweetIds.isEmpty()) {
+			return CompletableFuture.completedFuture(List.of());
+		}
+
 		// The combined database read is LAZY: a miss-loader resolves it on demand and it runs at
 		// most once across the families (memoised), matching the reactive stack's cache() gate. A
 		// fully-cached page never invokes a loader, so it issues no query and takes no Hikari
 		// acquire — the cold load alone costs one acquire, shared by every family that missed.
 		Supplier<Map<UUID, TweetInteractionRow>> rows = memoize(
-				() -> this.replyRepository.findInteractionsForTweets(tweetIds.toArray(new UUID[0]))
+				() -> this.replyRepository.findInteractionsForTweets(tweetIds)
 					.stream()
 					.collect(Collectors.toMap(TweetInteractionRow::getTweetId, Function.identity())));
 

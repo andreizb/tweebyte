@@ -110,7 +110,7 @@ class TweetRepositoryTests {
 		UUID tweetId = this.entityManager.persist(tweetEntity).getId();
 		this.entityManager.flush();
 
-		List<TweetEntity> foundTweets = this.tweetRepository.findByHashtag(hashtag, 10, 0);
+		List<TweetEntity> foundTweets = this.tweetRepository.findByHashtag(hashtag, PageRequest.of(0, 10));
 
 		assertThat(foundTweets).hasSize(1);
 		assertThat(foundTweets.get(0).getId()).isEqualTo(tweetId);

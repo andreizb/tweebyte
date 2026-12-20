@@ -7,23 +7,26 @@ package ro.tweebyte.tweetservice.service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ro.tweebyte.tweetservice.entity.HashtagEntity;
 import ro.tweebyte.tweetservice.entity.MentionEntity;
 import ro.tweebyte.tweetservice.entity.TweetEntity;
+import ro.tweebyte.tweetservice.exception.TweetException;
 import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.mapper.HashtagMapper;
 import ro.tweebyte.tweetservice.mapper.MentionMapper;
 import ro.tweebyte.tweetservice.model.TweetUpdateRequest;
-import ro.tweebyte.tweetservice.repository.HashtagRepository;
-import ro.tweebyte.tweetservice.repository.TweetRepository;
+import ro.tweebyte.tweetservice.repository.HashtagStore;
+import ro.tweebyte.tweetservice.repository.TweetStore;
 import ro.tweebyte.tweetservice.util.TweetTokenParser;
 
 /**
@@ -58,25 +61,34 @@ import ro.tweebyte.tweetservice.util.TweetTokenParser;
  */
 @Service
 @RequiredArgsConstructor
-public class TweetUpdateService {
+public class TweetUpdateService implements OwnedTweetWrites {
 
-	private final TweetRepository tweetRepository;
+	private final TweetStore tweetRepository;
 
-	private final HashtagRepository hashtagRepository;
+	private final HashtagStore hashtagRepository;
 
 	private final HashtagMapper hashtagMapper;
 
 	private final MentionMapper mentionMapper;
 
+	@Override
 	@Transactional
 	public void updateTweetWithRelations(TweetUpdateRequest request, Map<String, UUID> resolvedMentions) {
-		TweetEntity tweet = this.tweetRepository.findByIdAndUserId(request.getId(), request.getUserId())
-			.orElseThrow(() -> new TweetNotFoundException("Tweet not found for id " + request.getId()));
+		var owned = (request.getRevision() != null) ? this.tweetRepository.findLockedByIdAndUserId(request.getId(), request.getUserId())
+				: this.tweetRepository.findByIdAndUserId(request.getId(), request.getUserId());
+		TweetEntity tweet = owned.orElseThrow(() -> new TweetNotFoundException("Tweet not found for id " + request.getId()));
 
+		if (request.getRevision() != null && !request.getRevision().equals(tweet.getVersion())) {
+			throw new TweetException(HttpStatus.CONFLICT, "Tweet revision changed");
+		}
+		boolean unchanged = request.getRevision() != null && Objects.equals(request.getContent(), tweet.getContent());
 		tweet.setContent(request.getContent());
 
 		reconcileHashtags(tweet, request.getContent());
 		reconcileMentions(tweet, request.getContent(), resolvedMentions);
+		if (unchanged) {
+			this.tweetRepository.claimRevision(tweet, request.getRevision());
+		}
 
 		// Hibernate flushes at end-of-transaction: dirty content UPDATE +
 		// collection diff drives DELETE/INSERT on tweet_hashtag + mentions.
@@ -86,6 +98,7 @@ public class TweetUpdateService {
 	// tweet) yields 404 instead of deleting another user's tweet. delete(entity)
 	// (not deleteById) keeps the managed entity in the persistence context so
 	// orphanRemoval on mentions and the tweet_hashtag cascade fire on flush.
+	@Override
 	@Transactional
 	public void deleteOwnedTweet(UUID userId, UUID tweetId) {
 		TweetEntity tweet = this.tweetRepository.findByIdAndUserId(tweetId, userId)

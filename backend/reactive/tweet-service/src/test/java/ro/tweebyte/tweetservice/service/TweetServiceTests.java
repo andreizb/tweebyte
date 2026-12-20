@@ -22,6 +22,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -30,6 +31,7 @@ import reactor.test.StepVerifier;
 import ro.tweebyte.tweetservice.client.InteractionClient;
 import ro.tweebyte.tweetservice.entity.MentionEntity;
 import ro.tweebyte.tweetservice.entity.TweetEntity;
+import ro.tweebyte.tweetservice.exception.TweetException;
 import ro.tweebyte.tweetservice.exception.TweetNotFoundException;
 import ro.tweebyte.tweetservice.mapper.TweetMapper;
 import ro.tweebyte.tweetservice.model.ReplyDto;
@@ -332,6 +334,20 @@ class TweetServiceTests {
 		given(this.tweetMapper.mapEntityToCreationDto(any())).willReturn(this.tweetDto);
 
 		StepVerifier.create(this.tweetService.createTweet(request)).expectNext(this.tweetDto).verifyComplete();
+	}
+
+	@Test
+	void staleRevisionRejectsEditBeforeAnyWrite() {
+		this.tweetEntity.setVersion(3L);
+		TweetUpdateRequest request = new TweetUpdateRequest(this.tweetId, this.userId, "changed");
+		request.setRevision(2L);
+		given(this.tweetRepository.findWithRelationsByIdAndUserId(this.tweetId, this.userId))
+			.willReturn(Mono.just(new TweetWithRelations(this.tweetEntity, List.of(), List.of())));
+
+		StepVerifier.create(this.tweetService.updateTweet(request))
+			.expectErrorMatches(err -> err instanceof TweetException ex && ex.getStatus() == HttpStatus.CONFLICT)
+			.verify();
+		verify(this.tweetRepository, never()).save(any());
 	}
 
 	@Test

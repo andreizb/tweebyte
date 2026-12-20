@@ -49,6 +49,15 @@ class HibernateProviderFactoryTest {
 				settings("postgresql://fixture-user:fixture-password@localhost/tweebyte", "disable", null)));
 	}
 
+	@Test
+	void rejectsIsolationOutsideTheSelectedDatabaseContractBeforeStartingThePool() {
+		assertEquals("SET TRANSACTION ISOLATION LEVEL SNAPSHOT", SessionIsolationPool.statement("sqlserver", "SNAPSHOT"));
+		assertEquals("ALTER SESSION SET ISOLATION_LEVEL = SERIALIZABLE", SessionIsolationPool.statement("oracle", "SERIALIZABLE"));
+		assertThrows(IllegalArgumentException.class, () -> SessionIsolationPool.statement("oracle", "REPEATABLE READ"));
+		assertThrows(IllegalArgumentException.class, () -> SessionIsolationPool.statement("mysql", "SNAPSHOT"));
+		assertThrows(IllegalArgumentException.class, () -> SessionIsolationPool.statement("postgresql", "SERIALIZABLE; SELECT 1"));
+	}
+
 	private static SqlSettings settings(String uri, String sslMode, String rootCertificate) {
 		return new SqlSettings(URI.create(uri), "fixture-user", "fixture-password", 4, sslMode, rootCertificate);
 	}

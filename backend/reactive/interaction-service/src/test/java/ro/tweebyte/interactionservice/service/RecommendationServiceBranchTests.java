@@ -107,12 +107,6 @@ class RecommendationServiceBranchTests {
 		// synchronously with a known map.
 		String popularJson = this.objectMapper.writeValueAsString(Map.of(popularUserId, 99.0));
 		given(this.valueOps.get("popular_users::")).willReturn(Mono.just(popularJson));
-		// Defensive stub: switchIfEmpty's body is eagerly constructed
-		// (computePopularUsers builds a pipeline off findAllFollowedIds())
-		// even when the cache hit short-circuits before subscription.
-		// Without this stub Mockito returns null and the chain NPEs at
-		// construction time.
-		lenient().when(this.followRepository.findAllFollowedIds()).thenReturn(Flux.empty());
 
 		// The caller follows `followedId`. That followed user follows nobody,
 		// so the second-degree recommendations Flux is empty and the popular

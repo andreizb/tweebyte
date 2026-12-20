@@ -1,7 +1,5 @@
 package ro.tweebyte.persistence.spring;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.ServiceLoader;
@@ -37,29 +35,21 @@ public class SqlProviderConfiguration {
         if (factories.size() != 1) {
             throw new IllegalStateException("Expected one packaged SQL provider for profile " + profile);
         }
-        String url = properties.getUrl();
-        if (url == null || !url.startsWith("r2dbc:postgresql://")) {
-            throw new IllegalStateException("Expected the service's PostgreSQL R2DBC URL");
-        }
-        URI uri;
-        try {
-            uri = new URI(url.substring("r2dbc:".length()));
-        } catch (URISyntaxException invalid) {
-            throw new IllegalStateException("Invalid PostgreSQL R2DBC URL at character " + invalid.getIndex());
-        }
-        if (uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
-            throw new IllegalStateException("Set PostgreSQL credentials and options as separate properties");
+        var target = ProviderDatabase.endpoint(properties.getUrl());
+        if (!profile.startsWith("hibernate-") && target.database() != ProviderDatabase.POSTGRESQL) {
+            throw new IllegalStateException(profile + " requires PostgreSQL");
         }
         var driver = properties.getProperties();
         String sslMode = driver.getOrDefault("sslMode", "VERIFY_CA");
-        var settings = new SqlSettings(uri, properties.getUsername(), properties.getPassword(),
+        var settings = new SqlSettings(target.uri(), properties.getUsername(), properties.getPassword(),
                 properties.getPool().getMaxSize(), sslMode,
-                "DISABLE".equalsIgnoreCase(sslMode) ? null : driver.get("sslRootCert"));
+                "DISABLE".equalsIgnoreCase(sslMode) ? null : driver.get("sslRootCert"),
+                environment.getProperty("tweebyte.database.isolation"), environment.getProperty("tweebyte.database.schema"));
         return factories.getFirst().open(profile, settings);
     }
 
     @Bean
-    ConnectionFactory connectionFactory(AsyncSqlProvider provider) {
-        return new ProviderConnectionFactory(provider);
+    ConnectionFactory connectionFactory(AsyncSqlProvider provider, R2dbcProperties properties) {
+        return new ProviderConnectionFactory(provider, ProviderDatabase.endpoint(properties.getUrl()).database());
     }
 }
