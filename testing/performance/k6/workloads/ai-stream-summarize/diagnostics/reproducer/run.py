@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 BLOCK = [("R368", False), ("R368", True), ("R376", True),
-         ("R376", False), ("AI101", False), ("AI101", True)]
+         ("R376", False), ("AI107", False), ("AI107", True)]
 
 
 def execute(*command, cwd, timeout=180):
@@ -31,6 +31,7 @@ def resolve(build, profile, offline):
 
 def compile_harness(build, offline):
     tools = resolve(build, "tools", offline)
+    reactor = resolve(build, "reactor-376", offline)
     spring = resolve(build, "client", offline)
     asm = tools["asm-9.9.1.jar"]
     shutil.copyfile(asm, build / "asm.jar")
@@ -43,12 +44,12 @@ def compile_harness(build, offline):
     streams = "reactive-streams-1.0.4.jar"
     paths = {
         "R368": os.pathsep.join([common, tools["reactor-core-3.6.8.jar"], tools[streams]]),
-        "R376": os.pathsep.join([common, spring["reactor-core-3.7.6.jar"], spring[streams]]),
-        "AI101": os.pathsep.join([common, str(build / "client"), *spring.values()]),
+        "R376": os.pathsep.join([common, reactor["reactor-core-3.7.6.jar"], reactor[streams]]),
+        "AI107": os.pathsep.join([common, str(build / "client"), *spring.values()]),
     }
     execute("javac", "--release", "21", "-cp", paths["R368"], "-d", common,
             src / "Bench.java", src / "Flight.java", cwd=build)
-    execute("javac", "--release", "21", "-cp", paths["AI101"], "-d", "client",
+    execute("javac", "--release", "21", "-cp", paths["AI107"], "-d", "client",
             src / "SpringPath.java", cwd=build)
     return paths
 
@@ -59,7 +60,7 @@ def launch(build, paths, family, inline, mode, directory=None):
     execute("java", "-Xmx4g", "-Dreactor.schedulers.defaultPoolSize=16",
             "-Dreactor.schedulers.defaultBoundedElasticSize=160",
             f"-Dinline={str(inline).lower()}", f"-javaagent:{build / 'delivery.jar'}",
-            "-cp", paths[family], "Bench", "spring" if family == "AI101" else "reactor",
+            "-cp", paths[family], "Bench", "spring" if family == "AI107" else "reactor",
             mode, *([directory] if directory else []), cwd=build)
 
 
