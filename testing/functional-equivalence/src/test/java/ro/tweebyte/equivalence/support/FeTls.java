@@ -5,9 +5,11 @@
 
 package ro.tweebyte.equivalence.support;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -35,6 +37,8 @@ import javax.net.ssl.TrustManagerFactory;
  */
 public final class FeTls {
 
+	private static final Object INSTALL_LOCK = new Object();
+
 	private static boolean installed;
 
 	private FeTls() {
@@ -43,10 +47,16 @@ public final class FeTls {
 	/**
 	 * Idempotently install the dev-CA trust + client identity as the JVM HTTPS default.
 	 */
-	public static synchronized void install() {
-		if (installed) {
-			return;
+	public static void install() {
+		synchronized (INSTALL_LOCK) {
+			if (!installed) {
+				installDefaultContext();
+				installed = true;
+			}
 		}
+	}
+
+	private static void installDefaultContext() {
 		Path tlsDir = Path.of(System.getProperty("fe.repo.root", "."))
 			.resolve("deployment/docker-compose/tls")
 			.toAbsolutePath()
@@ -67,14 +77,13 @@ public final class FeTls {
 			SSLContext ctx = SSLContext.getInstance("TLS");
 			ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);
 			HttpsURLConnection.setDefaultSSLSocketFactory(ctx.getSocketFactory());
-			installed = true;
 		}
-		catch (Exception ex) {
+		catch (IOException | GeneralSecurityException ex) {
 			throw new IllegalStateException("Failed to install FE TLS context from " + tlsDir, ex);
 		}
 	}
 
-	private static KeyStore load(Path p12, char[] password) throws Exception {
+	private static KeyStore load(Path p12, char[] password) throws IOException, GeneralSecurityException {
 		KeyStore ks = KeyStore.getInstance("PKCS12");
 		try (InputStream in = Files.newInputStream(p12)) {
 			ks.load(in, password);

@@ -1,0 +1,33 @@
+# Hibernate Reactive CompletionStage profile. App images are provider-specific;
+# gateway, schema, and infrastructure stay shared with reactive.yml.
+services:
+  user-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-user-service-hibernate-stage:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: user
+        PROVIDER: hibernate-stage
+    environment:
+      SPRING_PROFILES_INCLUDE: hibernate-stage
+  tweet-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-tweet-service-hibernate-stage:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: tweet
+        PROVIDER: hibernate-stage
+    environment:
+      SPRING_PROFILES_INCLUDE: hibernate-stage
+  interaction-service:
+    image: ${IMAGE_PREFIX:-tweebyte}-interaction-service-hibernate-stage:${TAG:-local}
+    build:
+      context: ./backend/reactive
+      dockerfile: provider.Dockerfile
+      args:
+        SERVICE: interaction
+        PROVIDER: hibernate-stage
+    environment:
+      SPRING_PROFILES_INCLUDE: hibernate-stage

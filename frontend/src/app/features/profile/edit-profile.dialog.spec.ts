@@ -16,6 +16,7 @@ const USER: UserDto = {
 };
 
 interface Opts {
+  user?: UserDto;
   update?: ReturnType<typeof vi.fn>;
   get?: ReturnType<typeof vi.fn>;
   upload?: ReturnType<typeof vi.fn>;
@@ -30,7 +31,7 @@ async function renderDialog(opts: Opts = {}) {
   const saved = vi.fn();
   const closed = vi.fn();
   const result = await render(EditProfileDialogComponent, {
-    componentInputs: { user: USER },
+    componentInputs: { user: opts.user ?? USER },
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
@@ -39,7 +40,7 @@ async function renderDialog(opts: Opts = {}) {
     ]
   });
   result.fixture.componentInstance.saved.subscribe(saved);
-  result.fixture.componentInstance.close.subscribe(closed);
+  result.fixture.componentInstance.dismissed.subscribe(closed);
   return { ...result, update, get, upload, saved, closed };
 }
 
@@ -130,4 +131,18 @@ describe('EditProfileDialogComponent', () => {
     fixture.componentInstance.onEscape();
     expect(closed).toHaveBeenCalledTimes(1);
   });
+  it('handles an incomplete user and clearing a previously selected avatar', async () => {
+    const { fixture, update, upload } = await renderDialog({ user: {} });
+    const cmp = fixture.componentInstance;
+    expect(cmp.form.getRawValue()).toMatchObject({ userName: '', biography: '', isPrivate: false });
+    cmp.form.patchValue({ userName: 'valid' });
+    cmp.onAvatar({ target: { files: [new File(['x'], 'a.png')] } } as unknown as Event);
+    cmp.onAvatar({ target: { files: [] } } as unknown as Event);
+    expect(cmp.avatarPreview()).toBeNull();
+    cmp.save();
+    await fixture.whenStable();
+    expect(upload).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith('', expect.objectContaining({ userName: 'valid' }));
+  });
+
 });

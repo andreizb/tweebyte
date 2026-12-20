@@ -27,6 +27,21 @@ Per-workload entry points (preferred over invoking the engine directly):
 ./testing/performance/jmeter/workloads/<name>/run.sh {smoke|canonical}
 ```
 
+The single-tweet k6 workload provides a short smoke against any currently wired backend
+profile. It reuses the workload's PostgreSQL seeder and the ordinary k6 `http-fanout-get-tweet`
+script; smoke uses one VU, a 1,000-tweet fixture, a 2-second warmup, and a 10-second sample:
+
+```bash
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack quarkus
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack micronaut
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack hibernate-stage
+./testing/performance/k6/workloads/http-fanout-get-tweet/run.sh smoke --stack hibernate-mutiny
+```
+
+Pass the same profile ID through `--stack` for the runtime selector and benchmark metadata.
+These short runs validate readiness, shared seed compatibility, and a real GET workload; they
+are not benchmark results and must not be mixed with retained canonical grids.
+
 Workload payload generators:
 
 ```bash
@@ -245,6 +260,8 @@ The AI surface lives in tweet-service on both stacks:
 ## Pinned versions (Compose and general workloads)
 
 For native AI streaming, use the toolchain in the [streaming runbook](k6/workloads/ai-stream-summarize/campaign/README.md#run-on-a-native-macos-host). The table below describes the separate general benchmark environment.
+
+The versions below describe the retained measurements. The current branch's runtime versions are documented in [the backend guide](../../backend/README.md); a new run on the current branch needs its own version and profile receipt.
 
 | Layer | Component | Pinned version | Where |
 |---|---|---|---|

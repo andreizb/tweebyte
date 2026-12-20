@@ -120,12 +120,12 @@ class GlobalExceptionHandlerBranchTests {
 	@Test
 	void handleResponseStatus_standardCode_usesResolvedStatus() {
 		// A standard status code such as 422 resolves fine.
-		ResponseStatusException ex = new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "validation failed");
+		ResponseStatusException ex = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "validation failed");
 
 		ResponseEntity<Map<String, Object>> response = this.handler.handleResponseStatus(ex, this.request);
 
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-		assertBody(response, HttpStatus.UNPROCESSABLE_ENTITY, "validation failed");
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertBody(response, HttpStatus.UNPROCESSABLE_CONTENT, "validation failed");
 	}
 
 	@Test

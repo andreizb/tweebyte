@@ -40,15 +40,35 @@ test.describe('Backend agnosticism', () => {
     await expect(page.getByRole('heading', { name: 'New post' })).toBeVisible();
   });
 
-  test('placeholder nav routes stay authenticated and render inside the shell', async ({ page }) => {
+  test('secondary routes stay authenticated and mobile settings follow the chosen appearance', async ({ page }) => {
     await login(page);
 
-    for (const route of ['/explore', '/ai', '/settings']) {
+    for (const [route, title] of [['/explore', 'Explore'], ['/ai', 'AI'], ['/settings', 'Settings']]) {
       await page.goto(route);
       await expect(page).toHaveURL(new RegExp(`${route}$`));
-      await expect(page.getByRole('heading', { name: 'Tweebyte' })).toBeVisible();
-      await expect(page.getByText('Frontend contracts and backend plumbing are wired.')).toBeVisible();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
     }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByText('Connection', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
+
+    const document = page.locator('html');
+    await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(document).toHaveAttribute('data-theme', 'dark');
+
+    await page.getByText('Light', { exact: true }).click();
+    await expect(document).toHaveAttribute('data-theme', 'light');
+    await page.reload();
+    await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked();
+    await expect(document).toHaveAttribute('data-theme', 'light');
+
+    await page.getByText('Dark', { exact: true }).click();
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(document).toHaveAttribute('data-theme', 'dark');
+    await page.getByText('System', { exact: true }).click();
+    await expect(document).toHaveAttribute('data-theme', 'light');
   });
 });

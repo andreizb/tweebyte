@@ -1,6 +1,6 @@
 # Frontend
 
-Angular 17 client for Tweebyte. It talks to one gateway-relative API contract, so the same bundle works with either backend stack.
+Angular 22 client for Tweebyte. It talks to one gateway-relative API contract, so the same bundle works with either backend stack.
 
 System-level frontend decisions are documented in [`../ARCHITECTURE.md`](../ARCHITECTURE.md#frontend). This file owns frontend layout, runtime configuration, and development commands.
 
@@ -70,3 +70,15 @@ WITH_FRONTEND=1 ./run.sh runtime up async prod
 ```
 
 Generated `node_modules/`, Angular build output, unit coverage, Playwright reports, and browser coverage are ignored and should not be committed.
+
+## Appearance
+
+Settings → Appearance offers System, Light, and Dark. System follows the device preference.
+A manual choice is stored locally in the browser.
+
+## Demo media
+
+The mock feed uses two photos distributed in `src/assets/demo/`:
+
+- [Babbage's Difference Engine No. 1](https://commons.wikimedia.org/wiki/File:Babbages_difference_engine_1832.jpg), Sebastian Wallroth, public domain.
+- [Jacquard loom cards](https://commons.wikimedia.org/wiki/File:Jacquard_loom_cards.jpg), Robert Brook, CC0 1.0.

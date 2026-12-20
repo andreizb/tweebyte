@@ -9,7 +9,7 @@
 #                          before claiming a winner.
 #   ./run.sh confidence  - 14 cells x 5 runs x (60s warmup + 180s steady) ~= 4.7 hr/stack
 #                          Tight CI95 for disputed/close results; rarely run.
-set -u
+set -uo pipefail
 
 PROFILE="${1:-}"
 case "$PROFILE" in
@@ -48,6 +48,20 @@ export JAVA_HOME=/opt/homebrew/Cellar/sdkman-cli/5.19.0/libexec/candidates/java/
 # Shared cleanup contract — see testing/performance/lib/cleanup.sh.
 source "$REPO/testing/performance/lib/cleanup.sh"
 source "$REPO/testing/performance/lib/topology.sh"
+# Select an additional stack explicitly; never relabel local JVMs as jOOQ.
+if [[ "${2:-}" == "--stack" && $# -eq 3 ]]; then
+  ORDER="$3"
+elif (( $# > 1 )); then
+  echo "Usage: $0 <canonical|confidence> [--stack <async|reactive|jooq>]" >&2
+  exit 1
+fi
+for selected_stack in $ORDER; do
+  case "$selected_stack" in
+    async|reactive) ;;
+    jooq) [[ "$TOPOLOGY" == "all-docker" ]] || { echo "jooq requires TOPOLOGY=all-docker" >&2; exit 1; } ;;
+    *) echo "Unsupported stack: $selected_stack" >&2; exit 1 ;;
+  esac
+done
 cleanup_sweep_init
 
 LOG_DIR="/tmp/${WORKLOAD//-/_}_${PROFILE}"
@@ -77,7 +91,7 @@ seed_payload() {
 # not exist until user-service migrates it — it seeds inside run_stack, after boot.
 topology_infra_up 2>&1 | tail -3
 
-if ! topology_uses_native_infra; then seed_payload; fi
+if ! topology_uses_native_infra && [[ "$ORDER" != "jooq" ]]; then seed_payload || exit 1; fi
 
 run_stack() {
   local stack="$1"
@@ -98,12 +112,16 @@ run_stack() {
     return 1
   fi
 
-  if topology_uses_native_infra; then
+  if topology_uses_native_infra || [[ "$stack" == "jooq" ]]; then
+    # Fresh jOOQ databases, like native databases, need Flyway to run before seeding.
     # native DBs started empty; user-service's Flyway just created the media_assets schema
     # at boot (the health-wait above already confirmed user-service is up). Seed this stack
     # now. Re-seeding per stack is fine: the seed is deterministic, so both stacks measure
     # the identical blob.
-    seed_payload
+    if ! seed_payload; then
+      topology_stop_stack "$stack" user-service
+      return 1
+    fi
   fi
 
   # The payload id file only exists post-seed, which for native happens inside run_stack.
@@ -128,7 +146,7 @@ run_stack() {
   fi
   # --target-container is consulted only in docker mode (resolves the container IP to
   # skip per-request DNS); harmless and ignored in local mode.
-  BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
+  BENCHMARK_STACK="$stack" BENCHMARK_TOPOLOGY="$TOPOLOGY" BENCHMARK_INFRA_TOPOLOGY="$INFRA_TOPOLOGY" ./testing/performance/k6/run_bench.sh --workload "$WORKLOAD" \
     --mode "$load_mode" \
     --target-container tweebyte-user-service-1 \
     --base-url "$BENCH_URL" \
@@ -147,17 +165,18 @@ run_stack() {
   return $status
 }
 
-ASYNC=0; REACTIVE=0
+ASYNC=0; REACTIVE=0; JOOQ=0
 for stack in $ORDER; do
   run_stack "$stack"
   rc=$?
   case "$stack" in
     async)    ASYNC=$rc ;;
     reactive) REACTIVE=$rc ;;
+    jooq) JOOQ=$rc ;;
   esac
 done
 
-echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE) ====="
+echo "[$(date)] ===== ${WORKLOAD} ${PROFILE} COMPLETE (async=$ASYNC reactive=$REACTIVE jooq=$JOOQ) ====="
 ls -dt "$REPO/testing-results/performance/k6/results_${WORKLOAD//-/_}_2026"* 2>/dev/null | head -2
 
 # Teardown. native-local infra is ephemeral, so bringing it down wipes the DBs + redis +
@@ -174,3 +193,4 @@ else
 fi
 
 cleanup_sweep_finish
+(( JOOQ == 0 )) || exit "$JOOQ"

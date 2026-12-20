@@ -60,8 +60,7 @@ describe('SearchPage', () => {
     cmp.onTerm('gra');
     expect(searchFn).not.toHaveBeenCalled(); // still within the debounce window
 
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     fixture.detectChanges();
 
     expect(searchFn).toHaveBeenCalledTimes(1);
@@ -73,16 +72,14 @@ describe('SearchPage', () => {
   it('does not query for a single character (too short)', async () => {
     const { fixture, searchFn } = await renderSearch();
     fixture.componentInstance.onTerm('g');
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     expect(searchFn).not.toHaveBeenCalled();
   });
 
   it('shows the empty state when a query returns nothing', async () => {
     const { fixture } = await renderSearch(vi.fn().mockReturnValue(of([])));
     fixture.componentInstance.onTerm('zzz');
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     fixture.detectChanges();
     const empty = screen.getByTestId('search-empty');
     expect(empty).toBeTruthy();
@@ -97,15 +94,13 @@ describe('SearchPage', () => {
     const { fixture } = await renderSearch(searchFn);
 
     fixture.componentInstance.onTerm('err');
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     fixture.detectChanges();
     expect(screen.getByTestId('search-error')).toBeTruthy();
 
     // The outer stream must survive the error — a fresh query still works.
     fixture.componentInstance.onTerm('grace');
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     fixture.detectChanges();
     expect(screen.queryByTestId('search-error')).toBeNull();
     expect(screen.getByTestId('search-results')).toBeTruthy();
@@ -115,14 +110,12 @@ describe('SearchPage', () => {
   it('clears results when the term is shortened back below two characters', async () => {
     const { fixture } = await renderSearch();
     fixture.componentInstance.onTerm('grace');
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     fixture.detectChanges();
     expect(screen.getByTestId('search-results')).toBeTruthy();
 
     fixture.componentInstance.onTerm('g');
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+    await vi.advanceTimersByTimeAsync(300);
     fixture.detectChanges();
     expect(screen.queryByTestId('search-results')).toBeNull();
     expect(screen.getByTestId('search-idle')).toBeTruthy();

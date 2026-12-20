@@ -24,6 +24,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class MvcAsyncConfig implements WebMvcConfigurer {
 
+	@Value("${spring.threads.virtual.enabled:false}")
+	private boolean virtualThreads;
+
 	@Value("${app.concurrency.stream.pool-size:1000}")
 	private int poolSize;
 
@@ -37,6 +40,9 @@ public class MvcAsyncConfig implements WebMvcConfigurer {
 		ex.setMaxPoolSize(this.poolSize);
 		ex.setQueueCapacity(this.queueCapacity);
 		ex.setThreadNamePrefix("stream-");
+		if (this.virtualThreads) {
+			ex.setThreadFactory(Thread.ofVirtual().name("stream-", 0).factory());
+		}
 		ex.setAllowCoreThreadTimeOut(true);
 		ex.setKeepAliveSeconds(60);
 		ex.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
