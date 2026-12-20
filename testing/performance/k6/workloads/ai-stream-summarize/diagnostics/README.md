@@ -71,6 +71,10 @@ at bounded-elastic submission on parallel timer threads. It omits shorter waits.
 
 ## Check the standalone reproducer without measuring
 
+The current harness checks Spring AI client 1.0.7 (AI107). For the exact
+historical AI101 harness, use the [published snapshot](https://github.com/andreizb/tweebyte/tree/5ef4a201f08a99b441a805784c5e4e5c9c8f3a62/testing/performance/k6/workloads/ai-stream-summarize/diagnostics).
+The checked-in measurements below are unchanged.
+
 Use a JDK 21 with JFR, Maven 3 and Python 3.11+. This command resolves dependencies,
 compiles in a temporary directory, checks the advisor call site and verifies all
 150 ordered outputs on each of six paths using a synchronous token source. It
@@ -91,10 +95,11 @@ directory. Per-stream traces and flight recordings remain local.
 python3 testing/performance/k6/workloads/ai-stream-summarize/diagnostics/reproducer/run.py measure --out testing-results/token-delivery
 ```
 
-The [trial order](data/standalone.csv) reverses in block two. R368 and R376 load
+The current trial order reverses in block two. R368 and R376 load
 only Reactor Core 3.6.8 or 3.7.6 and Reactive Streams 1.0.4 alongside the harness
-and instrumentation. AI101 resolves Spring AI client 1.0.1 with its declared
-dependencies, including Reactor 3.7.6. The [agent](reproducer/src/Delivery.java)
+and instrumentation. AI107 resolves Spring AI client 1.0.7 with its declared
+dependencies. The [historical trial order](data/standalone.csv) records AI101,
+which used Spring AI client 1.0.1 and Reactor 3.7.6. The [agent](reproducer/src/Delivery.java)
 checks the single scheduler factory call in `ChatModelStreamAdvisor.adviseStream`.
 The bounded path retains the original bytecode. The other path replaces only
 `Schedulers.boundedElastic()` with `Schedulers.immediate()`. The Reactor-only
