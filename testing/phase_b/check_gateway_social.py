@@ -827,9 +827,11 @@ def record_database_exit(server, dest, proof):
         proof["database_at_teardown"]["log_sha256"] = file_sha(path)
 
 
-def launch_service(stack, edge, role, folder, runtime_image, observer, fixture, directory, config, budget, identity, ordinal, wallet=None, provider_types=()):
+def launch_service(stack, edge, role, folder, runtime_image, observer, fixture, directory, config, budget, identity, ordinal, wallet=None, provider_types=(), coverage_agent=None):
     directory.mkdir()
     options = jvm_options(budget) if budget else ["-Xmx480m"]
+    if coverage_agent:
+        options.append("-javaagent:/coverage-agent.jar=destfile=/proof/jacoco.exec,includes=ro.tweebyte.*")
     if observer:
         options.append("-javaagent:/proof-agent.jar")
         if provider_types:
@@ -859,6 +861,7 @@ def launch_service(stack, edge, role, folder, runtime_image, observer, fixture, 
     cid = launch(stack, edge.network, alias, runtime_image or JDK,
                  ["--memory", f"{budget['memory_mib']}m" if budget else "896m", *binding, *content,
                   *(mount(observer, "/proof-agent.jar") if observer else []),
+                  *(mount(coverage_agent, "/coverage-agent.jar") if coverage_agent else []),
                   *mount(fixture / role / "migration", "/etc/tweebyte/migrations"),
                   "--mount", f"type=bind,src={directory},dst=/proof", "-e", "SPRING_APPLICATION_JSON",
                   "-e", "VAULT_TOKEN", "-e", "VAULT_URI=http://vault:8200", "-e", "CACHE_HOST=redis",
@@ -874,7 +877,10 @@ def check(engine, host, bundles, dest, caller=None, observer=None, fixture_id=No
           require_mapped=False, cucumber=None, database_memory_mib=None, user_api=None, runtime_images=None, frontend_images=None,
           browser_image=None, instances=None, budget_target=None, db_topology="primary", requested_isolation=None, check_process_media=False,
           check_fetch_plans=False, cucumber_revision=None, check_ai_database=False, required_platform=None, routing="primary", ack=None,
-          check_routing_resume=False):
+          check_routing_resume=False, coverage_agent=None):
+    if coverage_agent and (not coverage_agent.is_file() or host not in REACTIVE_HIBERNATE
+                           or not collections or runtime_images or instances not in (None, 1)):
+        raise ValueError("coverage requires one bundled Hibernate service and the Collections contract")
     if required_platform:
         database_platform.require_host(required_platform)
     cucumber_revision = select_revision(cucumber, cucumber_revision)
@@ -1057,7 +1063,8 @@ def check(engine, host, bundles, dest, caller=None, observer=None, fixture_id=No
                 for index in range(instances or 1):
                     target = dest.resolve() / (f"{role}-{index + 1}" if budget else role)
                     nodes[role].append(launch_service(stack, edge, role, folder, images.get(role), observer, fixture,
-                                                      target, config, budget, identity, index + 1, wallet))
+                                                      target, config, budget, identity, index + 1, wallet,
+                                                      coverage_agent=coverage_agent if role == "tweet" else None))
                 server.sql((fixture / role / "identity.sql").read_text(), role)
                 server.sql((fixture / role / "seed.sql").read_text(), role)
             for role, members in nodes.items():
@@ -1181,6 +1188,13 @@ def check(engine, host, bundles, dest, caller=None, observer=None, fixture_id=No
                         proof["app_topology"]["postgresql_resume"] = pg_standby.check_resume(server, standby)
                 else:
                     proof["app_topology"]["standby"] = witness.verify_passive(server, standby, standby_sessions)
+            if coverage_agent:
+                cid, target = nodes["tweet"][0]
+                docker("stop", "--time", "30", cid)
+                execution = target / "jacoco.exec"
+                if not execution.is_file() or not execution.stat().st_size:
+                    raise ValueError("The mapped Collections test produced no JaCoCo execution data")
+                proof["coverage_execution_sha256"] = file_sha(execution)
         if host in DIRECT_ORM:
             proof["jdbc_stack_audit"] = audit_jdbc_calls(dest, proof)
     except Exception as ex:
@@ -1217,6 +1231,7 @@ if __name__ == "__main__":
     parser.add_argument("--observer", type=Path, help="qualification agent JAR for repository thread and driver observations")
     parser.add_argument("--fixture-id", type=UUID, help="reuse a synthetic fixture identity for an exact repeat")
     parser.add_argument("--check-cleanup", action="store_true", help="restart the packaged interaction service with an immediate first cleanup tick and verify its four jobs by SQL")
+    parser.add_argument("--coverage-agent", type=Path, help="instrument the bundled Hibernate tweet service in CI")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--require-docker-platform", choices=database_platform.PLATFORMS,
                         help="require the Docker server and live database to use this platform and retain their observed identities")
@@ -1232,4 +1247,4 @@ if __name__ == "__main__":
           args.check_collections, args.require_mapped_collections, args.cucumber, args.database_memory_mib, args.user_api, args.runtime_images,
           args.frontend_images, args.browser_image, args.instances, args.budget_target, args.db_topology, args.isolation, args.check_process_media,
           args.check_fetch_plans, args.cucumber_revision, args.check_ai_database, args.require_docker_platform, args.routing,
-          args.postgresql_replication_ack, args.check_routing_resume)
+          args.postgresql_replication_ack, args.check_routing_resume, args.coverage_agent)

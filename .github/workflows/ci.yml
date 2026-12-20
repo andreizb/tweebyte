@@ -394,6 +394,16 @@ jobs:
             -v "$GITHUB_WORKSPACE:/src" -v "$TWEEBYTE_MAVEN_CACHE:/maven" -w /src \
             "$(cat "$out/jdk-image.txt")" ./testing/functional-equivalence/mvnw -B -ntp \
             -f testing/phase_b/observer/pom.xml -Dproject.build.outputTimestamp=2024-01-01T00:00:00Z package
+      - name: Prepare JaCoCo for the native Hibernate Collections contract
+        if: matrix.family == 'hibernate-stage'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+      - name: Extract the version-pinned JaCoCo tools
+        if: matrix.family == 'hibernate-stage'
+        run: ./testing/functional-equivalence/mvnw -B -ntp -f testing/functional-equivalence/pom.xml process-test-resources
       - name: Exercise all gateway scenarios on the native database
         env:
           CASES: ${{ matrix.cases }}
@@ -404,15 +414,17 @@ jobs:
             host=${pair%/*}
             caller=${pair#*/}
             isolation=(--isolation "READ COMMITTED")
+            coverage=()
             if [[ "$host" == hibernate-stage || "$host" == hibernate-mutiny ]]; then
               # Native Vert.x execution exposes SQL entry but no connection-level isolation observation.
               isolation=()
+              coverage=(--coverage-agent "$GITHUB_WORKSPACE/testing/functional-equivalence/target/jacoco-agent.jar")
             fi
             python3 testing/phase_b/check_gateway_social.py --engine sqlserver --host "$host" --caller "$caller" \
               --bundles "$RUNNER_TEMP/packages/bundles" --observer testing/phase_b/observer/target/phase-b-observer-1.0.0.jar \
               --fixture-id 3fcf4f85-468a-4a00-9e45-570e5e3b27e7 --database-memory-mib 3072 \
               --require-docker-platform linux/amd64 "${isolation[@]}" --check-collections --check-ai-database \
-              --out "$RUNNER_TEMP/native-gateway/$host-$caller" --cucumber || status=1
+              "${coverage[@]}" --out "$RUNNER_TEMP/native-gateway/$host-$caller" --cucumber || status=1
           done
           exit "$status"
       - name: Verify and export workload, Cucumber and AI evidence
@@ -426,6 +438,22 @@ jobs:
           python3 "$GITHUB_WORKSPACE/testing/phase_b/journeys.py" --ai-paths \
             --gateway-receipt */receipt.json > "$stage/ai-database-access.csv"
           mv -T "$stage" verified
+      - name: Export coverage from both native Hibernate shelf stores
+        if: matrix.family == 'hibernate-stage'
+        run: |
+          for profile in hibernate-stage hibernate-mutiny; do
+            python3 testing/phase_b/functional_coverage.py --native-hibernate "$profile" \
+              --bundles "$RUNNER_TEMP/packages/bundles" \
+              --receipt "$RUNNER_TEMP/native-gateway/$profile-reactive/receipt.json" \
+              --out "$RUNNER_TEMP/native-coverage/native-$profile"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.family == 'hibernate-stage'
+        with:
+          name: functional-coverage-native-hibernate
+          path: ${{ runner.temp }}/native-coverage/
+          if-no-files-found: error
+          retention-days: 1
       - name: Retain native gateway qualification records
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -603,7 +631,7 @@ jobs:
   sonarcloud:
     name: SonarQube Cloud quality gate
     runs-on: ubuntu-latest
-    needs: [build-test-lint, frontend, integrations, reactive-provider-maven, functional-equivalence-adapters]
+    needs: [build-test-lint, frontend, integrations, reactive-provider-maven, functional-equivalence-adapters, native-sqlserver-gateway]
     permissions:
       contents: read
     if: needs.integrations.outputs.sonar == 'true'

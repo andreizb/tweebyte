@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from register import file_sha
+from package_matrix import bundle_key
 
 
 BACKEND = Path("backend")
@@ -139,6 +140,27 @@ def adapter(profile, out):
                    transport=quarkus_transport(package) if profile == "quarkus" else None)
 
 
+def native_hibernate(profile, bundles, receipt, out):
+    evidence = json.loads(receipt.read_text())
+    folder = bundles / bundle_key(profile, "tweet")
+    archive = folder / "app.jar"
+    execution = receipt.parent / "tweet" / "jacoco.exec"
+    if (evidence.get("host") != profile or evidence.get("error")
+            or not evidence.get("collections")):
+        raise ValueError("the mapped Collections contract must pass before exporting coverage")
+    if (evidence["packages"]["tweet"] != file_sha(archive)
+            or evidence["coverage_execution_sha256"] != file_sha(execution)):
+        raise ValueError("coverage execution data or the tested application has changed")
+    module = BACKEND / "reactive" / "tweet-service"
+    mapped = sorted((module / "src/hibernate/java").rglob("*.java"))
+    report([archive], execution, [], out, shared=mapped)
+    data = ET.parse(out / "target/site/jacoco/jacoco.xml")
+    shelf = data.find(".//sourcefile[@name='HibernateShelfStore.java']")
+    if shelf is None or sum(int(line.get("ci")) > 0 for line in shelf.findall("line")) < 20:
+        raise ValueError("no substantive coverage of the mapped shelf store")
+
+
+
 def collections(stack, out):
     project = "cov-" + stack.split("-")[0] + "-" + uuid4().hex[:7]
     local = ["python3", "testing/collections/db_local.py"]
@@ -192,9 +214,16 @@ if __name__ == "__main__":
     modes = cli.add_mutually_exclusive_group(required=True)
     modes.add_argument("--adapter", choices=PROFILES)
     modes.add_argument("--collections", choices=COLLECTIONS)
+    modes.add_argument("--native-hibernate", choices=("hibernate-stage", "hibernate-mutiny"))
+    cli.add_argument("--bundles", type=Path)
+    cli.add_argument("--receipt", type=Path)
     cli.add_argument("--out", type=Path, required=True)
     args = cli.parse_args()
     if args.adapter:
         adapter(args.adapter, args.out)
+    elif args.native_hibernate:
+        if args.bundles is None or args.receipt is None:
+            cli.error("--native-hibernate requires --bundles and --receipt")
+        native_hibernate(args.native_hibernate, args.bundles, args.receipt, args.out)
     else:
         collections(args.collections, args.out)
