@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/**/
+!backend/**/pom.xml
+!backend/**/mvnw
+!backend/**/.mvn/**
+!backend/**/lombok.config
+!backend/**/src/**
+!backend/reactive/package-provider.sh
+backend/**/target/
+!deployment/
+!deployment/phase-b/
+!deployment/phase-b/package-native.sh

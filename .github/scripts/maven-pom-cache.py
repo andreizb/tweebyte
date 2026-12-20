@@ -16,6 +16,7 @@ EXPECTED = {
     "maven-poms-functional",
     "maven-poms-jooq",
     "maven-poms-reference",
+    "maven-poms-legacy-reference",
     "maven-poms-reactive-providers",
     *(f"maven-poms-{i}" for i in range(8)),
 }

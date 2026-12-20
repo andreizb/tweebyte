@@ -18,7 +18,6 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -73,28 +72,11 @@ public class RecommendationService {
 	@Resource(name = "recommendationService")
 	private RecommendationService self;
 
-	// Single-flight guard mirroring the async stack's @Cacheable(sync = true): concurrent
-	// cache misses share one in-flight scoring fan-out instead of each stampeding the
-	// recompute. cache(cacheTtl) replays the one result to all subscribers for the TTL
-	// window, then expires so the next miss recomputes. The candidate-capping /
-	// SQL-aggregate rewrite the review also flagged is deferred (too risky for
-	// byte-identical async/reactive output).
-	private Mono<Map<UUID, Double>> popularUsersSingleFlight;
-
-	// Build the shared single-flight Mono once cacheTtl is injected (PostConstruct runs
-	// single-threaded during bean init, before any request). The getter also wires it
-	// lazily so a direct (non-Spring) construction in unit tests works without lifecycle.
-	@PostConstruct
-	void initPopularUsersSingleFlight() {
-		this.popularUsersSingleFlight = computePopularUsers().cache(this.cacheTtl);
-	}
-
-	private Mono<Map<UUID, Double>> popularUsersSingleFlight() {
-		if (this.popularUsersSingleFlight == null) {
-			initPopularUsersSingleFlight();
-		}
-		return this.popularUsersSingleFlight;
-	}
+	// Concurrent Redis misses share the score calculation and its write. A subsequent
+	// miss must see current rows after eviction, even within the configured Redis TTL.
+	private final Mono<Map<UUID, Double>> popularUsersLoad = Mono
+		.defer(() -> computePopularUsers().flatMap(this::cachePopularUsers))
+		.cache(Duration.ZERO);
 
 	public Flux<UserDto> recommendUsersToFollow(UUID userId) {
 		return this.self.getUserRecommendations(userId);
@@ -137,17 +119,18 @@ public class RecommendationService {
 			catch (JsonProcessingException ex) {
 				throw new InteractionException(ex);
 			}
-		}).switchIfEmpty(popularUsersSingleFlight().flatMap(popularUsers -> {
-			String json;
-			try {
-				json = this.objectMapper.writeValueAsString(popularUsers);
-			}
-			catch (JsonProcessingException ex) {
-				return Mono.error(new InteractionException(ex));
-			}
-			return this.redisTemplate.opsForValue().set(POPULAR_USERS_KEY, json, this.cacheTtl)
-				.thenReturn(popularUsers);
-		}));
+		}).switchIfEmpty(this.popularUsersLoad);
+	}
+
+	private Mono<Map<UUID, Double>> cachePopularUsers(Map<UUID, Double> popularUsers) {
+		String json;
+		try {
+			json = this.objectMapper.writeValueAsString(popularUsers);
+		}
+		catch (JsonProcessingException ex) {
+			return Mono.error(new InteractionException(ex));
+		}
+		return this.redisTemplate.opsForValue().set(POPULAR_USERS_KEY, json, this.cacheTtl).thenReturn(popularUsers);
 	}
 
 	public Flux<TweetDto.HashtagDto> fetchPopularHashtags() {

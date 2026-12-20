@@ -54,6 +54,7 @@ import ro.tweebyte.tweetservice.repository.HashtagRepository;
 import ro.tweebyte.tweetservice.repository.MentionRepository;
 import ro.tweebyte.tweetservice.repository.TweetHashtagRepository;
 import ro.tweebyte.tweetservice.repository.TweetRepository;
+import ro.tweebyte.tweetservice.repository.TweetSearch;
 import ro.tweebyte.tweetservice.util.TweetTokenParser;
 
 @Slf4j
@@ -73,6 +74,8 @@ public class TweetService {
 	private static final Sort PAGE_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
 	private final TweetRepository tweetRepository;
+
+	private final TweetSearch tweetSearch;
 
 	private final TweetMapper tweetMapper;
 
@@ -336,6 +339,9 @@ public class TweetService {
 				.switchIfEmpty(Mono.error(new TweetNotFoundException("Tweet not found for id " + tweetId)))
 				.flatMap(loaded -> {
 					TweetEntity tweetEntity = loaded.tweet();
+					if (request.getRevision() != null && !request.getRevision().equals(tweetEntity.getVersion())) {
+						return Mono.error(new TweetException(HttpStatus.CONFLICT, "Tweet revision changed"));
+					}
 					List<HashtagEntity> existingHashtags = loaded.hashtags();
 					List<MentionEntity> existingMentions = loaded.mentions();
 					return this.tweetRepository.save(this.tweetMapper.mapUpdateRequestToEntity(request, tweetEntity))
@@ -462,7 +468,7 @@ public class TweetService {
 	}
 
 	public Flux<TweetDto> searchTweets(String searchTerm, int page, int size) {
-		return mapPageWithAuthors(this.tweetRepository.findBySimilarity(searchTerm, size, page * size));
+		return mapPageWithAuthors(this.tweetSearch.findBySimilarity(searchTerm, size, (long) page * size));
 	}
 
 	public Flux<TweetDto> searchTweetsByHashtag(String searchTerm, int page, int size) {
@@ -510,8 +516,7 @@ public class TweetService {
 			chain = chain.retryWhen(retrySpec);
 		}
 
-		return chain
-			.onErrorResume(throwable -> Mono.error(new TweetException("Tokenization failed for tweet: " + request)));
+		return chain.onErrorMap(cause -> new TweetException("Tokenization failed for tweet: " + request, cause));
 	}
 
 	public Flux<TweetDto> getUserTweets(UUID userId, int page, int size, boolean enrich) {

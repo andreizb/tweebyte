@@ -67,8 +67,10 @@ public final class FeTls {
 			throw new IllegalStateException("FE TLS material missing under " + tlsDir
 					+ " — run deployment/docker-compose/tls/gen-certs.sh before the TLS-enabled FE suite.");
 		}
-		char[] ksPass = System.getProperty("fe.tls.keystore.password", "changeit").toCharArray();
-		char[] tsPass = System.getProperty("fe.tls.truststore.password", "changeit").toCharArray();
+		char[] ksPass = System.getProperty("fe.tls.keystore.password",
+				System.getenv().getOrDefault("TWEEBYTE_FE_TLS_KEYSTORE_PASSWORD", "changeit")).toCharArray();
+		char[] tsPass = System.getProperty("fe.tls.truststore.password",
+				System.getenv().getOrDefault("TWEEBYTE_FE_TLS_TRUSTSTORE_PASSWORD", "changeit")).toCharArray();
 		try {
 			KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
 			kmf.init(load(keystore, ksPass), ksPass);

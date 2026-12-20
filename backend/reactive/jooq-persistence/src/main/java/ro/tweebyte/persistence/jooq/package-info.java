@@ -3,5 +3,5 @@
  * SPDX-License-Identifier: MIT
  */
 
-/** PostgreSQL execution through jOOQ for the opt-in reactive service variant. */
+/** Reactive SQL execution on the service-owned connection through jOOQ. */
 package ro.tweebyte.persistence.jooq;

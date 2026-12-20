@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare repository-relative coverage and classpaths for the single Sonar project."""
 
+from os.path import normpath
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -23,30 +24,60 @@ TEST_PATTERNS = (
 )
 
 
+def compiled_sources(module, source_files):
+    sources = {}
+    status = module / "target/maven-status/maven-compiler-plugin/compile"
+    for inputs in status.glob("*/inputFiles.lst"):
+        for line in inputs.read_text().splitlines():
+            path = source_files.get(normpath(Path.cwd() / line))
+            if path is not None:
+                sources.setdefault(path.name, set()).add(path)
+    return sources
+
+
 def java_coverage(modules, output):
-    coverage = ET.Element("coverage", version="1")
+    by_path = {}
+    repo = Path.cwd().resolve()
+    source_files = {str(repo / path): path for path in Path("backend").glob("**/src/*/java/**/*.java")
+                    if path.is_file() and not path.is_symlink()}
+    known_sources = set(source_files.values())
     for module in modules:
         report = module / "target/site/jacoco/jacoco.xml"
+        compiled = compiled_sources(module, source_files)
         file_count = 0
         for package in ET.parse(report).getroot().findall("package"):
             for source in package.findall("sourcefile"):
-                path = module / "src/main/java" / package.attrib["name"] / source.attrib["name"]
                 lines = source.findall("line")
                 if not lines:
                     continue
-                if not path.is_file():
+                relative = Path(package.attrib["name"], source.attrib["name"])
+                candidates = [p for p in compiled.get(relative.name, ()) if p.parts[-len(relative.parts):] == relative.parts]
+                if len(candidates) > 1:
+                    raise ValueError(f"Ambiguous JaCoCo source in {module}: {candidates}")
+                path = candidates[0] if candidates else module / "src/main/java" / relative
+                if path not in known_sources:
                     raise ValueError(f"JaCoCo source path not found: {path}")
-                file = ET.SubElement(coverage, "file", path=str(path))
+                observed = by_path.setdefault(path, {})
                 for line in lines:
                     n = line.attrib
-                    attrs = {"lineNumber": n["nr"], "covered": str(int(n["ci"]) > 0).lower()}
-                    branches = int(n["mb"]) + int(n["cb"])
-                    if branches:
-                        attrs.update(branchesToCover=str(branches), coveredBranches=n["cb"])
-                    ET.SubElement(file, "lineToCover", attrs)
+                    number, hits = int(n["nr"]), int(n["cb"])
+                    branches = int(n["mb"]) + hits
+                    covered, previous, total = observed.get(number, (False, 0, branches))
+                    if total != branches:
+                        raise ValueError(f"Inconsistent branch count for {path}:{number}")
+                    # The XML counts branches without identifying them. Use the best observed count.
+                    observed[number] = (covered or int(n["ci"]) > 0, max(previous, hits), branches)
                 file_count += 1
         if not file_count:
             raise ValueError(f"No Java coverage in {report}")
+    coverage = ET.Element("coverage", version="1")
+    for path, observed in by_path.items():
+        file = ET.SubElement(coverage, "file", path=str(path))
+        for number, (covered, hits, branches) in sorted(observed.items()):
+            attrs = {"lineNumber": str(number), "covered": str(covered).lower()}
+            if branches:
+                attrs.update(branchesToCover=str(branches), coveredBranches=str(hits))
+            ET.SubElement(file, "lineToCover", attrs)
     ET.ElementTree(coverage).write(output, encoding="utf-8", xml_declaration=True)
 
 
@@ -68,6 +99,7 @@ def frontend_coverage(report, output, repo):
 def java_modules():
     modules = [Path("backend", stack, f"{service}-service") for stack in STACKS for service in SERVICES]
     modules.append(Path("backend/reactive/jooq-persistence"))
+    modules.append(Path("backend/collections-cache"))
     modules.extend(Path("backend/reactive", module) for module in REACTIVE_PROVIDER_MODULES)
     return modules
 
@@ -77,7 +109,11 @@ def main():
     modules = java_modules()
     output = Path("testing-results/sonar")
     output.mkdir(parents=True, exist_ok=True)
-    java_coverage(modules, output / "java.xml")
+    runtime = Path("testing-results/sonar-runtime")
+    functional = sorted(report.parents[3] for report in runtime.glob("**/target/site/jacoco/jacoco.xml"))
+    if runtime.is_dir() and not functional:
+        raise ValueError("Missing functional coverage reports")
+    java_coverage([*modules, *functional], output / "java.xml")
     frontend_coverage(Path("frontend/coverage/lcov.info"), output / "frontend.lcov", repo)
 
     classes = [module / "target/classes" for module in modules]

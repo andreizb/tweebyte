@@ -1,0 +1,131 @@
+services:
+  db:
+    image: postgres:16.4-alpine@sha256:5660c2cbfea50c7a9127d17dc4e48543eedd3d7a41a595a2dfa572471e37e64c
+    environment:
+      POSTGRES_DB: tweet_service_db
+      POSTGRES_PASSWORD: ${TWEEBYTE_DB_PASSWORD:?}
+      COLLECTION_OWNER_TOKEN: ${COLLECTION_OWNER_TOKEN:?}
+    command: [postgres, -c, shared_preload_libraries=pg_stat_statements, -c, track_io_timing=on]
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./deployment/collections/init-db.sh:/docker-entrypoint-initdb.d/01-collections.sh:ro
+      - ./backend/reactive/tweet-service/src/main/resources/db/migration:/migrations:ro
+      - ./deployment/collections/migrate.sh:/collections/migrate.sh:ro
+      - ./testing/collections/seed.sql:/collections/seed.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d tweet_service_db"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+  proxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0@sha256:b44c283298cea49e2defaba1b3028783798346f2a926684e3a345fd8441af3b8
+  proxy-init:
+    image: curlimages/curl:8.7.1@sha256:25d29daeb9b14b89e2fa8cc17c70e4b188bca1466086907c2d9a4b56b59d8e21
+    depends_on: [proxy]
+    environment:
+      TOXIPROXY_URL: http://proxy:8474
+      TOXIPROXY_PROXIES: "shelves:25432:db:5432:${COLLECTION_ONE_WAY_MS:-0}:0"
+    volumes:
+      - ./deployment/docker-compose/toxiproxy-config.sh:/configure.sh:ro
+    entrypoint: [sh, /configure.sh]
+  redis:
+    image: redis:7.2.5-alpine@sha256:6aaf3f5e6bc8a592fbfe2cccf19eb36d27c39d12dab4f4b01556b7449e7b1f44
+  vault:
+    image: hashicorp/vault:1.17.6@sha256:74a4ab138ab5d64725e89cd9a9c73f7040c7fe49e98b71697b275ca9a69919df
+    cap_add: [IPC_LOCK]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_TOKEN:?}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+  vault-init:
+    image: hashicorp/vault:1.17.6@sha256:74a4ab138ab5d64725e89cd9a9c73f7040c7fe49e98b71697b275ca9a69919df
+    depends_on: [vault]
+    environment:
+      VAULT_TOKEN: ${VAULT_TOKEN:?}
+      TWEEBYTE_DB_PASSWORD: ${TWEEBYTE_DB_PASSWORD:?}
+      TWEEBYTE_ACTUATOR_PASSWORD: ${TWEEBYTE_ACTUATOR_PASSWORD:?}
+      TWEEBYTE_TLS_KEYSTORE_PASSWORD: ${TWEEBYTE_TLS_KEYSTORE_PASSWORD:?}
+      TWEEBYTE_TLS_TRUSTSTORE_PASSWORD: ${TWEEBYTE_TLS_TRUSTSTORE_PASSWORD:?}
+      TWEEBYTE_KC_CLIENT_SECRET: ${TWEEBYTE_KC_CLIENT_SECRET:?}
+      TWEEBYTE_LLM_API_KEY: synthetic-unused
+    volumes:
+      - ./deployment/docker-compose/vault-init.sh:/init.sh:ro
+    entrypoint: [sh, /init.sh]
+  pki:
+    image: eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:c7eef3dfeb81468533ea48c67bddaa8c7ca916454259e4d0d734d12bcff8e125
+    environment:
+      TWEEBYTE_TLS_KEYSTORE_PASSWORD: ${TWEEBYTE_TLS_KEYSTORE_PASSWORD:?}
+      TWEEBYTE_TLS_TRUSTSTORE_PASSWORD: ${TWEEBYTE_TLS_TRUSTSTORE_PASSWORD:?}
+    entrypoint: ["sh", "-ec", "sh /prepare.sh && chown -R 10001:10001 /tls"]
+    volumes:
+      - pki:/tls
+      - ./deployment/collections/prepare-pki.sh:/prepare.sh:ro
+      - ./deployment/docker-compose/tls/gen-certs.sh:/generator.sh:ro
+  api:
+    image: ${COLLECTION_IMAGE:?}
+    build:
+      context: ${COLLECTION_CONTEXT:?}
+      dockerfile: ${COLLECTION_DOCKERFILE:-Dockerfile}
+      args:
+        TWEEBYTE_SERVICE: tweet-service
+        SERVICE: tweet
+        COLLECTION_FETCH_BATCH: ${COLLECTION_FETCH_BATCH:-1}
+        PROVIDER: ${COLLECTION_PROVIDER:-unused}
+    user: "10001:10001"
+    environment:
+      SERVER_PORT: "9092"
+      DB_HOST: proxy
+      DB_PORT: "25432"
+      DB_PASSWORD: ${TWEEBYTE_DB_PASSWORD:?}
+      CACHE_HOST: redis
+      CACHE_PORT: "6379"
+      VAULT_URI: http://vault:8200
+      VAULT_TOKEN: ${VAULT_TOKEN:?}
+      SPRING_PROFILES_ACTIVE: ${COLLECTION_PROFILES:?}
+      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: ${COLLECTION_POOL_SIZE:-16}
+      SPRING_R2DBC_POOL_MAXSIZE: ${COLLECTION_POOL_SIZE:-16}
+      SPRING_R2DBC_POOL_INITIALSIZE: "1"
+      SPRING_R2DBC_POOL_MINIDLE: "1"
+      SPRING_JPA_PROPERTIES_HIBERNATE_JDBC_BATCH_SIZE: "32"
+      COLLECTION_POOL_SIZE: ${COLLECTION_POOL_SIZE:-16}
+      SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_BATCH_FETCH_SIZE: ${COLLECTION_FETCH_BATCH:-1}
+      QUARKUS_HIBERNATE_ORM_FETCH_BATCH_SIZE: ${COLLECTION_FETCH_BATCH:-1}
+      COLLECTION_FETCH_BATCH: ${COLLECTION_FETCH_BATCH:-1}
+      COLLECTION_TTL_SPEC: ${COLLECTION_TTL_MS:-100}ms
+      AI_BACKEND: mock
+      JAVA_TOOL_OPTIONS: ${COLLECTION_JAVA_OPTIONS:--Xms512m -Xmx512m -XX:ActiveProcessorCount=2}
+    volumes:
+      - pki:/etc/tweebyte/tls:ro
+    ports:
+      - "127.0.0.1:${COLLECTION_PORT:-0}:9092"
+    depends_on:
+      db: {condition: service_healthy}
+      proxy-init: {condition: service_completed_successfully}
+      vault-init: {condition: service_completed_successfully}
+      pki: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+  cache:
+    profiles: [cache]
+    image: ${COLLECTION_CACHE_IMAGE:-tweebyte-collections-cache:local}
+    build:
+      context: .
+      dockerfile: backend/collections-cache/Dockerfile
+    depends_on: [api, redis]
+    environment:
+      CACHE_HOST: redis
+      COLLECTION_UPSTREAM: http://api:9092
+      COLLECTION_CACHE_MODE: ${COLLECTION_CACHE_MODE:-pass}
+      COLLECTION_TTL_MS: ${COLLECTION_TTL_MS:-100}
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx128m -XX:ActiveProcessorCount=2
+    ports:
+      - "127.0.0.1:${COLLECTION_CACHE_PORT:-0}:9092"
+  load:
+    image: grafana/k6:0.54.0@sha256:1f40432b1cbe7234e977f96c362c9bc550a2d2b583d014dd8669fe40d3e9e755
+    profiles: [tools]
+    environment:
+      BASE_URL: http://api:9092
+    volumes:
+      - ./testing/collections:/scripts:ro
+volumes:
+  data: {}
+  pki: {}

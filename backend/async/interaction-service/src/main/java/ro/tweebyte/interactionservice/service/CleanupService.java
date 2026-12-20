@@ -19,6 +19,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -29,12 +30,13 @@ import ro.tweebyte.interactionservice.entity.LikeEntity;
 import ro.tweebyte.interactionservice.entity.ReplyEntity;
 import ro.tweebyte.interactionservice.entity.RetweetEntity;
 import ro.tweebyte.interactionservice.exception.TweetNotFoundException;
-import ro.tweebyte.interactionservice.repository.FollowRepository;
-import ro.tweebyte.interactionservice.repository.LikeRepository;
-import ro.tweebyte.interactionservice.repository.ReplyRepository;
-import ro.tweebyte.interactionservice.repository.RetweetRepository;
+import ro.tweebyte.interactionservice.repository.FollowStore;
+import ro.tweebyte.interactionservice.repository.LikeStore;
+import ro.tweebyte.interactionservice.repository.ReplyStore;
+import ro.tweebyte.interactionservice.repository.RetweetStore;
 
 @Service
+@DependsOnDatabaseInitialization
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "app.cleanup", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class CleanupService {
@@ -63,13 +65,13 @@ public class CleanupService {
 
 	private final TweetService tweetService;
 
-	private final FollowRepository followRepository;
+	private final FollowStore followRepository;
 
-	private final LikeRepository likeRepository;
+	private final LikeStore likeRepository;
 
-	private final ReplyRepository replyRepository;
+	private final ReplyStore replyRepository;
 
-	private final RetweetRepository retweetRepository;
+	private final RetweetStore retweetRepository;
 
 	@Lazy
 	@Resource(name = "cleanupService")

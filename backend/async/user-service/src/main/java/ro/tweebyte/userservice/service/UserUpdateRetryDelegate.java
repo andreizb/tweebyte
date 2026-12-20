@@ -13,7 +13,7 @@ import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Service;
 
 import ro.tweebyte.userservice.entity.UserEntity;
-import ro.tweebyte.userservice.repository.UserRepository;
+import ro.tweebyte.userservice.repository.UserStore;
 
 /**
  * Async-stack equivalent of the reactor {@code .retryWhen} on reactive
@@ -46,7 +46,7 @@ import ro.tweebyte.userservice.repository.UserRepository;
 @RequiredArgsConstructor
 public class UserUpdateRetryDelegate {
 
-	private final UserRepository userRepository;
+	private final UserStore userRepository;
 
 	@Retryable(retryFor = { TransientDataAccessException.class, RecoverableDataAccessException.class }, maxAttempts = 4,
 			backoff = @Backoff(delay = 1000, multiplier = 2.0))

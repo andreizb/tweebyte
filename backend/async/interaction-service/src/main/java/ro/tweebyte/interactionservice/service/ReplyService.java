@@ -29,7 +29,7 @@ import ro.tweebyte.interactionservice.model.ReplyDto;
 import ro.tweebyte.interactionservice.model.ReplyUpdateRequest;
 import ro.tweebyte.interactionservice.model.TopReply;
 import ro.tweebyte.interactionservice.model.TweetCount;
-import ro.tweebyte.interactionservice.repository.ReplyRepository;
+import ro.tweebyte.interactionservice.repository.ReplyStore;
 
 @Service
 @RequiredArgsConstructor
@@ -41,7 +41,7 @@ public class ReplyService {
 
 	private final UserService userService;
 
-	private final ReplyRepository replyRepository;
+	private final ReplyStore replyRepository;
 
 	private final ReplyMapper replyMapper;
 

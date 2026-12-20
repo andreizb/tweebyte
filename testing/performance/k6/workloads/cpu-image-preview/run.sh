@@ -74,11 +74,11 @@ echo "[$(date)] config: topology=$(topology_label) concurrencies=\"$CONCS\" runs
 # Effective infra-topology tag for result metadata (native vs Docker-published).
 if topology_uses_native_infra; then INFRA_TOPOLOGY="native-local"; else INFRA_TOPOLOGY="docker"; fi
 
-# Seed the ONE Lena source original (DATA only — the schema is Flyway-owned, created by
+# Seed the one synthetic source original (DATA only — the schema is Flyway-owned, created by
 # user-service at boot). Reaches Postgres via host psql on the published user-DB port,
 # identical whether infra is Docker-published or native-local.
 seed_payload() {
-  echo "[$(date)] seeding cpu-image-preview source original (Lena 256x256; schema owned by user-service Flyway)..."
+  echo "[$(date)] seeding cpu-image-preview source original (synthetic 256x256 RGB; schema owned by user-service Flyway)..."
   python3 testing/performance/k6/workloads/cpu-image-preview/prepare.py seed 2>&1 | tail -10
 }
 
@@ -174,7 +174,7 @@ ls -dt "$REPO/testing-results/performance/k6/results_${WORKLOAD//-/_}_2026"* 2>/
 # Teardown. native-local infra is ephemeral, so bringing it down wipes the DBs + redis +
 # vault wholesale — nothing to clean. The Docker topologies leave shared infra up (their
 # 'local down'/'runtime down' only stops the app services), so this seeder owns its world —
-# the seeded Lena original plus the one derived preview row the run's content-addressed
+# the seeded synthetic JPEG plus the one derived preview row the run's content-addressed
 # insert created (every later identical POST is a pure-CPU cache hit) — and deletes both
 # here. DELETE (not TRUNCATE) honors the profile_picture_id FK and preserves the
 # default-avatar sentinel.

@@ -26,6 +26,7 @@ import ro.tweebyte.userservice.util.MediaConstants;
 public abstract class UserMapper {
 
 	@Mapping(target = "tweets", source = "tweets", defaultExpression = "java(java.util.Collections.emptyList())")
+	@Mapping(target = "biography", source = "entity.biography", defaultExpression = "java(\"\")")
 	public abstract UserDto mapToProfileDto(UserEntity entity, Long following, Long followers, List<TweetDto> tweets);
 
 	@Mapping(target = "email", ignore = true)
@@ -52,8 +53,7 @@ public abstract class UserMapper {
 		userEntity.setCreatedAt(LocalDateTime.now());
 		// is_private is NOT NULL; default to false when the request omits it.
 		userEntity.setIsPrivate((request.getIsPrivate() != null) ? request.getIsPrivate() : Boolean.FALSE);
-		// biography is NOT NULL; default to empty when the request omits it. MVC binds an empty
-		// multipart field to "" but WebFlux binds it to null — defaulting here keeps both stacks identical.
+		// Omitted and empty registration biographies have the same API value.
 		userEntity.setBiography((request.getBiography() != null) ? request.getBiography() : "");
 		// default to the seeded avatar sentinel so profile_picture_id is never
 		// user-facing NULL.

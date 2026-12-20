@@ -1,0 +1,19 @@
+# Native Collections API connected to an existing, dedicated database and service account.
+services:
+  api:
+    image: tweebyte-collections-${COLLECTION_ENGINE:?}:${COLLECTION_TAG:-local}
+    build:
+      context: .
+      dockerfile: backend/collections-quarkus/Dockerfile
+      args:
+        COLLECTION_ENGINE: ${COLLECTION_ENGINE:?}
+        COLLECTION_READ_ROUTING: primary
+    environment:
+      COLLECTION_DB_URL: ${COLLECTION_DB_URL:?}
+      DB_USER: ${DB_USER:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      COLLECTION_POOL_SIZE: ${COLLECTION_POOL_SIZE:?}
+      COLLECTION_STORAGE_PROBE: ${COLLECTION_STORAGE_PROBE:-false}
+      JAVA_TOOL_OPTIONS: ${COLLECTION_JAVA_OPTIONS:--Xms256m -Xmx512m}
+    ports:
+      - "${SERVICE_PRIVATE_IP:-127.0.0.1}:${COLLECTION_PORT:-9192}:9092"

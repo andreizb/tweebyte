@@ -18,12 +18,15 @@ import reactor.core.publisher.Mono;
 import ro.tweebyte.tweetservice.entity.TweetEntity;
 
 @Repository
-public interface TweetRepository extends ReactiveCrudRepository<TweetEntity, UUID>, TweetRepositoryCustom {
+public interface TweetRepository extends ReactiveCrudRepository<TweetEntity, UUID>, TweetRepositoryCustom, TweetSearch {
 
 	Mono<TweetEntity> findByIdAndUserId(UUID id, UUID userId);
 
-	@Query("SELECT * FROM tweets WHERE user_id = :userId "
-			+ "ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset")
+	@Query("""
+			SELECT p.* FROM (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.created_at DESC, t.id DESC) AS page_row
+			FROM tweets t WHERE t.user_id=:userId) p WHERE p.page_row > :offset
+			AND p.page_row <= CAST(:offset AS DECIMAL(20,0)) + :limit ORDER BY p.page_row
+			""")
 	Flux<TweetEntity> findPageByUserId(UUID userId, int limit, long offset);
 
 	// Unpaged feed for the recommender's user-summary: every tweet a user has
@@ -35,19 +38,28 @@ public interface TweetRepository extends ReactiveCrudRepository<TweetEntity, UUI
 	Flux<TweetEntity> findByUserIdIn(List<UUID> userIds, Pageable pageable);
 
 	@Query("SELECT * FROM tweets WHERE :searchTerm <% content ORDER BY word_similarity(:searchTerm, content) DESC, created_at DESC, id DESC LIMIT :limit OFFSET :offset")
-	Flux<TweetEntity> findBySimilarity(String searchTerm, int limit, int offset);
+	Flux<TweetEntity> findBySimilarity(String searchTerm, int limit, long offset);
 
 	// The join target is `tweet_hashtag` (singular) as defined in
 	// deployment/docker-compose/schema/tweet_service_db.sql, matching the async
 	// stack's repository — a divergent table name here would surface as
 	// `bad SQL grammar` 500s on every hashtag search.
-	@Query("SELECT t.* FROM tweets t JOIN tweet_hashtag th ON t.id = th.tweet_id JOIN hashtags h ON th.hashtag_id = h.id WHERE h.text = :searchTerm ORDER BY t.created_at DESC, t.id DESC LIMIT :limit OFFSET :offset")
+	@Query("""
+			SELECT p.* FROM (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.created_at DESC, t.id DESC) AS page_row
+			FROM tweets t JOIN tweet_hashtag th ON t.id=th.tweet_id JOIN hashtags h ON th.hashtag_id=h.id
+			WHERE h.text=:searchTerm) p WHERE p.page_row > :offset
+			AND p.page_row <= CAST(:offset AS DECIMAL(20,0)) + :limit ORDER BY p.page_row
+			""")
 	Flux<TweetEntity> findByHashtag(String searchTerm, int limit, int offset);
 
 	// Distinct media_assets ids still referenced by any tweet. user-service's
 	// stale-media GC unions this with its other reference sources so a tweet's
 	// media is never swept (cross-DB, so it can't see these refs locally).
-	@Query("SELECT DISTINCT unnest(media_ids) AS media_id FROM tweets WHERE media_ids IS NOT NULL")
-	Flux<UUID> findReferencedMediaIds();
+	@Query("SELECT media_id FROM tweet_media_references")
+	Flux<String> findReferencedMediaIdStrings();
+
+	default Flux<UUID> findReferencedMediaIds() {
+		return findReferencedMediaIdStrings().map(UUID::fromString);
+	}
 
 }

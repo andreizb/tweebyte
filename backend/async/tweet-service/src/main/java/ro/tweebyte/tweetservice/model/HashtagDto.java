@@ -22,7 +22,7 @@ import lombok.NoArgsConstructor;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(Include.NON_EMPTY)
 @Builder
-public class HashtagDto {
+public class HashtagDto implements HashtagProjection {
 
 	@JsonProperty("id")
 	private UUID id;

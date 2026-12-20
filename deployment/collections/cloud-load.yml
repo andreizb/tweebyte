@@ -1,0 +1,30 @@
+# Standalone Compose template for a separate private load host.
+# Set the target to a private service URL or an SSH-forwarded port on a Linux load host.
+services:
+  load:
+    image: grafana/k6:0.54.0@sha256:1f40432b1cbe7234e977f96c362c9bc550a2d2b583d014dd8669fe40d3e9e755
+    network_mode: host
+    user: "${LOAD_UID:?}:${LOAD_GID:?}"
+    environment:
+      BASE_URL: ${TARGET_URL:?}
+      WORKLOAD: ${WORKLOAD:?}
+      MODE: ${MODE:?}
+      LEVEL: ${LEVEL:?}
+      WINDOW: ${WINDOW:?}
+      OWNERS: ${OWNERS:?}
+      WRITERS: ${WRITERS:?}
+      VUS: ${VUS:-8}
+      MAX_VUS: ${MAX_VUS:-32}
+      PAGE_SIZE: ${PAGE_SIZE:-3}
+      TREE_DEPTH: ${TREE_DEPTH:-2}
+      TREE_WIDTH: ${TREE_WIDTH:-2}
+      BATCH_SIZE: ${BATCH_SIZE:-4}
+      READ_PERCENT: ${READ_PERCENT:-80}
+      WINDOW_LABEL: ${WINDOW_LABEL:-measure}
+      REPLICA_IDS: ${REPLICA_IDS:-}
+      REPLICA_WINDOW: ${REPLICA_WINDOW:-}
+      STANDBY_READ_PERCENT: ${STANDBY_READ_PERCENT:-}
+    volumes:
+      - ./testing/collections:/scripts:ro
+      - ${RUN_DIR:?}:/out
+    entrypoint: [sh, /scripts/k6-window.sh]

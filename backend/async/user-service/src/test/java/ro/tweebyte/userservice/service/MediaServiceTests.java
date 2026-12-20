@@ -24,6 +24,7 @@ import java.util.concurrent.Executors;
 
 import javax.imageio.ImageIO;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
@@ -58,6 +59,8 @@ class MediaServiceTests {
 
 	private final ExecutorService cpuExecutor = Executors.newSingleThreadExecutor();
 
+	private final ExecutorService ioExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
 	private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
 	private MediaAssetRepository repository;
@@ -70,7 +73,13 @@ class MediaServiceTests {
 	void setUp() {
 		this.repository = Mockito.mock(MediaAssetRepository.class);
 		this.cache = new MediaCache();
-		this.mediaService = new MediaService(this.cpuExecutor, this.repository, this.cache, this.passwordEncoder);
+		this.mediaService = new MediaService(this.cpuExecutor, this.ioExecutor, this.repository, this.cache, this.passwordEncoder);
+	}
+
+	@AfterEach
+	void closeExecutors() {
+		this.ioExecutor.close();
+		this.cpuExecutor.close();
 	}
 
 	private UUID seedAsset(byte[] data) {
@@ -218,8 +227,20 @@ class MediaServiceTests {
 	@Test
 	void previewDerivesGatedJpegFromSource() throws Exception {
 		UUID srcId = seedAsset(makeImage(64, 48), "image/png");
-		given(this.repository.findByChecksum(anyLong())).willReturn(Optional.empty());
-		given(this.repository.save(any())).willAnswer(AdditionalAnswers.returnsFirstArg());
+		MediaAssetEntity original = this.cache.getById(srcId);
+		this.cache.flush();
+		given(this.repository.findById(srcId)).willAnswer(call -> {
+			assertThat(Thread.currentThread().isVirtual()).isTrue();
+			return Optional.of(original);
+		});
+		given(this.repository.findByChecksum(anyLong())).willAnswer(call -> {
+			assertThat(Thread.currentThread().isVirtual()).isTrue();
+			return Optional.empty();
+		});
+		given(this.repository.save(any())).willAnswer(call -> {
+			assertThat(Thread.currentThread().isVirtual()).isTrue();
+			return call.getArgument(0);
+		});
 
 		ResponseEntity<Map<String, String>> resp = this.mediaService.preview(srcId, "open-sesame").get();
 

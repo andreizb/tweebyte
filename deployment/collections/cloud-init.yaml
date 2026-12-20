@@ -1,0 +1,32 @@
+#cloud-config
+# Render REVISION with the reviewed 40-hex Tweebyte commit before provisioning.
+# The image supplies Docker Engine, Compose v2.24.4+, Git and Python 3.
+write_files:
+  - path: /etc/tweebyte-revision
+    permissions: "0644"
+    content: |
+      REVISION
+  - path: /etc/tweebyte-mode
+    permissions: "0644"
+    content: |
+      fixture
+  - path: /usr/local/sbin/start-tweebyte
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      ref=$(cat /etc/tweebyte-revision)
+      printf '%s\n' "$ref" | grep -Eq '^[0-9a-f]{40}$'
+      if [ ! -d /srv/tweebyte/.git ]; then
+        git clone --single-branch --no-tags --branch codex/tweebyte-phase-b-platform https://github.com/andreizb/tweebyte.git /srv/tweebyte
+      fi
+      cd /srv/tweebyte
+      git merge-base --is-ancestor "$ref" origin/codex/tweebyte-phase-b-platform
+      git switch --detach "$ref"
+      case "$(cat /etc/tweebyte-mode)" in
+        fixture) exec python3 testing/collections/target.py --project vm up --stack spring --port 9192 ;;
+        app) exec python3 deployment/collections/ui.py up --stack reactive --port 8180 ;;
+        *) echo "Choose app or fixture" >&2; exit 2 ;;
+      esac
+runcmd:
+  - [/usr/local/sbin/start-tweebyte]

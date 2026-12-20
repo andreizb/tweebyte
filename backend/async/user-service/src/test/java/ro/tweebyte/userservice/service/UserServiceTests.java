@@ -19,6 +19,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ro.tweebyte.userservice.client.InteractionClient;
@@ -37,7 +39,6 @@ import ro.tweebyte.userservice.repository.UserRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -165,13 +166,13 @@ class UserServiceTests {
 		String searchTerm = "search";
 		List<UserEntity> mockUserPage = List.of();
 
-		given(this.userRepository.searchUsers(any(), anyInt(), anyInt())).willReturn(mockUserPage);
+		given(this.userRepository.searchUsers(any(), any(Pageable.class))).willReturn(mockUserPage);
 
 		CompletableFuture<List<UserDto>> result = this.userService.searchUser(searchTerm, 0, 10);
 		List<UserDto> resultPage = result.join();
 
 		assertThat(resultPage).isNotNull();
-		verify(this.userRepository).searchUsers('%' + searchTerm + '%', 10, 0);
+		verify(this.userRepository).searchUsers('%' + searchTerm + '%', PageRequest.of(0, 10));
 	}
 
 	@Test
